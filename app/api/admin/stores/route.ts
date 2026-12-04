@@ -1,0 +1,35 @@
+import { configError } from "@/lib/server/guard";
+import { json, readJson } from "@/lib/server/http";
+import { hashPassword } from "@/lib/server/password";
+import { isAdmin } from "@/lib/server/session";
+import { ID_RE, createStore, listStores } from "@/lib/server/stores";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+/** 店舗の一覧（管理者のみ） */
+export async function GET(req: Request) {
+  const e = configError();
+  if (e) return e;
+  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+  try { return json({ stores: await listStores() }); } catch { return json({ error: "redis_error" }, 502); }
+}
+
+/** 店舗の追加（管理者のみ）。店舗名・店舗ID・パスワード */
+export async function POST(req: Request) {
+  const e = configError();
+  if (e) return e;
+  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+  const b = await readJson(req);
+  const name = typeof b?.name === "string" ? b.name.trim() : "";
+  const id = typeof b?.id === "string" ? b.id.trim() : "";
+  const password = typeof b?.password === "string" ? b.password : "";
+  if (!name || name.length > 40) return json({ error: "bad_name" }, 400);
+  if (!ID_RE.test(id)) return json({ error: "bad_id" }, 400);
+  if (password.length < 6 || password.length > 100) return json({ error: "bad_password" }, 400);
+  try {
+    const ok = await createStore({ id, name, pass: hashPassword(password), createdAt: Date.now() });
+    if (!ok) return json({ error: "exists" }, 409);
+    return json({ ok: true, store: { id, name } }, 201);
+  } catch { return json({ error: "redis_error" }, 502); }
+}
