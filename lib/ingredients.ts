@@ -9,7 +9,9 @@ export type Ingredient = {
   no: number | null;        // 一覧表の No
   active: boolean;          // 使用フラグ
   vendor: string;           // 業者名
-  name: string;             // 商品名（レシピ使用商品名）
+  name: string;             // 商品名
+  cat?: string;             // 分類（食材管理の分類の一覧から選ぶ。空は未分類）
+  storage?: string;         // 保存方法（冷蔵・冷凍・常温。空は未設定）
   detail: string;           // 詳細商品名
   orderUnit: string;        // 発注規格単位（本・pc・kg など）
   price: number | null;     // 納品価格（発注単位あたり）
@@ -22,6 +24,17 @@ export type Ingredient = {
   order: number;            // 並び順
 };
 export type IngredientInput = Omit<Ingredient, "id" | "order" | "unitPrice">;
+/** 保存方法の選択肢 */
+export const STORAGES = ["冷蔵", "冷凍", "常温"];
+/** 分類の初期値（本部の食材管理で追加・削除できる） */
+export const DEFAULT_ING_CATS = ["肉", "魚", "野菜", "乾物・調味料", "飲料", "消耗品", "その他"];
+/** 分類の一覧を確かめて整える（重複と空を除き、1つ20文字・100個まで） */
+export function checkIngCats(v: unknown): string[] | null {
+  if (!Array.isArray(v) || v.length > 100) return null;
+  const out: string[] = [];
+  for (const x of v) { if (typeof x !== "string") return null; const s = x.trim(); if (!s || s.length > 20) return null; if (!out.includes(s)) out.push(s); }
+  return out;
+}
 export const UNIT_SUGGEST = ["本", "pc", "kg", "個", "回分", "cs", "缶", "ml", "枚", "束", "g", "食", "尾", "袋", "箱"];
 
 /**
@@ -53,7 +66,8 @@ const numOrNull = (v: unknown): number | null => {
 export function checkIngredient(b: Record<string, unknown> | null): { ok: true; value: IngredientInput } | { ok: false; errors: Record<string, string> } {
   const e: Record<string, string> = {};
   const str = (k: string, max: number) => { const v = typeof b?.[k] === "string" ? (b![k] as string).trim() : ""; if (v.length > max) e[k] = `${max}文字までにしてください。`; return v; };
-  const name = str("name", 60), vendor = str("vendor", 40), detail = str("detail", 80), orderUnit = str("orderUnit", 10), useUnit = str("useUnit", 10), note = str("note", 120);
+  const name = str("name", 60), vendor = str("vendor", 40), detail = str("detail", 80), orderUnit = str("orderUnit", 10), useUnit = str("useUnit", 10), note = str("note", 120), cat = str("cat", 20), storage = str("storage", 10);
+  if (storage && !STORAGES.includes(storage)) e.storage = "保存方法を選んでください。";
   if (!name) e.name = "商品名を入力してください。";
   const price = numOrNull(b?.price), perPack = numOrNull(b?.perPack), gramsPerPack = numOrNull(b?.gramsPerPack), gramsPerPiece = numOrNull(b?.gramsPerPiece), no = numOrNull(b?.no);
   if (price === null) e.price = "納品価格を入力してください。";
@@ -62,7 +76,7 @@ export function checkIngredient(b: Record<string, unknown> | null): { ok: true; 
   if (!orderUnit) e.orderUnit = "発注単位を入力してください。";
   if (!useUnit) e.useUnit = "使用単位を入力してください。";
   if (Object.keys(e).length) return { ok: false, errors: e };
-  return { ok: true, value: { no: no === null ? null : Math.round(no), active: b?.active !== false, vendor, name, detail, orderUnit, price, perPack, gramsPerPack, gramsPerPiece, useUnit, note } };
+  return { ok: true, value: { no: no === null ? null : Math.round(no), active: b?.active !== false, vendor, name, cat, storage, detail, orderUnit, price, perPack, gramsPerPack, gramsPerPiece, useUnit, note } };
 }
 
 /* ---------- 棚卸の品目とのつながり ---------- */

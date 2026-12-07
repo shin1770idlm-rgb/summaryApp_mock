@@ -663,3 +663,15 @@ main.full{max-width:none}
 .atable.acc-sum th:not(:first-child){text-align:right}
 .atable.acc-sum th,.atable.acc-sum td{padding:6px 14px;white-space:nowrap}
 @media(max-width:640px){.atable.acc-sum th,.atable.acc-sum td{padding:5px 5px;font-size:12px}.atable.acc-sum th{white-space:normal}}
+/* 食材管理：分類・保存方法 */
+.igc .tags{display:flex;flex-wrap:wrap;gap:4px}.igc .tags .ingtag{margin-left:0}
+.ingtag.st-冷蔵{background:color-mix(in srgb,#2b7fd4 16%,transparent)}
+.ingtag.st-冷凍{background:color-mix(in srgb,#5b4fd4 16%,transparent)}
+.ingtag.st-常温{background:color-mix(in srgb,#c98a1a 16%,transparent)}
+.ing-form select{width:100%}
+.catlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:6px 8px;text-align:left}
+.catchip{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+.catchip .cn{flex:1;min-width:0;font-weight:600;font-size:14px;overflow-wrap:anywhere}
+.catchip .cc{font-size:12px;color:var(--mute);white-space:nowrap}
+.catchip button{font-size:12px;padding:3px 8px;white-space:nowrap}
+.catadd input{width:auto;min-width:220px;text-align:left}

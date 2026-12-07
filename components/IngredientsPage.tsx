@@ -1,19 +1,19 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Ingredient, UNIT_SUGGEST, calcUnitPrice } from "@/lib/ingredients";
+import { DEFAULT_ING_CATS, Ingredient, STORAGES, UNIT_SUGGEST, calcUnitPrice } from "@/lib/ingredients";
 
 type Phase = "loading" | "login" | "ready" | "error";
-type Form = { active: boolean; no: string; vendor: string; name: string; detail: string; orderUnit: string; price: string; perPack: string; gramsPerPack: string; gramsPerPiece: string; useUnit: string; note: string };
-const EMPTY: Form = { active: true, no: "", vendor: "", name: "", detail: "", orderUnit: "pc", price: "", perPack: "", gramsPerPack: "", gramsPerPiece: "", useUnit: "g", note: "" };
+type Form = { active: boolean; no: string; vendor: string; name: string; cat: string; storage: string; detail: string; orderUnit: string; price: string; perPack: string; gramsPerPack: string; gramsPerPiece: string; useUnit: string; note: string };
+const EMPTY: Form = { active: true, no: "", vendor: "", name: "", cat: "", storage: "", detail: "", orderUnit: "pc", price: "", perPack: "", gramsPerPack: "", gramsPerPiece: "", useUnit: "g", note: "" };
 const s = (v: number | null) => (v === null || v === undefined ? "" : String(v));
-const toForm = (g: Ingredient): Form => ({ active: g.active, no: s(g.no), vendor: g.vendor, name: g.name, detail: g.detail, orderUnit: g.orderUnit, price: s(g.price), perPack: s(g.perPack), gramsPerPack: s(g.gramsPerPack), gramsPerPiece: s(g.gramsPerPiece), useUnit: g.useUnit, note: g.note });
+const toForm = (g: Ingredient): Form => ({ active: g.active, no: s(g.no), vendor: g.vendor, name: g.name, cat: g.cat ?? "", storage: g.storage ?? "", detail: g.detail, orderUnit: g.orderUnit, price: s(g.price), perPack: s(g.perPack), gramsPerPack: s(g.gramsPerPack), gramsPerPiece: s(g.gramsPerPiece), useUnit: g.useUnit, note: g.note });
 const n = (v: string) => (v.trim() === "" ? null : Number(v.normalize("NFKC").replace(/[,\s円¥]/g, "")));
 const yen = (v: number | null, d = 0) => (v === null || !Number.isFinite(v) ? "–" : v.toLocaleString("ja-JP", { maximumFractionDigits: d }));
 const unitYen = (v: number | null) => (v === null || !Number.isFinite(v) ? "–" : v.toLocaleString("ja-JP", { maximumFractionDigits: v < 10 ? 2 : 1 }));
 const PAGE = 100;
 
 /** 食材の入力欄（追加と編集で共通）。使用単位あたりの価格は、入力に合わせてその場で計算して見せる */
-function Fields({ f, set, errs, vendors }: { f: Form; set: (f: Form) => void; errs: Record<string, string>; vendors: string[] }) {
+function Fields({ f, set, errs, vendors, cats }: { f: Form; set: (f: Form) => void; errs: Record<string, string>; vendors: string[]; cats: string[] }) {
   const up = calcUnitPrice({ price: n(f.price), perPack: n(f.perPack), gramsPerPack: n(f.gramsPerPack), gramsPerPiece: n(f.gramsPerPiece), orderUnit: f.orderUnit.trim(), useUnit: f.useUnit.trim() });
   const E = ({ k }: { k: string }) => (errs[k] ? <span className="ferr">{errs[k]}</span> : null);
   const T = (k: keyof Form, label: string, o: { mode?: "numeric" | "decimal"; list?: string; ph?: string; wide?: boolean } = {}) => (
@@ -26,8 +26,20 @@ function Fields({ f, set, errs, vendors }: { f: Form; set: (f: Form) => void; er
       <datalist id="ing-vendors">{vendors.map((v) => <option key={v} value={v} />)}</datalist>
       <datalist id="ing-units">{UNIT_SUGGEST.map((v) => <option key={v} value={v} />)}</datalist>
       <div className="emp-form ing-form">
-        {T("name", "商品名（レシピ使用商品名）")}
+        {T("name", "商品名")}
         {T("vendor", "業者名", { list: "ing-vendors" })}
+        <label>分類
+          <select value={f.cat} onChange={(e) => set({ ...f, cat: e.target.value })}>
+            <option value="">未分類</option>
+            {cats.map((c) => <option key={c} value={c}>{c}</option>)}
+            {f.cat && !cats.includes(f.cat) && <option value={f.cat}>{f.cat}（削除された分類）</option>}
+          </select><E k="cat" />
+        </label>
+        <label>保存方法
+          <select value={f.storage} onChange={(e) => set({ ...f, storage: e.target.value })}>
+            <option value="">未設定</option>{STORAGES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select><E k="storage" />
+        </label>
         {T("detail", "詳細商品名（任意）")}
         {T("orderUnit", "発注単位", { list: "ing-units", ph: "本・pc・kg など" })}
         {T("price", "納品価格（円・発注単位あたり）", { mode: "decimal" })}
@@ -48,6 +60,9 @@ function Fields({ f, set, errs, vendors }: { f: Form; set: (f: Form) => void; er
 export default function IngredientsPage() {
   const [phase, setPhase] = useState<Phase>("loading");
   const [list, setList] = useState<Ingredient[]>([]);
+  const [cats, setCats] = useState<string[]>(DEFAULT_ING_CATS);
+  const [fc, setFc] = useState("*"), [fs, setFs] = useState("*");
+  const [newCat, setNewCat] = useState(""), [catErr, setCatErr] = useState(""), [catDel, setCatDel] = useState<string | null>(null);
   const [q, setQ] = useState(""), [fv, setFv] = useState(""), [flag, setFlag] = useState<"" | "on" | "off">("on");
   const [limit, setLimit] = useState(PAGE);
   const [form, setForm] = useState<Form>(EMPTY);
@@ -62,7 +77,8 @@ export default function IngredientsPage() {
       const r = await fetch("/api/admin/ingredients", { cache: "no-store", credentials: "same-origin" });
       if (r.status === 401) { setPhase("login"); return; }
       if (!r.ok) { setPhase("error"); return; }
-      setList(((await r.json()) as { ingredients: Ingredient[] }).ingredients); setPhase("ready");
+      const j = (await r.json()) as { ingredients: Ingredient[]; cats?: string[] };
+      setList(j.ingredients); if (j.cats) setCats(j.cats); setPhase("ready");
     } catch { setPhase("error"); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -107,13 +123,35 @@ export default function IngredientsPage() {
     await load();
   }
 
+  /* ----- 分類の追加・削除・並べ替え（会社共通） ----- */
+  async function saveCats(next: string[]) {
+    const prev = cats; setCats(next); setCatErr("");
+    const r = await send("/api/admin/ingredients/cats", "PUT", { cats: next });
+    if (r.status === 401) { setPhase("login"); return; }
+    if (!r.ok) { setCats(prev); setCatErr("保存できませんでした。"); }
+  }
+  function addCat() {
+    const c = newCat.trim();
+    if (!c) return;
+    if (c.length > 20) { setCatErr("分類の名前は20文字までにしてください。"); return; }
+    if (cats.includes(c)) { setCatErr(`「${c}」はもうあります。`); return; }
+    setNewCat(""); void saveCats([...cats, c]);
+  }
+  function delCat(c: string) {
+    if (catDel !== c) { setCatDel(c); return; }
+    setCatDel(null); void saveCats(cats.filter((x) => x !== c));
+  }
+  const moveCat = (i: number, d: number) => { const L = [...cats]; const j = i + d; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; void saveCats(L); };
+  const catCount = useMemo(() => { const m: Record<string, number> = {}; list.forEach((g) => { const k = g.cat ?? ""; m[k] = (m[k] ?? 0) + 1; }); return m; }, [list]);
+
   const vendors = useMemo(() => [...new Set(list.map((g) => g.vendor).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja")), [list]);
   const view = useMemo(() => {
     const qq = q.trim().normalize("NFKC").toLowerCase();
     return list.filter((g) => (!fv || g.vendor === fv) && (!flag || (flag === "on" ? g.active : !g.active))
+      && (fc === "*" || (g.cat ?? "") === fc) && (fs === "*" || (g.storage ?? "") === fs)
       && (!qq || `${g.name} ${g.detail} ${g.vendor} ${g.note}`.normalize("NFKC").toLowerCase().includes(qq)));
-  }, [list, q, fv, flag]);
-  useEffect(() => setLimit(PAGE), [q, fv, flag]);
+  }, [list, q, fv, flag, fc, fs]);
+  useEffect(() => setLimit(PAGE), [q, fv, flag, fc, fs]);
 
   const head = <div className="top"><h1>食材管理</h1><a className="btnlink" href="/">← 本部（全体管理）へ</a></div>;
   if (phase === "loading") return <main>{head}<p className="sub">読み込み中…</p></main>;
@@ -129,6 +167,8 @@ export default function IngredientsPage() {
           <div className="acc-bar">
             <label className="inline">検索<input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="商品名・業者名・備考" /></label>
             <label className="inline">業者<select value={fv} onChange={(e) => setFv(e.target.value)}><option value="">すべての業者</option>{vendors.map((v) => <option key={v}>{v}</option>)}</select></label>
+            <label className="inline">分類<select value={fc} onChange={(e) => setFc(e.target.value)}><option value="*">すべての分類</option>{cats.map((c) => <option key={c} value={c}>{c}</option>)}<option value="">未分類</option></select></label>
+            <label className="inline">保存方法<select value={fs} onChange={(e) => setFs(e.target.value)}><option value="*">すべて</option>{STORAGES.map((c) => <option key={c} value={c}>{c}</option>)}<option value="">未設定</option></select></label>
             <label className="inline">使用フラグ<select value={flag} onChange={(e) => setFlag(e.target.value as "" | "on" | "off")}><option value="on">使用中だけ</option><option value="off">使用していないもの</option><option value="">すべて</option></select></label>
             <span className="sub">{view.length}品目（全 {list.length}品目・使用中 {list.filter((g) => g.active).length}品目）</span>
           </div>
@@ -141,6 +181,7 @@ export default function IngredientsPage() {
                 <button onClick={() => setEdit({ id: g.id, f: toForm(g), errs: {} })}>編集</button>
                 <button className={delArmed === g.id ? "danger" : ""} onClick={() => remove(g)} onBlur={() => setDelArmed(null)}>{delArmed === g.id ? "本当に削除" : "削除"}</button>
               </div>
+              {(g.cat || g.storage) && <div className="tags">{g.cat && <span className="ingtag">{g.cat}</span>}{g.storage && <span className={"ingtag st-" + g.storage}>{g.storage}</span>}</div>}
               <div className="r2">{g.vendor || "業者なし"}{g.no !== null && g.no !== undefined ? `　No.${g.no}` : ""}{g.detail ? `　${g.detail}` : ""}</div>
               <div className="r3">
                 <span>納品 <b>{yen(g.price)}円</b>／{g.orderUnit || "–"}</span>
@@ -158,8 +199,26 @@ export default function IngredientsPage() {
 
       <section>
         <h2>食材を追加</h2>
-        <Fields f={form} set={(f) => { setForm(f); setMsg(null); }} errs={errs} vendors={vendors} />
+        <Fields f={form} set={(f) => { setForm(f); setMsg(null); }} errs={errs} vendors={vendors} cats={cats} />
         <div className="tools"><button className="primary" disabled={busy} onClick={add}>追加</button></div>
+      </section>
+
+      <section>
+        <h2>食材の分類</h2>
+        <div className="catlist">{cats.map((c, i) => (
+          <div key={c} className="catchip">
+            <span className="cn">{c}</span><span className="cc">{catCount[c] ?? 0}品目</span>
+            <button aria-label={`${c}を前へ`} disabled={i === 0} onClick={() => moveCat(i, -1)}>←</button>
+            <button aria-label={`${c}を後ろへ`} disabled={i === cats.length - 1} onClick={() => moveCat(i, 1)}>→</button>
+            <button className={catDel === c ? "danger" : ""} onClick={() => delCat(c)} onBlur={() => setCatDel(null)}>{catDel === c ? "本当に削除" : "削除"}</button>
+          </div>
+        ))}</div>
+        <div className="tools catadd">
+          <input type="text" value={newCat} maxLength={20} placeholder="新しい分類の名前" aria-label="新しい分類の名前" onChange={(e) => { setNewCat(e.target.value); setCatErr(""); }} onKeyDown={(e) => { if (e.key === "Enter") addCat(); }} />
+          <button className="primary" onClick={addCat}>分類を追加</button>
+        </div>
+        {catErr && <div className="warn">{catErr}</div>}
+        <p className="note">分類は会社共通で、食材の追加・編集のときに選べます。分類を削除しても、その分類の食材の分類はそのまま残ります（編集画面では「削除された分類」と表示されます）。</p>
       </section>
 
 
@@ -167,7 +226,7 @@ export default function IngredientsPage() {
         <div className="emp-back" onClick={() => setEdit(null)}>
           <div className="emp-modal" onClick={(e) => e.stopPropagation()}>
             <h2>食材を編集</h2>
-            <Fields f={edit.f} set={(f) => setEdit({ ...edit, f })} errs={edit.errs} vendors={vendors} />
+            <Fields f={edit.f} set={(f) => setEdit({ ...edit, f })} errs={edit.errs} vendors={vendors} cats={cats} />
             <div className="tools"><button onClick={() => setEdit(null)}>キャンセル</button><button className="primary" disabled={busy} onClick={saveEdit}>保存</button></div>
           </div>
         </div>

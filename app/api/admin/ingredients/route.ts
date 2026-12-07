@@ -1,7 +1,7 @@
 import { Ingredient, calcUnitPrice, checkIngredient } from "@/lib/ingredients";
 import { configError } from "@/lib/server/guard";
 import { json, readJson } from "@/lib/server/http";
-import { ING, readIngredients } from "@/lib/server/ingredients";
+import { ING, readIngCats, readIngredients } from "@/lib/server/ingredients";
 import { redis } from "@/lib/server/redis";
 import { isAdmin } from "@/lib/server/session";
 
@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   const e = configError();
   if (e) return e;
   if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
-  try { return json({ ingredients: await readIngredients() }); } catch { return json({ error: "redis_error" }, 502); }
+  try { const [ingredients, cats] = await Promise.all([readIngredients(), readIngCats()]); return json({ ingredients, cats }); } catch { return json({ error: "redis_error" }, 502); }
 }
 
 /** 食材の追加（本部のみ）。使用単位あたりの価格は自動で計算する */
