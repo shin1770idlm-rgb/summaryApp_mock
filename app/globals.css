@@ -590,12 +590,6 @@ section > h2{line-height:1.4}
 .fltable td.src .tag{margin-left:6px}
 .fltable td .ok{color:var(--ok)}.fltable td .ng{color:var(--ng);font-weight:700}
 /* 食材管理 */
-.itbl{min-width:1100px}
-.itbl td{font-size:13px}
-.itbl tr.off td{color:var(--mute);background:color-mix(in srgb,var(--line) 25%,transparent)}
-.itbl td.note-cell{font-size:12px;color:var(--mute);max-width:200px}
-.itbl th{white-space:nowrap}
-.itbl td.ops{white-space:nowrap}.itbl td.ops button{font-size:12px;padding:4px 10px;white-space:nowrap}.itbl td.ops button+button{margin-left:6px}
 .ing-form .calc{display:block;margin-top:4px;padding:7px 8px;border:1px dashed var(--line);border-radius:6px;font-size:15px;color:var(--ink);font-weight:700;text-align:right}
 .ing-form label.chk{flex-direction:row;align-items:center;gap:8px;font-size:14px;color:var(--ink);padding-top:22px}
 .ing-form label.chk input{width:auto;margin:0}
@@ -622,3 +616,45 @@ main.full{max-width:none}
 .stgrid.pick button{font-size:12px;padding:4px 10px}
 .sttot{margin-top:10px;text-align:right;font-size:13px}.sttot b{font-size:15px}
 .stm .nw{white-space:nowrap}
+/* 棚卸：品目の設定も複数列に */
+.stgrid.set{grid-template-columns:repeat(auto-fill,minmax(min(100%,228px),1fr))}
+.stc.set{flex-direction:column;align-items:stretch;gap:5px}
+.stc.set.linked{background:color-mix(in srgb,var(--line) 18%,transparent)}
+.stc.set .row1,.stc.set .row2{display:flex;align-items:center;gap:6px;min-width:0}
+.stc.set .row1 .nm{flex:1;min-width:0;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.stc.set .row1 .nmi{flex:1;min-width:0;width:auto}
+.stc.set button.del{font-size:12px;padding:4px 8px;flex-shrink:0;white-space:nowrap}
+.stc.set select{width:84px;flex-shrink:0}
+.stc.set .vd{flex:1;min-width:0;font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.stc.set .pr{font-size:13px;white-space:nowrap}
+.stc.set .vdi{flex:1;min-width:0;width:auto}
+.stc.set .lb{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--mute);margin:0}
+.stc.set .lb input.qin{width:80px}
+.stc.set .ui{width:56px}
+.stc.set input,.stc.set select{padding:5px 6px;font-size:14px}
+/* 食材管理：一覧を複数列のカードで並べる（横スクロールなし） */
+.igrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,228px),1fr));gap:8px;text-align:left;margin-top:8px}
+.igc{border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.igc.off{opacity:.55}
+.igc .r1{display:flex;align-items:center;gap:6px}
+.igc .r1 input{width:auto;margin:0;flex-shrink:0}
+.igc .r1 .nm{flex:1;min-width:0;font-size:14px;font-weight:700;overflow-wrap:anywhere}
+.igc .r1 button{font-size:12px;padding:3px 8px;flex-shrink:0;white-space:nowrap}
+.igc .r2{font-size:12px;color:var(--mute);overflow-wrap:anywhere}
+.igc .r3{font-size:13px;display:flex;flex-wrap:wrap;gap:2px 10px}
+.igc .r4{font-size:13px}
+.igc .nt{display:block;font-size:12px;color:var(--mute)}
+.stc.set select{width:76px}
+/* 税理士提出シート */
+.tax-dl{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:4px 0 14px}
+.tax-sum{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}.tax-sum .ss{white-space:normal}
+.stgrid.tax-vg .stc.set select{width:100px}
+.tax-sum button.sc{font:inherit;color:inherit;background:var(--card);cursor:pointer;text-align:center}
+.tax-sum button.sc.on{outline:2px solid var(--acc);outline-offset:-2px}
+.tax-vg .row1 .ingtag{margin-left:0}
+.tax-vg label.chk{display:flex;align-items:center;gap:6px;font-size:14px;margin:0}
+.tax-vg label.chk input{width:auto;margin:0}
+.tax-table{margin:0 auto}
+.tax-table td,.tax-table th{font-size:13px;padding:4px 10px}
+.tax-table tr.first td{border-top:2px solid var(--line)}
+.tax-table tfoot th{border-top:2px solid var(--ink)}

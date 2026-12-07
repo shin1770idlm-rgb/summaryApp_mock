@@ -121,7 +121,7 @@ export default function IngredientsPage() {
   if (phase === "login") return <main><h1>食材管理</h1><p className="sub">このページは本部だけが使えます。本部（全体管理）で管理者コードを入れてログインしてください。</p><p><a className="btnlink primary" href="/">本部のログインへ</a></p></main>;
 
   return (
-    <main className="wide emp ing">
+    <main className="wide full emp ing">
       {head}
       {list.length === 0 && <section><p className="sub">食材がまだ登録されていません。下の「食材を追加」から登録してください。</p></section>}
       {list.length > 0 && (
@@ -133,30 +133,24 @@ export default function IngredientsPage() {
             <span className="sub">{view.length}品目（全 {list.length}品目・使用中 {list.filter((g) => g.active).length}品目）</span>
           </div>
           {msg && <div className={msg.bad ? "warn" : "okmsg"}>{msg.t}</div>}
-          <div className="wrap">
-            <table className="atable itbl">
-              <thead><tr><th>使用</th><th>No</th><th>業者名</th><th className="acc-vn">商品名</th><th>発注単位</th><th>納品価格</th><th>入数</th><th>規格 g数</th><th>単体 g数</th><th>使用単位あたり</th><th className="acc-vn">備考</th><th></th></tr></thead>
-              <tbody>{view.slice(0, limit).map((g) => (
-                <tr key={g.id} className={g.active ? "" : "off"}>
-                  <td><input type="checkbox" checked={g.active} onChange={() => toggleActive(g)} aria-label={`${g.name}を使用中にする`} /></td>
-                  <td className="num">{g.no ?? "–"}</td>
-                  <td>{g.vendor || "–"}</td>
-                  <td className="acc-vn">{g.name}{g.detail && <div className="pk">{g.detail}</div>}</td>
-                  <td>{g.orderUnit || "–"}</td>
-                  <td className="num">{yen(g.price)}円</td>
-                  <td className="num">{g.perPack ?? "–"}</td>
-                  <td className="num">{g.gramsPerPack ?? "–"}</td>
-                  <td className="num">{g.gramsPerPiece ?? "–"}</td>
-                  <td className="num">{unitYen(g.unitPrice ?? calcUnitPrice(g))}円<div className="pk">／{g.useUnit || "–"}</div></td>
-                  <td className="acc-vn note-cell">{g.note}</td>
-                  <td className="ops">
-                    <button onClick={() => setEdit({ id: g.id, f: toForm(g), errs: {} })}>編集</button>
-                    <button className={delArmed === g.id ? "danger" : ""} onClick={() => remove(g)} onBlur={() => setDelArmed(null)}>{delArmed === g.id ? "本当に削除" : "削除"}</button>
-                  </td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
+          <div className="igrid">{view.slice(0, limit).map((g) => (
+            <div key={g.id} className={"igc" + (g.active ? "" : " off")}>
+              <div className="r1">
+                <input type="checkbox" checked={g.active} onChange={() => toggleActive(g)} aria-label={`${g.name}を使用中にする`} title="使用中" />
+                <span className="nm">{g.name}</span>
+                <button onClick={() => setEdit({ id: g.id, f: toForm(g), errs: {} })}>編集</button>
+                <button className={delArmed === g.id ? "danger" : ""} onClick={() => remove(g)} onBlur={() => setDelArmed(null)}>{delArmed === g.id ? "本当に削除" : "削除"}</button>
+              </div>
+              <div className="r2">{g.vendor || "業者なし"}{g.no !== null && g.no !== undefined ? `　No.${g.no}` : ""}{g.detail ? `　${g.detail}` : ""}</div>
+              <div className="r3">
+                <span>納品 <b>{yen(g.price)}円</b>／{g.orderUnit || "–"}</span>
+                {g.perPack !== null && g.perPack !== undefined && <span>入数 {g.perPack}</span>}
+                {g.gramsPerPack !== null && g.gramsPerPack !== undefined && <span>{g.gramsPerPack}g</span>}
+                {g.gramsPerPiece !== null && g.gramsPerPiece !== undefined && <span>単体 {g.gramsPerPiece}g</span>}
+              </div>
+              <div className="r4">使用単位あたり <b>{unitYen(g.unitPrice ?? calcUnitPrice(g))}円</b>／{g.useUnit || "–"}{g.note && <span className="nt">{g.note}</span>}</div>
+            </div>
+          ))}</div>
           {view.length > limit && <div className="tools"><button onClick={() => setLimit(limit + PAGE)}>さらに{Math.min(PAGE, view.length - limit)}品目を表示（残り {view.length - limit}品目）</button></div>}
           <p className="note">使用単位あたりの価格は、食材価格一覧表と同じ計算で自動で出します。棚卸の品目は、各店舗の棚卸ページの「食材管理から追加」で、ここの食材から追加できます。在庫金額は、ここの納品価格（発注単位で数える場合）または使用単位あたりの価格（使用単位で数える場合）で計算します。</p>
         </section>

@@ -175,30 +175,29 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
         <section>
           <h2>品目の設定</h2>
           <datalist id="vendor-list">{vendors.map((v) => <option key={v} value={v} />)}</datalist>
-          <div className="wrap">
-            <table className="itable edit">
-              <thead><tr><th>品目名</th><th>分類</th><th>単位</th><th>取引先</th><th>単価（税抜）</th><th></th></tr></thead>
-              <tbody>{S.items.map((it) => it.ing ? (
-                <tr key={it.id} className="linked">
-                  <td>{it.n}<div className="ingnote"><span className="ingtag">食材管理・{BASIS_LABEL[it.basis ?? "order"]}で数える</span>{it.missing && <span className="warn-s">食材管理から削除されています（最後の単価で計算）</span>}</div></td>
-                  <td><select value={it.cat} onChange={(e) => setItem(it.id, (x) => { x.cat = e.target.value; })}>{ITEM_CATS.map((k) => <option key={k}>{k}</option>)}</select></td>
-                  <td>{it.unit}</td>
-                  <td>{it.vendor || "–"}</td>
-                  <td className="num">{(Math.round(it.price * 100) / 100).toLocaleString("ja-JP")}円</td>
-                  <td><button className={delArmed === it.id ? "danger" : ""} onClick={() => delItem(it.id)} onBlur={() => setDelArmed(null)}>{delArmed === it.id ? "本当に削除" : "削除"}</button></td>
-                </tr>
-              ) : (
-                <tr key={it.id}>
-                  <td><input type="text" maxLength={40} value={it.n} onChange={(e) => setItem(it.id, (x) => { x.n = e.target.value; })} /></td>
-                  <td><select value={it.cat} onChange={(e) => setItem(it.id, (x) => { x.cat = e.target.value; })}>{ITEM_CATS.map((k) => <option key={k}>{k}</option>)}</select></td>
-                  <td><input type="text" maxLength={8} className="short" value={it.unit} onChange={(e) => setItem(it.id, (x) => { x.unit = e.target.value; })} /></td>
-                  <td><input type="text" maxLength={40} list="vendor-list" value={it.vendor} onChange={(e) => setItem(it.id, (x) => { x.vendor = e.target.value; })} /></td>
-                  <td><NumInput className="qin" value={it.price} onChange={(v) => setItem(it.id, (x) => { x.price = +v || 0; })} /></td>
-                  <td><button className={delArmed === it.id ? "danger" : ""} onClick={() => delItem(it.id)} onBlur={() => setDelArmed(null)}>{delArmed === it.id ? "本当に削除" : "削除"}</button></td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
+          <div className="stgrid set">{S.items.map((it) => it.ing ? (
+            <div key={it.id} className="stc set linked">
+              <div className="row1"><span className="nm">{it.n}</span><button className={"del" + (delArmed === it.id ? " danger" : "")} onClick={() => delItem(it.id)} onBlur={() => setDelArmed(null)}>{delArmed === it.id ? "本当に削除" : "削除"}</button></div>
+              <div className="ingnote"><span className="ingtag">食材管理・{BASIS_LABEL[it.basis ?? "order"]}</span>{it.missing && <span className="warn-s">食材管理から削除済み（最後の単価で計算）</span>}</div>
+              <div className="row2">
+                <select value={it.cat} onChange={(e) => setItem(it.id, (x) => { x.cat = e.target.value; })} aria-label="分類">{ITEM_CATS.map((k) => <option key={k}>{k}</option>)}</select>
+                <span className="vd">{it.vendor || "–"}</span>
+                <span className="pr">{(Math.round(it.price * 100) / 100).toLocaleString("ja-JP")}円／{it.unit}</span>
+              </div>
+            </div>
+          ) : (
+            <div key={it.id} className="stc set">
+              <div className="row1"><input type="text" maxLength={40} className="nmi" placeholder="品目名" aria-label="品目名" value={it.n} onChange={(e) => setItem(it.id, (x) => { x.n = e.target.value; })} /><button className={"del" + (delArmed === it.id ? " danger" : "")} onClick={() => delItem(it.id)} onBlur={() => setDelArmed(null)}>{delArmed === it.id ? "本当に削除" : "削除"}</button></div>
+              <div className="row2">
+                <select value={it.cat} onChange={(e) => setItem(it.id, (x) => { x.cat = e.target.value; })} aria-label="分類">{ITEM_CATS.map((k) => <option key={k}>{k}</option>)}</select>
+                <input type="text" maxLength={40} className="vdi" list="vendor-list" placeholder="取引先" aria-label="取引先" value={it.vendor} onChange={(e) => setItem(it.id, (x) => { x.vendor = e.target.value; })} />
+              </div>
+              <div className="row2">
+                <label className="lb">単価<NumInput className="qin" value={it.price} onChange={(v) => setItem(it.id, (x) => { x.price = +v || 0; })} />円／</label>
+                <input type="text" maxLength={8} className="ui" aria-label="単位" value={it.unit} onChange={(e) => setItem(it.id, (x) => { x.unit = e.target.value; })} />
+              </div>
+            </div>
+          ))}</div>
           <div className="tools"><button className="primary" onClick={() => setIshow(!ishow)}>{ishow ? "食材管理からの追加を閉じる" : "＋ 食材管理から追加"}</button><button onClick={addItem}>＋ 品目を手入力で追加</button></div>
           {ishow && (
             <div className="ingpick">
