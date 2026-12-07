@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ACC_CATS, AccRow, PAY, needsPm, parseAmount } from "@/lib/accounting";
+import { ACC_CATS, AccRow, CREDIT_CATS, CreditRow, PAY, creditDiff, needsPm, parseAmount } from "@/lib/accounting";
 
 type Phase = "loading" | "login" | "ready" | "error";
 type Store = { id: string; name: string };
@@ -33,7 +33,15 @@ function AmountInput({ value, onSave, state }: { value: number | null; onSave: (
   );
 }
 
-/** 経理管理画面（本部のみ）：全店舗の月次経費の取引先を一覧にして、請求金額を入力する。取引先の登録もできる */
+/** 差異の表示（請求書 − 日計表）。0 は一致、プラスは請求書のほうが多い */
+function Diff({ v }: { v: number | null }) {
+  if (v === null) return <span className="mute">–</span>;
+  if (v === 0) return <span className="ok">0円</span>;
+  return <span className="ng b">{v > 0 ? "+" : "−"}{yen(Math.abs(v))}円</span>;
+}
+const STATE = (r: CreditRow) => { const d = creditDiff(r); return d === null ? "未入力" : d === 0 ? "一致" : "差異あり"; };
+
+/** 経理管理画面（本部のみ）：月次経費の請求金額の入力と取引先の登録、掛け払いの取引先の請求書の照合 */
 export default function AccountingPage() {
   const [phase, setPhase] = useState<Phase>("loading");
   const [month, setMonth] = useState(thisMonth);
@@ -46,14 +54,17 @@ export default function AccountingPage() {
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [similarNames, setSimilarNames] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<"monthly" | "credit">("monthly");
+  const [credit, setCredit] = useState<CreditRow[]>([]);
+  const [cStore, setCStore] = useState(""), [cCat, setCCat] = useState(""), [cq, setCq] = useState(""), [cOnly, setCOnly] = useState<"" | "diff" | "empty">("");
 
   const load = useCallback(async (mo: string) => {
     try {
       const r = await fetch(`/api/admin/accounting?month=${mo}`, { cache: "no-store", credentials: "same-origin" });
       if (r.status === 401) { setPhase("login"); return; }
       if (!r.ok) { setPhase("error"); return; }
-      const j = (await r.json()) as { stores: Store[]; rows: AccRow[] };
-      setStores(j.stores); setRows(j.rows); setSaves({}); setPhase("ready");
+      const j = (await r.json()) as { stores: Store[]; rows: AccRow[]; credit?: CreditRow[] };
+      setStores(j.stores); setRows(j.rows); setCredit(j.credit ?? []); setSaves({}); setPhase("ready");
     } catch { setPhase("error"); }
   }, []);
   useEffect(() => { void load(month); }, [load, month]);
@@ -73,6 +84,25 @@ export default function AccountingPage() {
       return;
     }
     setRows((L) => L.map((x) => (rk(x) === k ? { ...x, amount } : x)));
+    setSaves((s) => ({ ...s, [k]: "saved" }));
+  }
+
+  /** 請求書の金額を保存する（日計表の金額は変えない） */
+  async function saveInvoice(r: CreditRow, raw: string) {
+    const amount = parseAmount(raw);
+    if (Number.isNaN(amount)) { setMsg({ t: ERR.bad_amount, bad: true }); return; }
+    const k = "c|" + rk(r);
+    setSaves((s) => ({ ...s, [k]: "saving" })); setMsg(null);
+    const res = await fetch("/api/admin/accounting/invoice", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ store: r.store, month, cat: r.cat, vid: r.vid, amount }) }).catch(() => null);
+    if (res?.status === 401) { setPhase("login"); return; }
+    if (!res?.ok) {
+      const j = (await res?.json().catch(() => ({}))) as { error?: string } | undefined;
+      setSaves((s) => ({ ...s, [k]: "error" }));
+      setMsg({ t: `${r.storeName}・${r.name}：${ERR[j?.error ?? ""] ?? "保存できませんでした。"}`, bad: true });
+      return;
+    }
+    setCredit((L) => L.map((x) => (rk(x) === rk(r) ? { ...x, invoice: amount } : x)));
     setSaves((s) => ({ ...s, [k]: "saved" }));
   }
 
@@ -106,6 +136,16 @@ export default function AccountingPage() {
     return { ...s, n: L.length, sum: L.reduce((a, r) => a + (r.amount ?? 0), 0), cats: ACC_CATS.map((c) => L.filter((r) => r.cat === c.key).reduce((a, r) => a + (r.amount ?? 0), 0)) };
   }).filter((s) => s.n > 0), [stores, view]);
   const [y, mo] = month.split("-");
+  const cview = useMemo(() => {
+    const qq = cq.trim().normalize("NFKC").toLowerCase();
+    return credit.filter((r) => (!cStore || r.store === cStore) && (!cCat || r.cat === cCat)
+      && (!qq || r.name.normalize("NFKC").toLowerCase().includes(qq))
+      && (cOnly === "" || (cOnly === "empty" ? r.invoice === null : (creditDiff(r) ?? 0) !== 0)));
+  }, [credit, cStore, cCat, cq, cOnly]);
+  const cDaily = cview.reduce((a, r) => a + r.daily, 0);
+  const cInv = cview.filter((r) => r.invoice !== null).reduce((a, r) => a + (r.invoice ?? 0), 0);
+  const cDailyIn = cview.filter((r) => r.invoice !== null).reduce((a, r) => a + r.daily, 0); // 請求書が入力済みの取引先の、日計表の合計
+  const cDiffN = cview.filter((r) => (creditDiff(r) ?? 0) !== 0).length, cEmpty = cview.filter((r) => r.invoice === null).length;
 
   const head = <div className="top"><h1>経理管理</h1><a className="btnlink" href="/">← 本部（全体管理）へ</a></div>;
   if (phase === "loading") return <main>{head}<p className="sub">読み込み中…</p></main>;
@@ -115,6 +155,48 @@ export default function AccountingPage() {
   return (
     <main className="wide acc">
       {head}
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === "monthly"} className={tab === "monthly" ? "on" : ""} onClick={() => { setTab("monthly"); setMsg(null); }}>月次の経費（固定費など）</button>
+        <button role="tab" aria-selected={tab === "credit"} className={tab === "credit" ? "on" : ""} onClick={() => { setTab("credit"); setMsg(null); }}>掛け払いの照合（請求書）</button>
+      </div>
+      {tab === "credit" ? <>
+      <section>
+        <div className="acc-bar">
+          <label className="inline">対象月<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></label>
+          <label className="inline">店舗<select value={cStore} onChange={(e) => setCStore(e.target.value)}><option value="">すべての店舗</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <label className="inline">分類<select value={cCat} onChange={(e) => setCCat(e.target.value)}><option value="">すべての分類</option>{CREDIT_CATS.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}</select></label>
+          <label className="inline">取引先<input type="text" value={cq} onChange={(e) => setCq(e.target.value)} placeholder="名前で絞り込み" /></label>
+          <label className="inline">表示<select value={cOnly} onChange={(e) => setCOnly(e.target.value as "" | "diff" | "empty")}><option value="">すべて</option><option value="diff">差異ありだけ</option><option value="empty">請求書が未入力だけ</option></select></label>
+          <button onClick={() => load(month)}>最新の状態に更新</button>
+        </div>
+        <div className="kpis">
+          <div className="kpi"><div className="sl">日計表の合計（{y}年{+mo}月）</div><div className="sv">{yen(cDaily)}円</div><div className="ss">表示中 {cview.length}件</div></div>
+          <div className="kpi"><div className="sl">請求書の合計</div><div className="sv">{yen(cInv)}円</div><div className="ss">入力済み {cview.length - cEmpty}件 ／ 未入力 {cEmpty}件</div></div>
+          <div className="kpi"><div className="sl">差異（請求書 − 日計表）</div><div className={"sv " + (cInv - cDailyIn === 0 ? "ok" : "ng")}>{cInv - cDailyIn > 0 ? "+" : cInv - cDailyIn < 0 ? "−" : ""}{yen(Math.abs(cInv - cDailyIn))}円</div><div className="ss">差異がある取引先 {cDiffN}件（請求書が入力済みのものだけで比べます）</div></div>
+        </div>
+        {msg && <div className={msg.bad ? "warn" : "okmsg"}>{msg.t}</div>}
+        {cview.length === 0 ? <p className="sub">{credit.length ? "条件に合う取引先はありません。" : `${y}年${+mo}月の掛け払いの取引先は、まだどの店舗の日計表にもありません。`}</p> : (
+          <div className="wrap">
+            <table className="atable ctable">
+              <colgroup><col className="c-store" /><col className="c-cat" /><col /><col className="c-num" /><col className="c-amt" /><col className="c-num" /><col className="c-st" /></colgroup>
+              <thead><tr><th>店舗名</th><th>分類</th><th className="acc-vn">取引先</th><th>日計表の合計</th><th>請求書の金額（円）</th><th>差異</th><th>状態</th></tr></thead>
+              <tbody>{cview.map((r) => { const st = STATE(r); return (
+                <tr key={rk(r)} className={st === "差異あり" ? "diff" : st === "未入力" ? "empty" : ""}>
+                  <td>{r.storeName}</td><td>{r.catName}</td>
+                  <td className="acc-vn">{r.name}{r.pm && <div className="pk">{r.pm}</div>}</td>
+                  <td className="num">{yen(r.daily)}円<div className="pk">{r.days}日分</div></td>
+                  <td><AmountInput value={r.invoice} state={saves["c|" + rk(r)]} onSave={(v) => saveInvoice(r, v)} /></td>
+                  <td className="num"><Diff v={creditDiff(r)} /></td>
+                  <td><span className={"tag " + (st === "一致" ? "ok" : st === "差異あり" ? "ng" : "")}>{st}</span></td>
+                </tr>
+              ); })}</tbody>
+              <tfoot><tr><td colSpan={3}>合計</td><td className="num">{yen(cDaily)}円</td><td className="num">{yen(cInv)}円</td><td className="num"><Diff v={cInv - cDailyIn} /></td><td /></tr></tfoot>
+            </table>
+          </div>
+        )}
+        <p className="note">日計表の合計は、各店舗の日計表に日々入力された、その取引先の金額の月合計です（日計表に入力した金額のまま）。請求書の金額を入力すると、差異（請求書 − 日計表）を出します。差異がある場合は、店舗の日計表の入力漏れ・入力ミスか、請求書の内容を確認してください。請求書の金額を入れても、日計表の金額や計算は変わりません。</p>
+      </section>
+      </> : <>
       <section>
         <div className="acc-bar">
           <label className="inline">対象月<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></label>
@@ -176,6 +258,7 @@ export default function AccountingPage() {
         <div className="tools"><button className="primary" disabled={busy || !!similarNames} onClick={() => addVendor(false)}>登録して日計表に反映</button></div>
         <p className="note">登録した取引先は、選んだ店舗の日計表の「月次の経費（月額）」の、選んだ分類に加わります（対象月：{y}年{+mo}月）。名前の変更・並べ替え・削除は、各店舗の日計表で行います。</p>
       </section>
+      </>}
     </main>
   );
 }

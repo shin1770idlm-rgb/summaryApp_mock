@@ -15,7 +15,8 @@ export type MonthData = {
   monthly: Record<string, number>; // 固定費・光熱費・広告費の月額（"fx_1" のように 項目_取引先ID）
   shifts?: Record<number, Record<string, string>>; // シフト予定：日 → { "s1": "15-24", "p2": "17.5-23", "p3": "休" }（s=社員, p=アルバイト）
   duty?: Record<number, Record<string, string>>;   // シフトのポジション：日 → { "s1": "ホール" }
-  shiftEmp?: number;                                // シフト表の社員人件費（月間）。未入力なら日計表の社員給与の合計を使う
+  shiftEmp?: number;
+  invoices?: Record<string, number>;               // 経理管理：掛け払いの取引先の請求書の金額（"rf_1" のように 項目_取引先ID）                                // シフト表の社員人件費（月間）。未入力なら日計表の社員給与の合計を使う
   stock?: Stock;                                    // 棚卸
 };
 /** 棚卸の品目（店舗共通の設定）。price は1単位あたりの仕入れ単価（税抜） */

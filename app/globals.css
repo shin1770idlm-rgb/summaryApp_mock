@@ -552,3 +552,11 @@ section > h2{line-height:1.4}
 .mrow .mvs .mv{font-size:11px}
 .mrow .vn-txt .pm{font-size:11px}
 .msum{font-size:13px}
+/* 経理管理：掛け払いの照合 */
+.acc .tabs{margin-bottom:14px}
+.ctable{min-width:860px}
+.atable col.c-num{width:130px}.atable col.c-st{width:90px}
+.atable tr.diff td{background:color-mix(in srgb,var(--ng) 9%,transparent)}
+.atable .pk{font-size:11px;color:var(--mute);font-weight:400}
+.atable td .ok{color:var(--ok);font-weight:700}.atable td .ng{color:var(--ng)}.atable td .b{font-weight:700}
+.acc-bar select{min-width:9.5em}
