@@ -690,3 +690,19 @@ main.full{max-width:none}
 .sethead{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;margin-bottom:10px}
 .sethead h2{margin:0}
 .setsec.closed .sethead{margin-bottom:0}
+/* 社員給与：総支給と手当 */
+.etable td.gross{white-space:nowrap}.etable td.gross .pk{font-size:11px;color:var(--mute)}
+.emp-modal.allow{max-width:560px}
+.allow-table{width:100%;border-collapse:collapse;margin:8px 0}
+.allow-table th,.allow-table td{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left;font-size:14px}
+.allow-table th{font-size:12px;color:var(--mute);font-weight:400}
+.allow-table td.num,.allow-table th.num{text-align:right;white-space:nowrap}
+.allow-table td:nth-child(2){white-space:nowrap;text-align:right}
+.allow-table input{margin:0;text-align:left}
+.allow-table input.amt{width:110px;text-align:right;margin-right:4px}
+.allow-table td button{font-size:12px;padding:3px 8px}
+.allow-table tr.basep td{color:var(--mute)}
+.allow-table tfoot th{color:var(--ink);font-size:14px;font-weight:600;border-bottom:none}
+.allow-table tr.grossrow th{font-size:16px;font-weight:700;border-top:2px solid var(--ink)}
+.allow-table .ferr{display:block}
+@media(max-width:640px){.allow-table input.amt{width:80px}.allow-table th,.allow-table td{padding:5px 3px}.allow-table td button{padding:3px 6px}}

@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { COMPANY_FIELDS, Company } from "@/lib/company";
-import { Employee, GENDERS, POSITIONS, ageOf, ageOn, tenure, tenureLabel, todayJst } from "@/lib/employees";
+import { ALLOWANCE_SUGGEST, allowanceTotal, grossPay, Employee, GENDERS, POSITIONS, ageOf, ageOn, tenure, tenureLabel, todayJst } from "@/lib/employees";
 
 type Phase = "loading" | "login" | "ready" | "error";
 type Form = { name: string; base: string; hired: string; address: string; birth: string; gender: string; position: string };
@@ -10,7 +10,7 @@ const yen = (n: number) => Math.round(n).toLocaleString("ja-JP");
 const toForm = (e: Employee): Form => ({ name: e.name, base: String(e.base), hired: e.hired, address: e.address, birth: e.birth ?? "", gender: e.gender, position: e.position });
 const toBody = (f: Form) => ({ ...f, base: f.base === "" ? NaN : Number(f.base.normalize("NFKC").replace(/[,\s]/g, "")) });
 const POS_ORDER: Record<string, number> = { 店長: 0, 副店長: 1, なし: 2 };
-type Sort = "created" | "position" | "tenure" | "base";
+type Sort = "created" | "position" | "tenure" | "base" | "gross";
 
 /** 社員の入力欄（追加と編集で共通） */
 function Fields({ f, set, errs }: { f: Form; set: (f: Form) => void; errs: Record<string, string> }) {
@@ -88,6 +88,8 @@ export default function EmployeesPage() {
   const [edit, setEdit] = useState<{ id: string; f: Form; errs: Record<string, string> } | null>(null);
   const [delArmed, setDelArmed] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort>("created");
+  // 手当の詳細（その社員の手当の一覧を編集中の写し）
+  const [det, setDet] = useState<{ id: string; rows: { id?: string; name: string; amount: string }[]; errs: Record<number, string>; saved: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const toLogin = useCallback(() => setPhase("login"), []);
 
@@ -127,6 +129,18 @@ export default function EmployeesPage() {
       setEdit(null); await load();
     } finally { setBusy(false); }
   }
+  const openDetail = (e: Employee) => setDet({ id: e.id, rows: (e.allowances ?? []).map((a) => ({ id: a.id, name: a.name, amount: String(a.amount) })), errs: {}, saved: false });
+  async function saveAllowances() {
+    if (!det || busy) return;
+    setBusy(true);
+    try {
+      const r = await send(`/api/admin/employees/${det.id}/allowances`, "PUT", { allowances: det.rows });
+      if (r.status === 401) { setPhase("login"); return; }
+      const j = (await r.json().catch(() => ({}))) as { errors?: Record<number, string>; employee?: Employee };
+      if (!r.ok) { setDet({ ...det, errs: j.errors ?? { [-1]: "保存できませんでした。" }, saved: false }); return; }
+      if (j.employee) { const emp = j.employee; setList((L) => L.map((x) => (x.id === emp.id ? emp : x))); setDet({ id: emp.id, rows: (emp.allowances ?? []).map((a) => ({ id: a.id, name: a.name, amount: String(a.amount) })), errs: {}, saved: true }); }
+    } finally { setBusy(false); }
+  }
   async function remove(e: Employee) {
     if (delArmed !== e.id) { setDelArmed(e.id); return; } // 1回目は確認だけ、2回目で削除
     setDelArmed(null);
@@ -141,9 +155,10 @@ export default function EmployeesPage() {
     if (sort === "position") L.sort((a, b) => POS_ORDER[a.position] - POS_ORDER[b.position] || a.createdAt - b.createdAt);
     if (sort === "tenure") L.sort((a, b) => a.hired.localeCompare(b.hired));
     if (sort === "base") L.sort((a, b) => b.base - a.base);
+    if (sort === "gross") L.sort((a, b) => grossPay(b) - grossPay(a));
     return L;
   }, [list, sort]);
-  const total = list.reduce((q, e) => q + e.base, 0);
+  const total = list.reduce((q, e) => q + grossPay(e), 0), totalBase = list.reduce((q, e) => q + e.base, 0);
   const avgMonths = list.length ? list.reduce((q, e) => q + tenure(e.hired).months, 0) / list.length : 0;
   const count = (p: string) => list.filter((e) => e.position === p).length;
 
@@ -157,7 +172,7 @@ export default function EmployeesPage() {
       {head}
       <div className="kpis">
         <div className="kpi"><div className="sl">社員数</div><div className="sv">{list.length}人</div><div className="ss">店長 {count("店長")}人　副店長 {count("副店長")}人　一般 {count("なし")}人</div></div>
-        <div className="kpi"><div className="sl">基本給の合計（月額）</div><div className="sv">{yen(total)}円</div><div className="ss">年額換算 {yen(total * 12)}円（賞与・手当を除く）</div></div>
+        <div className="kpi"><div className="sl">総支給の合計（月額）</div><div className="sv">{yen(total)}円</div><div className="ss">基本給 {yen(totalBase)}円 ＋ 諸手当 {yen(total - totalBase)}円</div><div className="ss">年額換算 {yen(total * 12)}円（賞与を除く）</div></div>
         <div className="kpi"><div className="sl">平均勤続年数</div><div className="sv">{list.length ? `${Math.floor(avgMonths / 12)}年${Math.floor(avgMonths % 12)}か月` : "–"}</div><div className="ss">{todayJst().replace(/-/g, "/")} 時点</div></div>
       </div>
 
@@ -168,7 +183,7 @@ export default function EmployeesPage() {
           <h2>社員一覧（{list.length}）</h2>
           <label className="inline">並び順
             <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-              <option value="created">登録順</option><option value="position">役職順</option><option value="tenure">勤続年数が長い順</option><option value="base">基本給が高い順</option>
+              <option value="created">登録順</option><option value="position">役職順</option><option value="tenure">勤続年数が長い順</option><option value="gross">総支給が高い順</option><option value="base">基本給が高い順</option>
             </select>
           </label>
         </div>
@@ -176,12 +191,12 @@ export default function EmployeesPage() {
         {list.length === 0 ? <p className="sub">社員がまだ登録されていません。下のフォームから追加してください。</p> : (
           <div className="wrap">
             <table className="etable">
-              <thead><tr><th>氏名</th><th>役職</th><th>基本給（月額）</th><th>入社日</th><th>勤続年数</th><th>生年月日</th><th>年齢</th><th>性別</th><th>住所</th><th></th></tr></thead>
+              <thead><tr><th>氏名</th><th>役職</th><th>総支給（月額）</th><th>入社日</th><th>勤続年数</th><th>生年月日</th><th>年齢</th><th>性別</th><th>住所</th><th></th></tr></thead>
               <tbody>{sorted.map((e) => (
                 <tr key={e.id}>
                   <td className="nm">{e.name}</td>
                   <td>{e.position === "なし" ? <span className="mute">–</span> : <span className={"tag pos-" + (e.position === "店長" ? "m" : "s")}>{e.position}</span>}</td>
-                  <td className="num">{yen(e.base)}円</td>
+                  <td className="num gross">{yen(grossPay(e))}円<div className="pk">基本給 {yen(e.base)}円{allowanceTotal(e) ? ` ＋ 手当 ${yen(allowanceTotal(e))}円` : ""}</div></td>
                   <td>{e.hired.replace(/-/g, "/")}</td>
                   <td>{tenureLabel(e.hired)}</td>
                   <td>{e.birth ? e.birth.replace(/-/g, "/") : <span className="mute" title="編集から生年月日を入れてください">未登録</span>}</td>
@@ -189,6 +204,7 @@ export default function EmployeesPage() {
                   <td>{e.gender}</td>
                   <td className="addr">{e.address}</td>
                   <td className="ops">
+                    <button onClick={() => openDetail(e)}>詳細</button>
                     <button onClick={() => setEdit({ id: e.id, f: toForm(e), errs: {} })}>編集</button>
                     <button className={delArmed === e.id ? "danger" : ""} onClick={() => remove(e)} onBlur={() => setDelArmed(null)}>{delArmed === e.id ? "本当に削除" : "削除"}</button>
                   </td>
@@ -203,7 +219,7 @@ export default function EmployeesPage() {
         <h2>社員を追加</h2>
         <Fields f={form} set={(f) => { setForm(f); setMsg(""); }} errs={errs} />
         <div className="tools"><button className="primary" disabled={busy} onClick={add}>追加</button></div>
-        <p className="note">勤続年数は入社日から、年齢は生年月日から、今日の時点で自動で計算します。ここで登録した社員は、各店舗の日計表の「社員勤怠」の＋から選んで追加でき、給与はこの基本給を使います。住所・年齢・性別などの個人情報は、本部としてログインした人だけが見られます。</p>
+        <p className="note">勤続年数は入社日から、年齢は生年月日から、今日の時点で自動で計算します。ここで登録した社員は、各店舗の日計表の「社員勤怠」の＋から選んで追加でき、給与はこの基本給を使います（手当は日計表の人件費には入りません）。手当は各社員の「詳細」で登録します。住所・年齢・性別などの個人情報は、本部としてログインした人だけが見られます。</p>
       </section>
 
       {edit && (
@@ -215,6 +231,47 @@ export default function EmployeesPage() {
           </div>
         </div>
       )}
+
+      {det && (() => {
+        const emp = list.find((x) => x.id === det.id);
+        if (!emp) return null;
+        const num = (v: string) => { const n = Number(v.normalize("NFKC").replace(/[,\s円¥]/g, "")); return v.trim() !== "" && Number.isFinite(n) ? n : 0; };
+        const sum = det.rows.reduce((q, r) => q + num(r.amount), 0);
+        const setRow = (i: number, p: Partial<{ name: string; amount: string }>) => setDet({ ...det, rows: det.rows.map((r, j) => (j === i ? { ...r, ...p } : r)), saved: false });
+        const dirty = JSON.stringify(det.rows.map((r) => [r.name.trim(), num(r.amount)])) !== JSON.stringify((emp.allowances ?? []).map((a) => [a.name, a.amount]));
+        return (
+          <div className="emp-back" onClick={() => setDet(null)}>
+            <div className="emp-modal allow" onClick={(e) => e.stopPropagation()}>
+              <h2>{emp.name}さんの給与の詳細</h2>
+              <p className="sub">{emp.position === "なし" ? "" : emp.position + "　"}入社 {emp.hired.replace(/-/g, "/")}（勤続 {tenureLabel(emp.hired)}）</p>
+              <datalist id="allow-names">{ALLOWANCE_SUGGEST.map((n) => <option key={n} value={n} />)}</datalist>
+              <table className="allow-table">
+                <thead><tr><th>項目</th><th>月額</th><th></th></tr></thead>
+                <tbody>
+                  <tr className="basep"><td>基本給</td><td className="num">{yen(emp.base)}円</td><td></td></tr>
+                  {det.rows.map((r, i) => (
+                    <tr key={i}>
+                      <td><input type="text" list="allow-names" maxLength={20} placeholder="手当の名前" aria-label="手当の名前" value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} />{det.errs[i] && <span className="ferr">{det.errs[i]}</span>}</td>
+                      <td><input type="text" inputMode="numeric" className="amt" placeholder="0" aria-label={`${r.name || "手当"}の金額`} value={r.amount} onChange={(e) => setRow(i, { amount: e.target.value })} />円</td>
+                      <td><button onClick={() => setDet({ ...det, rows: det.rows.filter((_, j) => j !== i), saved: false })}>削除</button></td>
+                    </tr>
+                  ))}
+                  {det.rows.length === 0 && <tr><td colSpan={3} className="mute">支給している手当はありません。</td></tr>}
+                </tbody>
+                <tfoot>
+                  <tr><th>諸手当の合計</th><th className="num">{yen(sum)}円</th><th></th></tr>
+                  <tr className="grossrow"><th>総支給（月額）</th><th className="num">{yen(emp.base + sum)}円</th><th></th></tr>
+                </tfoot>
+              </table>
+              <div className="tools"><button onClick={() => setDet({ ...det, rows: [...det.rows, { name: "", amount: "" }], saved: false })}>＋ 手当を追加</button></div>
+              {det.errs[-1] && <div className="warn">{det.errs[-1]}</div>}
+              {det.saved && !dirty && <div className="okmsg">保存しました。</div>}
+              <div className="tools"><button onClick={() => setDet(null)}>{dirty ? "保存せずに閉じる" : "閉じる"}</button><button className="primary" disabled={busy || !dirty} onClick={saveAllowances}>手当を保存</button></div>
+              <p className="note">手当は月額で登録します。総支給 ＝ 基本給 ＋ 諸手当の合計です。基本給は「編集」で変えられます。</p>
+            </div>
+          </div>
+        );
+      })()}
     </main>
   );
 }

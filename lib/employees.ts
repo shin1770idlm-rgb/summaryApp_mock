@@ -16,8 +16,30 @@ export type Employee = {
   age: number;       // 年齢（保存した時点の値。表示は生年月日から今日の年齢を計算する）
   gender: Gender;    // 性別
   position: Position; // 役職
+  allowances?: Allowance[]; // 支給している手当（月額）
   createdAt: number;
 };
+/** 手当（月額・円） */
+export type Allowance = { id: string; name: string; amount: number };
+export const ALLOWANCE_SUGGEST = ["役職手当", "通勤手当", "住宅手当", "家族手当", "資格手当", "皆勤手当", "深夜手当", "調整手当"];
+/** 手当の合計（月額） */
+export const allowanceTotal = (e: Pick<Employee, "allowances">) => (e.allowances ?? []).reduce((q, a) => q + a.amount, 0);
+/** 総支給（月額）＝ 基本給 ＋ 諸手当 */
+export const grossPay = (e: Pick<Employee, "base" | "allowances">) => e.base + allowanceTotal(e);
+/** 手当の一覧を確かめて整える。問題があれば、行ごとのエラー文を返す */
+export function checkAllowances(v: unknown): { ok: true; value: Allowance[] } | { ok: false; errors: Record<number, string> } {
+  if (!Array.isArray(v) || v.length > 30) return { ok: false, errors: { [-1]: "手当は30件までにしてください。" } };
+  const out: Allowance[] = [], errors: Record<number, string> = {};
+  v.forEach((x, i) => {
+    const r = (x ?? {}) as Record<string, unknown>;
+    const name = typeof r.name === "string" ? r.name.trim() : "";
+    const amount = typeof r.amount === "number" ? r.amount : typeof r.amount === "string" && r.amount.trim() !== "" ? Number(r.amount.normalize("NFKC").replace(/[,\s円¥]/g, "")) : NaN;
+    if (!name || name.length > 20) errors[i] = "手当の名前を入力してください（20文字まで）。";
+    else if (!Number.isInteger(amount) || amount < 0 || amount > 10_000_000) errors[i] = "金額は0〜10,000,000円の整数で入力してください。";
+    else out.push({ id: typeof r.id === "string" && /^a[0-9a-z]{1,20}$/.test(r.id) ? r.id : "a" + Math.random().toString(36).slice(2, 10), name, amount });
+  });
+  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value: out };
+}
 export type EmployeeInput = Omit<Employee, "id" | "createdAt">;
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
