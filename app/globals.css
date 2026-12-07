@@ -474,7 +474,7 @@ main.sx.narrow{max-width:560px}
 .atable td.b{font-weight:700}
 .atable tr.empty td{background:color-mix(in srgb,var(--ng) 6%,transparent)}
 .atable tfoot td{font-weight:700;border-top:2px solid var(--line);text-align:right}
-.atable.sum{table-layout:auto}
+.atable.acc-sum{table-layout:auto;margin:0 auto}
 .atable .amt{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .atable .amt input{width:130px;text-align:right;margin:0}
 .atable .st{font-size:11px;min-width:4em;text-align:left;color:var(--mute)}
@@ -510,7 +510,7 @@ section > h2{line-height:1.4}
 .dtable td,.etable td,.itable td{font-size:14px}
 .dtable .btnlink{padding:4px 12px;font-size:13px;white-space:nowrap}
 .etable{width:100%}
-.atable{min-width:640px}.atable.sum{min-width:520px}
+.atable{min-width:640px}.atable.acc-sum{min-width:0}
 /* 日計表：小さすぎた文字を少し大きく */
 .mrow .vn-txt{font-size:13px}
 .hp.cap,.tblbox .hp i,.tblbox .pm,.vn-txt .pm,.vn-txt .pay{font-size:10px}
@@ -658,3 +658,8 @@ main.full{max-width:none}
 .tax-table td,.tax-table th{font-size:13px;padding:4px 10px}
 .tax-table tr.first td{border-top:2px solid var(--line)}
 .tax-table tfoot th{border-top:2px solid var(--ink)}
+/* 経理管理：店舗別の合計 */
+.atable.acc-sum{width:auto}
+.atable.acc-sum th:not(:first-child){text-align:right}
+.atable.acc-sum th,.atable.acc-sum td{padding:6px 14px;white-space:nowrap}
+@media(max-width:640px){.atable.acc-sum th,.atable.acc-sum td{padding:5px 5px;font-size:12px}.atable.acc-sum th{white-space:normal}}

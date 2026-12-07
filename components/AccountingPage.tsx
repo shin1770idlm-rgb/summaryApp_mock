@@ -147,7 +147,7 @@ export default function AccountingPage() {
         <section>
           <h2>店舗別の合計（{y}年{+mo}月）</h2>
           <div className="wrap">
-            <table className="atable sum">
+            <table className="atable acc-sum">
               <thead><tr><th>店舗名</th>{ACC_CATS.map((c) => <th key={c.key}>{c.name}</th>)}<th>合計</th></tr></thead>
               <tbody>{byStore.map((s) => <tr key={s.id}><td>{s.name}</td>{s.cats.map((v, i) => <td key={i} className="num">{yen(v)}円</td>)}<td className="num b">{yen(s.sum)}円</td></tr>)}</tbody>
             </table>
