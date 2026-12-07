@@ -560,3 +560,49 @@ section > h2{line-height:1.4}
 .atable .pk{font-size:11px;color:var(--mute);font-weight:400}
 .atable td .ok{color:var(--ok);font-weight:700}.atable td .ng{color:var(--ng)}.atable td .b{font-weight:700}
 .acc-bar select{min-width:9.5em}
+/* 経理管理：請求なし・未入力一覧 */
+.atable .nobill{font-size:12px;padding:4px 8px;white-space:nowrap}
+.atable .nobill.on{background:var(--ok);border-color:var(--ok);color:#fff}
+.atable .amt.is-none input{background:var(--bg);color:var(--mute)}
+.atable col.c-amt{width:310px}
+.atable tr.done td{opacity:.75}
+.ptable{min-width:720px}
+.btnlink.pend{border-color:var(--ng);color:var(--ng);font-weight:700}
+/* FL確認 */
+.flgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr));gap:16px;margin-bottom:16px}
+.flgrid .flcard{margin:0}
+.flcard{text-align:center}
+.flcard h2{margin-bottom:4px}
+.flsub{font-size:12px;color:var(--mute);margin-bottom:12px;line-height:1.6}
+.flcard .sl{display:block;font-size:13px;font-weight:700;color:var(--mute)}
+.flcard .sv{display:block;font-variant-numeric:tabular-nums}
+.flcard .ss{display:block;font-size:12px;color:var(--mute)}
+.flbig{border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:10px}
+.flbig .sv{font-size:32px;font-weight:700;line-height:1.3}
+.flrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px}
+.flrow>div{border:1px solid var(--line);border-radius:8px;padding:10px}
+.flrow .sv{font-size:22px;font-weight:700}
+.flcard .ok{color:var(--ok)}.flcard .ng{color:var(--ng)}
+.flwarn{margin-top:10px;text-align:left}
+.fltable{min-width:720px}
+.fltable tr.fltot td{font-weight:700;border-top:2px solid var(--line)}
+.fltable td.src{font-size:12px;color:var(--mute);text-align:left}
+.fltable td.src .tag{margin-left:6px}
+.fltable td .ok{color:var(--ok)}.fltable td .ng{color:var(--ng);font-weight:700}
+/* 食材管理 */
+.itbl{min-width:1100px}
+.itbl td{font-size:13px}
+.itbl tr.off td{color:var(--mute);background:color-mix(in srgb,var(--line) 25%,transparent)}
+.itbl td.note-cell{font-size:12px;color:var(--mute);max-width:200px}
+.itbl th{white-space:nowrap}
+.itbl td.ops{white-space:nowrap}.itbl td.ops button{font-size:12px;padding:4px 10px;white-space:nowrap}.itbl td.ops button+button{margin-left:6px}
+.ing-form .calc{display:block;margin-top:4px;padding:7px 8px;border:1px dashed var(--line);border-radius:6px;font-size:15px;color:var(--ink);font-weight:700;text-align:right}
+.ing-form label.chk{flex-direction:row;align-items:center;gap:8px;font-size:14px;color:var(--ink);padding-top:22px}
+.ing-form label.chk input{width:auto;margin:0}
+.ing-empty{text-align:center}
+.ingtag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:11px;background:color-mix(in srgb,var(--acc) 12%,transparent);color:var(--ink);border:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+.ingnote{margin-top:3px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ingnote .ingtag{margin-left:0}
+.warn-s{font-size:12px;color:#b91c1c}
+.itable tr.linked td{background:color-mix(in srgb,var(--line) 18%,transparent)}
+.ingpick{border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}
+.ingpick-list{max-height:420px;overflow:auto}

@@ -16,11 +16,16 @@ export type MonthData = {
   shifts?: Record<number, Record<string, string>>; // シフト予定：日 → { "s1": "15-24", "p2": "17.5-23", "p3": "休" }（s=社員, p=アルバイト）
   duty?: Record<number, Record<string, string>>;   // シフトのポジション：日 → { "s1": "ホール" }
   shiftEmp?: number;
-  invoices?: Record<string, number>;               // 経理管理：掛け払いの取引先の請求書の金額（"rf_1" のように 項目_取引先ID）                                // シフト表の社員人件費（月間）。未入力なら日計表の社員給与の合計を使う
+  invoices?: Record<string, number>;               // 経理管理：掛け払いの取引先の請求書の金額（"rf_1" のように 項目_取引先ID）
+  noBill?: Record<string, boolean>;                 // 経理管理：「請求なし」にした取引先（"fx_1" "rf_1" など）                                // シフト表の社員人件費（月間）。未入力なら日計表の社員給与の合計を使う
   stock?: Stock;                                    // 棚卸
 };
 /** 棚卸の品目（店舗共通の設定）。price は1単位あたりの仕入れ単価（税抜） */
-export type Item = { id: number; n: string; unit: string; cat: string; vendor: string; price: number };
+/**
+ * ing: 食材管理の食材ID（つながっている品目は、名前・取引先・単位・単価を食材管理から取る）
+ * basis: 棚卸の数え方（order＝発注単位／use＝使用単位）。missing: 食材管理から消えた（表示用。保存しない）
+ */
+export type Item = { id: number; n: string; unit: string; cat: string; vendor: string; price: number; ing?: string; basis?: "order" | "use"; missing?: boolean };
 export type Stock = { counts: Record<number, Record<number, number>> }; // counts: 日 → { 品目ID: 数量 }
 export type State = {
   month: string; store: string;

@@ -24,11 +24,11 @@ export async function GET(req: Request) {
       const m = res[i] ? (JSON.parse(res[i] as string) as MonthData) : null;
       ACC_CATS.forEach(({ key, name }) => (m?.vends?.[key] ?? []).forEach((v) => {
         const a = m?.monthly?.[key + "_" + v.id];
-        rows.push({ store: s.id, storeName: s.name, cat: key, catName: name, vid: v.id, name: v.n, pm: v.pm ?? "", amount: a === undefined || a === null ? null : +a });
+        rows.push({ store: s.id, storeName: s.name, cat: key, catName: name, vid: v.id, name: v.n, pm: v.pm ?? "", amount: a === undefined || a === null ? null : +a, none: (a === undefined || a === null) && !!m?.noBill?.[key + "_" + v.id] }); // 日計表で金額が入れられたら、金額を優先
       }));
       CREDIT_CATS.forEach(({ key, name }) => (m?.vends?.[key] ?? []).forEach((v) => {
         const t = vendorMonthTotal(m, key, v.id), inv = m?.invoices?.[key + "_" + v.id];
-        credit.push({ store: s.id, storeName: s.name, cat: key, catName: name, vid: v.id, name: v.n, pm: v.pm ?? "", daily: t.sum, days: t.days, invoice: inv === undefined || inv === null ? null : +inv });
+        credit.push({ store: s.id, storeName: s.name, cat: key, catName: name, vid: v.id, name: v.n, pm: v.pm ?? "", daily: t.sum, days: t.days, invoice: inv === undefined || inv === null ? null : +inv, none: !!m?.noBill?.[key + "_" + v.id] });
       }));
     });
     return json({ month, stores: stores.map((s) => ({ id: s.id, name: s.name })), rows, credit });

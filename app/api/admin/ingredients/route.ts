@@ -1,0 +1,32 @@
+import { Ingredient, calcUnitPrice, checkIngredient } from "@/lib/ingredients";
+import { configError } from "@/lib/server/guard";
+import { json, readJson } from "@/lib/server/http";
+import { ING, readIngredients } from "@/lib/server/ingredients";
+import { redis } from "@/lib/server/redis";
+import { isAdmin } from "@/lib/server/session";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+/** 食材の一覧（本部のみ） */
+export async function GET(req: Request) {
+  const e = configError();
+  if (e) return e;
+  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+  try { return json({ ingredients: await readIngredients() }); } catch { return json({ error: "redis_error" }, 502); }
+}
+
+/** 食材の追加（本部のみ）。使用単位あたりの価格は自動で計算する */
+export async function POST(req: Request) {
+  const e = configError();
+  if (e) return e;
+  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+  const r = checkIngredient(await readJson(req));
+  if (!r.ok) return json({ error: "invalid", errors: r.errors }, 400);
+  try {
+    const n = (await redis(["INCR", ING + ":seq"])) as number;
+    const g: Ingredient = { id: "n" + n, ...r.value, unitPrice: calcUnitPrice(r.value), order: 100000 + n };
+    await redis(["HSET", ING, g.id, JSON.stringify(g)]);
+    return json({ ok: true, ingredient: g }, 201);
+  } catch { return json({ error: "redis_error" }, 502); }
+}

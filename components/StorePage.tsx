@@ -81,6 +81,7 @@ export default function StorePage({ id }: { id: string }) {
     ["daily", "日計表", "売上・来客・経費・勤務時間の入力と集計"],
     ["shift", "シフト表", "シフト表・希望の提出と反映・人件費率・JPG出力"],
     ["inventory", "棚卸", "品目ごとの棚卸・棚卸金額・実際の原価率"],
+    ...(canManage(role) ? [["fl", "FL確認", "日計表のコストと請求金額のそれぞれでFL比率を確認"] as [string, string, string]] : []),
   ];
   return (
     <main>

@@ -11,6 +11,7 @@ export { PAY };
 export type AccRow = {
   store: string; storeName: string; cat: string; catName: string;
   vid: number; name: string; pm: string; amount: number | null;
+  none: boolean; // 請求なし
 };
 export const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 /** 金額の入力を整数（円）に直す。空は null、読めなければ NaN */
@@ -30,6 +31,7 @@ export type CreditRow = {
   daily: number;          // 日計表に入力された、その月の合計
   days: number;           // 金額が入っている日数
   invoice: number | null; // 経理が入力した請求書の金額
+  none: boolean;          // 請求なし（請求書が来ない月）
 };
 /** 日計表に入力された、取引先のその月の合計と入力日数 */
 export function vendorMonthTotal(m: MonthData | null | undefined, cat: string, vid: number) {
@@ -38,5 +40,15 @@ export function vendorMonthTotal(m: MonthData | null | undefined, cat: string, v
   Object.values(m?.days ?? {}).forEach((a) => { const v = +(a[k] as number) || 0; if (v) { sum += v; days++; } });
   return { sum, days };
 }
-/** 差異（請求書 − 日計表）。請求書が未入力なら null */
-export const creditDiff = (r: Pick<CreditRow, "daily" | "invoice">) => (r.invoice === null ? null : r.invoice - r.daily);
+/** 差異（請求書 − 日計表）。請求なしは請求書0円として比べる。請求書が未入力なら null */
+export const creditDiff = (r: Pick<CreditRow, "daily" | "invoice"> & { none?: boolean }) =>
+  r.none ? -r.daily : r.invoice === null ? null : r.invoice - r.daily;
+/** 掛け払いの状態 */
+export function creditState(r: CreditRow): "未入力" | "一致" | "差異あり" | "請求なし" {
+  if (r.none) return r.daily === 0 ? "請求なし" : "差異あり";
+  const d = creditDiff(r);
+  return d === null ? "未入力" : d === 0 ? "一致" : "差異あり";
+}
+/** 経理部の入力が済んでいないもの（金額も「請求なし」も入っていない） */
+export const pendingMonthly = (r: AccRow) => r.amount === null && !r.none;
+export const pendingCredit = (r: CreditRow) => r.invoice === null && !r.none;

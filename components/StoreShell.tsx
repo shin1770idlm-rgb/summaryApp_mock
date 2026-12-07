@@ -34,8 +34,8 @@ export default function StoreShell({ id, title, children }: { id: string; title:
 }
 
 /** 店舗の中のページの上に出す、ページの切り替え */
-export function StoreNav({ id, role, current }: { id: string; role: Role; current: "daily" | "shift" | "inventory" }) {
-  const L: [typeof current, string][] = [["daily", "日計表"], ["shift", "シフト表"], ["inventory", "棚卸"]];
+export function StoreNav({ id, role, current }: { id: string; role: Role; current: "daily" | "shift" | "inventory" | "fl" }) {
+  const L: [typeof current, string][] = [["daily", "日計表"], ["shift", "シフト表"], ["inventory", "棚卸"], ...(canManage(role) ? [["fl", "FL確認"] as [typeof current, string]] : [])];
   return (
     <nav className="snav">
       <a href={`/stores/${id}`}>← 店舗ページ</a>
