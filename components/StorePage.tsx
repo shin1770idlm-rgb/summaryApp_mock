@@ -1,15 +1,38 @@
 "use client";
 import { useEffect, useState } from "react";
+import { ROLE_LABEL, Role, canManage } from "./StoreShell";
 
 type Phase = "loading" | "notfound" | "error" | "login" | "home";
 
-/** 店舗ページ：店舗IDとパスワードでログインしてから、日計表へ進む */
+const PW_ERR: Record<string, string> = {
+  bad_password: "パスワードは6文字以上にしてください。",
+  same_password: "店長用とスタッフ用は、別のパスワードにしてください。",
+  forbidden: "パスワードを変更できるのは、店長と本部だけです。",
+};
+
+/** この端末に残っている、この店舗の控え（オフライン用）を消す */
+function clearCache(id: string) {
+  try {
+    const pre = (process.env.NEXT_PUBLIC_STORE_KEY || "nikkei-hyo-next-v1") + ":" + id;
+    Object.keys(localStorage).filter((k) => k === pre || k.startsWith(pre + ":")).forEach((k) => localStorage.removeItem(k));
+  } catch { /* 使えない環境では何もしない */ }
+}
+
+/** 店舗ページ：店舗IDとパスワードでログインし、日計表・シフト・在庫へ進む */
 export default function StorePage({ id }: { id: string }) {
   const [phase, setPhase] = useState<Phase>("loading");
   const [name, setName] = useState("");
+  const [role, setRole] = useState<Role>("staff");
+  const [hasStaff, setHasStaff] = useState(false);
   const [loginId, setLoginId] = useState(id);
   const [pw, setPw] = useState("");
   const [warn, setWarn] = useState("");
+
+  async function session() {
+    const s = await fetch(`/api/stores/${id}/session`, { cache: "no-store", credentials: "same-origin" });
+    const j = s.ok ? ((await s.json()) as { ok: boolean; role: Role | null; hasStaff: boolean }) : null;
+    if (j?.ok && j.role) { setRole(j.role); setHasStaff(j.hasStaff); setPhase("home"); } else setPhase("login");
+  }
 
   useEffect(() => {
     (async () => {
@@ -18,24 +41,26 @@ export default function StorePage({ id }: { id: string }) {
         if (r.status === 404) { setPhase("notfound"); return; }
         if (!r.ok) { setPhase("error"); return; }
         setName(((await r.json()) as { name: string }).name);
-        const s = await fetch(`/api/stores/${id}/session`, { cache: "no-store", credentials: "same-origin" });
-        setPhase(s.ok && ((await s.json()) as { ok: boolean }).ok ? "home" : "login");
+        await session();
       } catch { setPhase("error"); }
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   async function login() {
     setWarn("");
     const r = await fetch(`/api/stores/${id}/login`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: loginId, password: pw }) });
-    if (r.ok) { setPw(""); setPhase("home"); } else setWarn("店舗IDまたはパスワードが違います。");
+    if (r.ok) { setPw(""); await session(); } else setWarn("店舗IDまたはパスワードが違います。");
   }
   async function logout() {
     await fetch(`/api/stores/${id}/logout`, { method: "POST", credentials: "same-origin" });
+    clearCache(id);
+    if (role === "admin") { window.location.href = "/"; return; }
     setPhase("login");
   }
 
   if (phase === "loading") return <main><h1>店舗ページ</h1><p className="sub">読み込み中…</p></main>;
-  if (phase === "notfound") return <main><h1>店舗ページ</h1><p className="warn big">この店舗は見つかりません。</p><p><a className="btnlink" href="/">全体管理へ</a></p></main>;
+  if (phase === "notfound") return <main><h1>店舗ページ</h1><p className="warn big">この店舗は見つかりません。</p><p><a className="btnlink" href="/">本部（全体管理）へ</a></p></main>;
   if (phase === "error") return <main><h1>店舗ページ</h1><p className="warn big">サーバーに接続できません。</p></main>;
   if (phase === "login") {
     return (
@@ -44,22 +69,70 @@ export default function StorePage({ id }: { id: string }) {
         <section className="auth">
           <h2>店舗ログイン</h2>
           <label>店舗ID<input type="text" autoComplete="username" value={loginId} onChange={(e) => { setLoginId(e.target.value); setWarn(""); }} /></label>
-          <label>パスワード<input type="password" autoComplete="current-password" autoFocus value={pw} onChange={(e) => { setPw(e.target.value); setWarn(""); }} onKeyDown={(e) => e.key === "Enter" && login()} /></label>
+          <label>パスワード（店長用またはスタッフ用）<input type="password" autoComplete="current-password" autoFocus value={pw} onChange={(e) => { setPw(e.target.value); setWarn(""); }} onKeyDown={(e) => e.key === "Enter" && login()} /></label>
           {warn && <div className="warn">{warn}</div>}
           <button className="primary" onClick={login}>ログイン</button>
         </section>
-        <p className="sub"><a href="/">← 全体管理へ</a></p>
+        <p className="sub"><a href="/">← 本部（全体管理）へ</a></p>
       </main>
     );
   }
+  const menu: [string, string, string][] = [
+    ["daily", "日計表", "売上・来客・経費・勤務時間の入力と集計"],
+    ["shift", "シフト・勤怠", "シフト表の作成・打刻・日計表への反映"],
+    ["inventory", "在庫・発注", "棚卸・発注依頼・発注書・実際の原価率"],
+  ];
   return (
     <main>
-      <div className="top"><h1>{name}</h1><button onClick={logout}>ログアウト</button></div>
+      <div className="top">
+        <h1>{name}</h1>
+        <div className="topbtns"><span className={"role role-" + role}>{ROLE_LABEL[role]}としてログイン中</span><button onClick={logout}>ログアウト</button></div>
+      </div>
       <section className="store-home">
         <p className="sub">店舗ID：{id}</p>
-        <a className="btnlink primary huge" href={`/stores/${id}/daily`}>日計表を開く</a>
+        <div className="menu">
+          {menu.map(([k, t, d]) => (
+            <a key={k} className="menu-card" href={`/stores/${id}/${k}`}><b>{t}</b><span>{d}</span></a>
+          ))}
+        </div>
       </section>
-      <p className="sub"><a href="/">← 全体管理へ</a></p>
+      {canManage(role) && <PasswordPanel id={id} hasStaff={hasStaff} onChanged={() => void session()} />}
+      {role === "admin" && <p className="sub"><a href="/">← 本部（全体管理）へ</a></p>}
     </main>
+  );
+}
+
+/** 店長用・スタッフ用パスワードの変更（店長・本部のみ） */
+function PasswordPanel({ id, hasStaff, onChanged }: { id: string; hasStaff: boolean; onChanged: () => void }) {
+  const [mgr, setMgr] = useState("");
+  const [stf, setStf] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function save(kind: "manager" | "staff", password: string) {
+    setMsg(null);
+    const r = await fetch(`/api/stores/${id}/access`, { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, password }) });
+    if (r.ok) {
+      setMgr(""); setStf("");
+      setMsg({ ok: true, text: kind === "manager" ? "店長用パスワードを変更しました。" : password ? "スタッフ用パスワードを設定しました。" : "スタッフのログインを停止しました。" });
+      onChanged();
+      return;
+    }
+    const j = (await r.json().catch(() => ({}))) as { error?: string };
+    setMsg({ ok: false, text: PW_ERR[j.error ?? ""] ?? "変更できませんでした。" });
+  }
+  return (
+    <section>
+      <h2>ログインの設定</h2>
+      <p className="note">スタッフ用パスワードでログインした人は、日計表の入力・打刻・棚卸・発注依頼ができます。給与・時給・人件費・目標などの設定は見られません。</p>
+      <div className="add-form">
+        <label>店長用パスワード（6文字以上）<input type="password" autoComplete="new-password" value={mgr} onChange={(e) => setMgr(e.target.value)} /></label>
+        <button onClick={() => save("manager", mgr)} disabled={!mgr}>変更</button>
+      </div>
+      <div className="add-form">
+        <label>スタッフ用パスワード（{hasStaff ? "設定済み" : "未設定"}）<input type="password" autoComplete="new-password" value={stf} onChange={(e) => setStf(e.target.value)} /></label>
+        <button onClick={() => save("staff", stf)} disabled={!stf}>{hasStaff ? "変更" : "設定"}</button>
+        {hasStaff && <button onClick={() => save("staff", "")}>スタッフのログインを停止</button>}
+      </div>
+      {msg && <div className={msg.ok ? "okmsg" : "warn"}>{msg.text}</div>}
+    </section>
   );
 }

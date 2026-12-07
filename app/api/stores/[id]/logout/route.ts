@@ -9,5 +9,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
   const s = readSession(req);
   if (s.stores) delete s.stores[id];
+  if (s.staff) delete s.staff[id];
   return json({ ok: true }, 200, [sessionCookie(s)]);
 }

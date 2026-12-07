@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import Dashboard from "./Dashboard";
 
-type Store = { id: string; name: string; createdAt: number };
+type Store = { id: string; name: string; createdAt: number; hasStaff: boolean };
 type Phase = "loading" | "login" | "ready" | "error";
 
 const SETUP: Record<string, string> = {
@@ -13,6 +14,7 @@ const ADD_ERR: Record<string, string> = {
   bad_name: "店舗名を入力してください（40文字まで）。",
   bad_id: "店舗IDは、英小文字・数字・ハイフンで、3〜32文字にしてください（先頭と末尾はハイフン以外）。",
   bad_password: "パスワードは6文字以上にしてください。",
+  same_password: "店長用とスタッフ用は、別のパスワードにしてください。",
   exists: "その店舗IDは、すでに使われています。",
 };
 
@@ -20,15 +22,19 @@ async function post(url: string, body?: unknown) {
   return fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
 }
 
-/** 全体管理画面：店舗の一覧・追加・削除。各店舗のページへ入る */
+/** 本部画面：全店舗のダッシュボードと、店舗の一覧・追加・削除・パスワード変更 */
 export default function AdminPage() {
   const [phase, setPhase] = useState<Phase>("loading");
   const [msg, setMsg] = useState("");
   const [stores, setStores] = useState<Store[]>([]);
   const [code, setCode] = useState("");
   const [warn, setWarn] = useState("");
-  const [form, setForm] = useState({ name: "", id: "", password: "" });
+  const [form, setForm] = useState({ name: "", id: "", password: "", staffPassword: "" });
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [tab, setTab] = useState<"dash" | "stores">("dash");
+  const [edit, setEdit] = useState<{ id: string; name: string; password: string; staffPassword: string } | null>(null);
+  const [editWarn, setEditWarn] = useState("");
+  const toLogin = useCallback(() => setPhase("login"), []);
 
   const load = useCallback(async () => {
     try {
@@ -49,8 +55,8 @@ export default function AdminPage() {
   async function logout() { await post("/api/admin/logout"); setPhase("login"); }
   async function add() {
     setWarn("");
-    const r = await post("/api/admin/stores", { name: form.name, id: form.id, password: form.password });
-    if (r.ok) { setForm({ name: "", id: "", password: "" }); await load(); return; }
+    const r = await post("/api/admin/stores", form);
+    if (r.ok) { setForm({ name: "", id: "", password: "", staffPassword: "" }); await load(); return; }
     if (r.status === 401) { setPhase("login"); return; }
     const j = (await r.json().catch(() => ({}))) as { error?: string };
     setWarn(ADD_ERR[j.error ?? ""] ?? "追加できませんでした。");
@@ -63,12 +69,32 @@ export default function AdminPage() {
     await load();
   }
 
-  if (phase === "loading") return <main><h1>全体管理</h1><p className="sub">読み込み中…</p></main>;
-  if (phase === "error") return <main><h1>全体管理</h1><p className="warn big">{msg}</p></main>;
+  async function saveEdit() {
+    if (!edit) return;
+    setEditWarn("");
+    const cur = stores.find((s) => s.id === edit.id);
+    const body: Record<string, string> = {};
+    if (cur && edit.name.trim() !== cur.name) body.name = edit.name;
+    if (edit.password) body.password = edit.password;
+    if (edit.staffPassword) body.staffPassword = edit.staffPassword;
+    if (!Object.keys(body).length) { setEdit(null); return; }
+    const r = await fetch(`/api/admin/stores/${edit.id}`, { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (r.status === 401) { setPhase("login"); return; }
+    if (!r.ok) { const j = (await r.json().catch(() => ({}))) as { error?: string }; setEditWarn(ADD_ERR[j.error ?? ""] ?? "変更できませんでした。"); return; }
+    setEdit(null); await load();
+  }
+  async function stopStaff(id: string) {
+    const r = await fetch(`/api/admin/stores/${id}`, { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ staffPassword: "" }) });
+    if (r.status === 401) { setPhase("login"); return; }
+    await load();
+  }
+
+  if (phase === "loading") return <main><h1>本部（全体管理）</h1><p className="sub">読み込み中…</p></main>;
+  if (phase === "error") return <main><h1>本部（全体管理）</h1><p className="warn big">{msg}</p></main>;
   if (phase === "login") {
     return (
       <main>
-        <h1>全体管理</h1>
+        <h1>本部（全体管理）</h1>
         <section className="auth">
           <h2>管理者ログイン</h2>
           <label>管理者コード<input type="password" autoComplete="off" autoFocus value={code} onChange={(e) => { setCode(e.target.value); setWarn(""); }} onKeyDown={(e) => e.key === "Enter" && login()} /></label>
@@ -79,8 +105,13 @@ export default function AdminPage() {
     );
   }
   return (
-    <main>
-      <div className="top"><h1>全体管理</h1><button onClick={logout}>ログアウト</button></div>
+    <main className="wide">
+      <div className="top"><h1>本部（全体管理）</h1><button onClick={logout}>ログアウト</button></div>
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === "dash"} className={tab === "dash" ? "on" : ""} onClick={() => setTab("dash")}>ダッシュボード</button>
+        <button role="tab" aria-selected={tab === "stores"} className={tab === "stores" ? "on" : ""} onClick={() => setTab("stores")}>店舗管理（{stores.length}）</button>
+      </div>
+      {tab === "dash" ? <Dashboard onUnauthorized={toLogin} /> : <>
       <section>
         <h2>店舗（{stores.length}）</h2>
         {stores.length === 0 && <p className="sub">まだ店舗がありません。下のフォームから追加してください。</p>}
@@ -89,13 +120,25 @@ export default function AdminPage() {
             <div className="store-card" key={s.id}>
               <div className="store-name">{s.name}</div>
               <div className="store-id">店舗ID：{s.id}</div>
-              <div className="store-date">登録：{new Date(s.createdAt).toLocaleDateString("ja-JP")}</div>
-              <div className="store-btns">
-                <a className="btnlink primary" href={`/stores/${s.id}`}>店舗ページを開く</a>
-                <button className={confirmId === s.id ? "danger" : ""} onClick={() => remove(s.id)} onBlur={() => setConfirmId(null)}>
-                  {confirmId === s.id ? "本当に削除（日計表のデータも消えます）" : "削除"}
-                </button>
-              </div>
+              <div className="store-date">登録：{new Date(s.createdAt).toLocaleDateString("ja-JP")}　スタッフログイン：{s.hasStaff ? "あり" : "なし"}</div>
+              {edit?.id === s.id ? (
+                <div className="edit-box">
+                  <label>店舗名<input type="text" maxLength={40} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
+                  <label>新しい店長用パスワード（変えないときは空）<input type="password" autoComplete="new-password" value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.target.value })} /></label>
+                  <label>新しいスタッフ用パスワード（変えないときは空）<input type="password" autoComplete="new-password" value={edit.staffPassword} onChange={(e) => setEdit({ ...edit, staffPassword: e.target.value })} /></label>
+                  {editWarn && <div className="warn">{editWarn}</div>}
+                  <div className="store-btns"><button onClick={() => { setEdit(null); setEditWarn(""); }}>キャンセル</button><button className="primary" onClick={saveEdit}>保存</button></div>
+                </div>
+              ) : (
+                <div className="store-btns">
+                  <a className="btnlink primary" href={`/stores/${s.id}`}>本部として開く</a>
+                  <button onClick={() => { setEdit({ id: s.id, name: s.name, password: "", staffPassword: "" }); setEditWarn(""); }}>名前・パスワード</button>
+                  {s.hasStaff && <button onClick={() => stopStaff(s.id)}>スタッフログイン停止</button>}
+                  <button className={confirmId === s.id ? "danger" : ""} onClick={() => remove(s.id)} onBlur={() => setConfirmId(null)}>
+                    {confirmId === s.id ? "本当に削除（日計表のデータも消えます）" : "削除"}
+                  </button>
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -105,11 +148,13 @@ export default function AdminPage() {
         <div className="add-form">
           <label>店舗名<input type="text" maxLength={40} value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); setWarn(""); }} /></label>
           <label>店舗ID（英小文字・数字・ハイフン）<input type="text" value={form.id} onChange={(e) => { setForm({ ...form, id: e.target.value.toLowerCase() }); setWarn(""); }} /></label>
-          <label>パスワード（6文字以上）<input type="password" autoComplete="new-password" value={form.password} onChange={(e) => { setForm({ ...form, password: e.target.value }); setWarn(""); }} onKeyDown={(e) => e.key === "Enter" && add()} /></label>
+          <label>店長用パスワード（6文字以上）<input type="password" autoComplete="new-password" value={form.password} onChange={(e) => { setForm({ ...form, password: e.target.value }); setWarn(""); }} /></label>
+          <label>スタッフ用パスワード（任意）<input type="password" autoComplete="new-password" value={form.staffPassword} onChange={(e) => { setForm({ ...form, staffPassword: e.target.value }); setWarn(""); }} onKeyDown={(e) => e.key === "Enter" && add()} /></label>
           <button className="primary" onClick={add}>追加</button>
         </div>
         {warn && <div className="warn">{warn}</div>}
       </section>
+      </>}
     </main>
   );
 }

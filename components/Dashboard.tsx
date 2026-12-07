@@ -1,0 +1,139 @@
+"use client";
+import { useEffect, useState } from "react";
+import { pct, yen } from "@/lib/logic";
+import type { StoreKpi } from "@/lib/ops";
+
+type Row = StoreKpi & { id: string; name: string; hasData: boolean };
+const thisMonth = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; };
+const ratio = (a: number, b: number) => (b > 0 ? a / b : NaN);
+/** 目標より良い／悪いを、色だけでなく記号でも示す */
+function Judge({ v, tg, lowerIsBetter = true }: { v: number; tg: number; lowerIsBetter?: boolean }) {
+  if (!Number.isFinite(v) || !tg) return <>{pct(v)}</>;
+  const good = lowerIsBetter ? v * 100 <= tg : v * 100 >= tg;
+  return <span className={good ? "ok" : "ng"}>{pct(v)} {good ? "○" : "▲"}</span>;
+}
+
+/** 店舗ごとの日別売上の小さな折れ線（入力済みの日まで）。ホバーで日と金額を出す */
+function Spark({ daily, last }: { daily: number[]; last: number }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const W = 140, H = 34, n = daily.length;
+  const L = daily.slice(0, Math.max(last, 0));
+  const max = Math.max(1, ...daily);
+  if (!L.length) return <span className="mute">–</span>;
+  const x = (i: number) => (n > 1 ? (i / (n - 1)) * (W - 4) + 2 : W / 2);
+  const y = (v: number) => H - 3 - (v / max) * (H - 6);
+  const d = L.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+  return (
+    <span className="spark" onMouseLeave={() => setHover(null)}>
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="日別売上の推移"
+        onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); const i = Math.round(((e.clientX - r.left - 2) / (W - 4)) * (n - 1)); setHover(i >= 0 && i < L.length ? i : null); }}>
+        <path d={d} fill="none" stroke="var(--acc)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        {hover !== null && <><line x1={x(hover)} x2={x(hover)} y1={0} y2={H} stroke="var(--line)" /><circle cx={x(hover)} cy={y(L[hover])} r={4} fill="var(--acc)" stroke="var(--card)" strokeWidth={2} /></>}
+      </svg>
+      {hover !== null && <span className="tip">{hover + 1}日　{yen(L[hover])}円</span>}
+    </span>
+  );
+}
+
+/** 本部ダッシュボード：全店舗の当月の数値を並べて比べる */
+export default function Dashboard({ onUnauthorized }: { onUnauthorized: () => void }) {
+  const [month, setMonth] = useState(thisMonth);
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [err, setErr] = useState("");
+  const [hover, setHover] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setRows(null); setErr("");
+    fetch(`/api/admin/dashboard?month=${month}`, { cache: "no-store", credentials: "same-origin" })
+      .then(async (r) => {
+        if (r.status === 401) { onUnauthorized(); return; }
+        if (!r.ok) { if (alive) setErr("データを読み込めませんでした。"); return; }
+        const j = (await r.json()) as { stores: Row[] };
+        if (alive) setRows(j.stores);
+      })
+      .catch(() => alive && setErr("サーバーに接続できません。"));
+    return () => { alive = false; };
+  }, [month, onUnauthorized]);
+
+  const R = rows ?? [];
+  const tot = R.reduce((q, r) => ({
+    sales: q.sales + r.sales, target: q.target + r.target, done: q.done + r.doneTarget, cust: q.cust + r.cust,
+    food: q.food + r.food, labor: q.labor + r.labor, cost: q.cost + r.cost, low: q.low + r.lowStock, open: q.open + r.openOrders,
+  }), { sales: 0, target: 0, done: 0, cust: 0, food: 0, labor: 0, cost: 0, low: 0, open: 0 });
+  const maxBar = Math.max(1, ...R.map((r) => Math.max(r.sales, r.target)));
+  const [y, m] = month.split("-");
+
+  return (
+    <>
+      <div className="dash-head">
+        <h2>{y}年{+m}月の全店舗</h2>
+        <label className="topmonth">対象月<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></label>
+      </div>
+      {err && <p className="warn">{err}</p>}
+      {!rows && !err && <p className="sub">読み込み中…</p>}
+      {rows && rows.length === 0 && <p className="sub">店舗がまだありません。「店舗管理」から追加してください。</p>}
+      {rows && rows.length > 0 && <>
+        <div className="kpis">
+          <div className="kpi"><div className="sl">全店売上（税抜）</div><div className="sv">{yen(tot.sales)}円</div>
+            <div className="ss">月間目標 {yen(tot.target)}円（{pct(ratio(tot.sales, tot.target))}）</div>
+            <div className="ss">日割り目標比 {pct(ratio(tot.sales, tot.done))}</div></div>
+          <div className="kpi"><div className="sl">FL比率（原価＋人件費）</div><div className="sv">{pct(ratio(tot.food + tot.labor, tot.sales))}</div>
+            <div className="ss">飲食原価率 {pct(ratio(tot.food, tot.sales))}　人件費率 {pct(ratio(tot.labor, tot.sales))}</div></div>
+          <div className="kpi"><div className="sl">営業利益（全店）</div><div className="sv">{yen(tot.sales - tot.cost)}円</div>
+            <div className="ss">利益率 {pct(ratio(tot.sales - tot.cost, tot.sales))}　来客 {yen(tot.cust)}人</div></div>
+          <div className="kpi"><div className="sl">在庫・発注</div><div className="sv">{tot.low}品目</div>
+            <div className="ss">発注点を下回る品目　／　入荷待ち {tot.open}件</div></div>
+        </div>
+
+        <section>
+          <h2>売上と月間目標</h2>
+          <div className="bars" role="list">
+            {R.map((r) => (
+              <div key={r.id} className={"bar-row" + (hover === r.id ? " hot" : "")} role="listitem" onMouseEnter={() => setHover(r.id)} onMouseLeave={() => setHover(null)}>
+                <span className="bar-name">{r.name}</span>
+                <span className="bar-track">
+                  <span className="bar-fill" style={{ width: `${(r.sales / maxBar) * 100}%` }} />
+                  {r.target > 0 && <span className="bar-target" style={{ left: `${(r.target / maxBar) * 100}%` }} title={`目標 ${yen(r.target)}円`} />}
+                  {hover === r.id && <span className="tip">売上 {yen(r.sales)}円 ／ 目標 {yen(r.target)}円（{pct(ratio(r.sales, r.target))}）／ {r.last}日まで入力</span>}
+                </span>
+                <span className="bar-val">{pct(ratio(r.sales, r.target))}</span>
+              </div>
+            ))}
+          </div>
+          <p className="note">棒は当月の売上（税抜）、縦の線は月間目標。右の数字は月間目標に対する達成率です。</p>
+        </section>
+
+        <section>
+          <h2>店舗別の比較</h2>
+          <div className="wrap">
+            <table className="dtable">
+              <thead><tr>
+                <th>店舗</th><th>売上（税抜）</th><th>日割り目標比</th><th>来客</th><th>客単価</th>
+                <th>飲食原価率</th><th>人件費率</th><th>FL比率</th><th>営業利益</th><th>昨年同日比</th><th>日別売上</th><th>在庫</th><th></th>
+              </tr></thead>
+              <tbody>{R.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.name}{!r.hasData && <div className="pk">この月のデータなし</div>}</td>
+                  <td>{yen(r.sales)}円<div className="pk">{r.last ? `${r.last}日まで入力` : "未入力"}</div></td>
+                  <td><Judge v={ratio(r.sales, r.doneTarget)} tg={100} lowerIsBetter={false} /></td>
+                  <td>{yen(r.cust)}人</td>
+                  <td>{yen(r.unit)}円</td>
+                  <td><Judge v={r.foodRate} tg={r.foodT} /></td>
+                  <td><Judge v={r.laborRate} tg={r.laborT} /></td>
+                  <td>{pct(r.flRate)}</td>
+                  <td>{yen(r.profit)}円<div className="pk">{pct(r.profitRate)}</div></td>
+                  <td>{pct(ratio(r.sales, r.ly))}</td>
+                  <td><Spark daily={r.daily} last={r.last} /></td>
+                  <td>{r.lowStock ? <span className="tag ng">要発注 {r.lowStock}</span> : "–"}{r.openOrders ? <div className="pk">入荷待ち {r.openOrders}</div> : null}</td>
+                  <td><a className="btnlink" href={`/stores/${r.id}/daily`}>開く</a></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+          <p className="note">○は目標を達成、▲は未達です（原価率・人件費率は目標以下で○）。昨年同日比は、昨年同月のデータがある店舗だけ表示します。</p>
+        </section>
+      </>}
+    </>
+  );
+}

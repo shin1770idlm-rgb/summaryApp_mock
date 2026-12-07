@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   try { return json({ stores: await listStores() }); } catch { return json({ error: "redis_error" }, 502); }
 }
 
-/** 店舗の追加（管理者のみ）。店舗名・店舗ID・パスワード */
+/** 店舗の追加（本部のみ）。店舗名・店舗ID・店長用パスワード・スタッフ用パスワード（任意） */
 export async function POST(req: Request) {
   const e = configError();
   if (e) return e;
@@ -27,8 +27,11 @@ export async function POST(req: Request) {
   if (!name || name.length > 40) return json({ error: "bad_name" }, 400);
   if (!ID_RE.test(id)) return json({ error: "bad_id" }, 400);
   if (password.length < 6 || password.length > 100) return json({ error: "bad_password" }, 400);
+  const staffPassword = typeof b?.staffPassword === "string" ? b.staffPassword : ""; // 任意（空ならスタッフはログインできない）
+  if (staffPassword && (staffPassword.length < 6 || staffPassword.length > 100)) return json({ error: "bad_password" }, 400);
+  if (staffPassword && staffPassword === password) return json({ error: "same_password" }, 400);
   try {
-    const ok = await createStore({ id, name, pass: hashPassword(password), createdAt: Date.now() });
+    const ok = await createStore({ id, name, pass: hashPassword(password), ...(staffPassword ? { staffPass: hashPassword(staffPassword) } : {}), createdAt: Date.now() });
     if (!ok) return json({ error: "exists" }, 409);
     return json({ ok: true, store: { id, name } }, 201);
   } catch { return json({ error: "redis_error" }, 502); }

@@ -1,10 +1,15 @@
 import { createHmac, timingSafeEqual } from "crypto";
 
 /**
- * ログイン状態（Cookie）。管理者と、ログインした店舗のIDを、署名つきで持つ。
+ * ログイン状態（Cookie）。本部（管理者）と、ログインした店舗のID・役割を、署名つきで持つ。
  * 署名の鍵は SESSION_SECRET（未設定なら ACCESS_CODE）。
+ * - admin  : 本部。全店舗に「本部」として入れる
+ * - stores : 店長としてログインした店舗
+ * - staff  : スタッフとしてログインした店舗（給与・時給は見られない）
  */
-export type Sess = { admin?: number; stores?: Record<string, number> }; // 値は有効期限（UNIX秒）
+export type Sess = { admin?: number; stores?: Record<string, number>; staff?: Record<string, number> }; // 値は有効期限（UNIX秒）
+export type Role = "admin" | "manager" | "staff";
+export const ROLE_LABEL: Record<Role, string> = { admin: "本部", manager: "店長", staff: "スタッフ" };
 const COOKIE = "nh_session";
 export const ADMIN_TTL = 8 * 3600;
 export const STORE_TTL = 12 * 3600;
@@ -29,6 +34,7 @@ export function readSession(req: Request): Sess {
     const out: Sess = {};
     if (s.admin && s.admin > now()) out.admin = s.admin;
     Object.entries(s.stores || {}).forEach(([id, exp]) => { if (exp > now()) (out.stores ??= {})[id] = exp; });
+    Object.entries(s.staff || {}).forEach(([id, exp]) => { if (exp > now()) (out.staff ??= {})[id] = exp; });
     return out;
   } catch { return {}; }
 }
@@ -38,10 +44,21 @@ export function sessionCookie(s: Sess): string {
   const key = secret();
   if (!key) throw new Error("no secret");
   const body = b64(JSON.stringify(s));
-  const exps = [s.admin ?? 0, ...Object.values(s.stores || {})];
+  const exps = [s.admin ?? 0, ...Object.values(s.stores || {}), ...Object.values(s.staff || {})];
   const maxAge = Math.max(0, Math.max(...exps) - now());
   return `${COOKIE}=${body}.${b64(mac(body, key))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`;
 }
 
 export const isAdmin = (req: Request) => !!readSession(req).admin;
-export const hasStore = (req: Request, id: string) => !!readSession(req).stores?.[id];
+
+/** この店舗での役割（ログインしていなければ null）。本部は全店舗で最も強い権限を持つ */
+export function storeRole(req: Request, id: string): Role | null {
+  const s = readSession(req);
+  if (s.admin) return "admin";
+  if (s.stores?.[id]) return "manager";
+  if (s.staff?.[id]) return "staff";
+  return null;
+}
+export const hasStore = (req: Request, id: string) => storeRole(req, id) !== null;
+/** 給与・設定を扱える役割（本部・店長） */
+export const canManage = (r: Role | null) => r === "admin" || r === "manager";

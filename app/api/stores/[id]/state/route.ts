@@ -1,8 +1,8 @@
 import { configError } from "@/lib/server/guard";
 import { json } from "@/lib/server/http";
 import { pipeline, redis } from "@/lib/server/redis";
-import { hasStore } from "@/lib/server/session";
-import { dataBase, getStore } from "@/lib/server/stores";
+import { Role, canManage, storeRole } from "@/lib/server/session";
+import { dataBase, getStore, stripForStaff } from "@/lib/server/stores";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,20 +21,24 @@ return {1, rev + 1}
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** 設定が足り、この店舗にログインしていて、店舗が存在するときだけ通す。通すときは、データの接頭辞を返す */
-async function guard(req: Request, ctx: Ctx): Promise<Response | string> {
+/** 設定が足り、この店舗にログインしていて、店舗が存在するときだけ通す。通すときは、データの接頭辞と役割を返す */
+async function guard(req: Request, ctx: Ctx): Promise<Response | { P: string; role: Role }> {
   const e = configError();
   if (e) return e;
   const { id } = await ctx.params;
-  if (!hasStore(req, id)) return json({ error: "unauthorized" }, 401);
+  const role = storeRole(req, id);
+  if (!role) return json({ error: "unauthorized" }, 401);
   try { if (!(await getStore(id))) return json({ error: "unauthorized" }, 401); } catch { return json({ error: "redis_error" }, 502); }
-  return dataBase(id);
+  return { P: dataBase(id), role };
 }
+/** スタッフには、給与・時給を取り除いた設定を返す */
+const view = (role: Role, unit: string, v: unknown) => (unit === "settings" && !canManage(role) ? stripForStaff(v) : v);
 
 /** 全データ（または版だけ）を返す */
 export async function GET(req: Request, ctx: Ctx) {
-  const P = await guard(req, ctx);
-  if (typeof P !== "string") return P;
+  const g = await guard(req, ctx);
+  if (g instanceof Response) return g;
+  const { P, role } = g;
   try {
     const revsOnly = new URL(req.url).searchParams.get("revs") === "1";
     const months = ((await redis(["SMEMBERS", P + "months"])) as string[]).sort();
@@ -47,29 +51,31 @@ export async function GET(req: Request, ctx: Ctx) {
     units.forEach((u, i) => {
       revs[u] = Number(res[i] ?? 0);
       const raw = revsOnly ? null : (res[units.length + i] as string | null);
-      if (raw) data[u] = JSON.parse(raw);
+      if (raw) data[u] = view(role, u, JSON.parse(raw));
     });
-    return json({ revs, data });
+    return json({ revs, data, role });
   } catch {
     return json({ error: "redis_error" }, 502);
   }
 }
 
-/** 1つの単位（設定、または1か月分）を保存する */
+/** 1つの単位（設定、または1か月分）を保存する。設定（目標・給与・品目など）は本部・店長だけが保存できる */
 export async function PUT(req: Request, ctx: Ctx) {
-  const P = await guard(req, ctx);
-  if (typeof P !== "string") return P;
+  const g = await guard(req, ctx);
+  if (g instanceof Response) return g;
+  const { P, role } = g;
   let b: { unit?: unknown; baseRev?: unknown; value?: unknown };
   try { b = await req.json(); } catch { return json({ error: "bad_request" }, 400); }
   if (typeof b.unit !== "string" || !UNIT.test(b.unit) || typeof b.baseRev !== "number" || !b.value || typeof b.value !== "object")
     return json({ error: "bad_request" }, 400);
+  if (b.unit === "settings" && !canManage(role)) return json({ error: "forbidden" }, 403);
   const text = JSON.stringify(b.value);
   if (text.length > MAX_BYTES) return json({ error: "too_large" }, 413);
   try {
     const [ok, rev] = (await redis(["EVAL", CAS, 2, P + "d:" + b.unit, P + "r:" + b.unit, b.baseRev, text])) as [number, number];
     if (ok !== 1) {
       const latest = (await redis(["GET", P + "d:" + b.unit])) as string | null;
-      return json({ ok: false, rev, value: latest ? JSON.parse(latest) : null }, 409);
+      return json({ ok: false, rev, value: latest ? view(role, b.unit, JSON.parse(latest)) : null }, 409);
     }
     if (b.unit.startsWith("month:")) await redis(["SADD", P + "months", b.unit.slice(6)]);
     return json({ ok: true, rev });

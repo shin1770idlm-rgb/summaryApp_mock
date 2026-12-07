@@ -18,9 +18,10 @@ const thisMonth = () => { const n = new Date(); return `${n.getFullYear()}-${Str
  * - 設定と、1か月分ごとに保存し、版（rev）が合うときだけ書き込む（他の人の更新を黙って上書きしない）
  * - 一定時間ごと・画面に戻ったときに、他の人の更新を取り込む
  */
-export function useStore(storeId?: string) {
+export function useStore(storeId?: string, role?: string) {
   // storeId があるときは、その店舗のデータをサーバーに共有して保存する。ないとき（単体の日計表）は、この端末だけに保存する
-  const cacheKey = storeId ? `${KEY}:${storeId}` : KEY;
+  // 端末の控えは役割ごとに分ける（同じ端末で店長が使ったあと、スタッフに給与の控えが見えないように）
+  const cacheKey = storeId ? `${KEY}:${storeId}${role ? ":" + role : ""}` : KEY;
   const base = storeId ? `/api/stores/${storeId}/state` : "";
   const [S, setS] = useState<State>(initialState);
   const [status, setStatus] = useState<SyncStatus>("loading");
@@ -102,6 +103,7 @@ export function useStore(storeId?: string) {
           if (c.saved[u] === units[u]) continue;
           const r = await api(base, { method: "PUT", body: JSON.stringify({ unit: u, baseRev: c.revs[u] ?? 0, value: JSON.parse(units[u]) }) });
           if (r.status === 401) { setStatus("locked"); return; }
+          if (r.status === 403) { c.saved[u] = units[u]; continue; } // 権限のない単位（スタッフの設定）は保存しない
           if (r.status === 409) { // 他のユーザーが先に更新していた：最新を取り込み、知らせる
             const j = (await r.json()) as { rev: number; value: unknown };
             if (j.value) {

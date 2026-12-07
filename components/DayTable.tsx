@@ -18,7 +18,7 @@ type Row = {
 };
 
 type Props = {
-  S: State; c: Calc; showPay: boolean;
+  S: State; c: Calc; showPay: boolean; hideLabor?: boolean;
   setVal: (day: number, key: string, value: string) => void;
   setClosed: (day: number, closed: boolean) => void;
   onVendor: (cat: string, id: number | null) => void;
@@ -38,7 +38,7 @@ const COL_L1 = 24, COL_L2A = 78, COL_L2B = 46, COL_L2 = COL_L2A + COL_L2B, COL_D
 const wk = (w: number) => (w === 0 ? "sun" : w === 6 ? "sat" : "");
 const okp = (v: number) => (Number.isFinite(v) ? <span className={v >= 1 ? "ok" : "ng"}>{pct(v)}</span> : "–");
 
-export default function DayTable({ S, c, showPay, setVal, setClosed, onVendor, onPerson, onBreak, moveVendor, movePerson }: Props) {
+export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, onVendor, onPerson, onBreak, moveVendor, movePerson }: Props) {
   const t = c.t, mo = +S.month.split("-")[1], month = S.data[S.month];
   const x = (r: any, k: string) => +r.a[k] || 0; // eslint-disable-line @typescript-eslint/no-explicit-any
   const sumKey = (k: string) => c.rows.reduce((s, r) => s + (+r.a[k] || 0), 0);
@@ -209,7 +209,7 @@ export default function DayTable({ S, c, showPay, setVal, setClosed, onVendor, o
     sp,
     ...labor("pt"),
     ...(showPay ? [C("人件費計", (r) => yen(r.staff + r.ab), yen(t.staff + t.ab), true)] : []),
-    C("人件費率", (r) => rate(r.as ? (r.staff + r.ab) / r.as : NaN, r.as > 0, S.laborT), rate(t.as ? (t.staff + t.ab) / t.as : NaN, t.as > 0, S.laborT), !showPay),
+    ...(hideLabor ? [] : [C("人件費率", (r) => rate(r.as ? (r.staff + r.ab) / r.as : NaN, r.as > 0, S.laborT), rate(t.as ? (t.staff + t.ab) / t.as : NaN, t.as > 0, S.laborT), !showPay)]),
   ];
 
   const head = (label: string, cell: (r: any) => ReactNode, isDate = true) => ( // eslint-disable-line @typescript-eslint/no-explicit-any

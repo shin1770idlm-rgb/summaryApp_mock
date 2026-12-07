@@ -9,11 +9,14 @@ import { AlertBar } from "./NumInput";
 import Pies from "./Pies";
 import Settings from "./Settings";
 import Summary, { Kpi } from "./Summary";
+import { Role, StoreNav, canManage } from "./StoreShell";
+import { notify } from "@/lib/notify";
 
 type PersonTarget = { kind: "st" | "pt"; id: number | null };
 
-export default function App({ storeId, storeName }: { storeId?: string; storeName?: string }) {
-  const { S, update, status, note } = useStore(storeId);
+export default function App({ storeId, storeName, role = "manager" }: { storeId?: string; storeName?: string; role?: Role }) {
+  const { S, update, status, note } = useStore(storeId, storeId ? role : undefined);
+  const full = canManage(role); // スタッフは、給与・人件費・目標などの設定を見られない
   const c = useMemo(() => calc(S), [S]);
   const [vendor, setVendor] = useState<{ cat: string; id: number | null } | null>(null);
   const [person, setPerson] = useState<PersonTarget | null>(null);
@@ -31,11 +34,12 @@ export default function App({ storeId, storeName }: { storeId?: string; storeNam
   const moveVendor = (cat: string, id: number, dir: -1 | 1) =>
     update((d) => { const L = d.data[d.month].vends[cat]; swap(L, L.findIndex((v) => v.id === id), dir); });
   const movePerson = (kind: "st" | "pt", id: number, dir: -1 | 1) =>
-    update((d) => { const L = kind === "st" ? d.staffs : d.parts; swap(L, L.findIndex((p) => p.id === id), dir); });
+    !full ? notify("並び替えは、店長または本部が行います。") : update((d) => { const L = kind === "st" ? d.staffs : d.parts; swap(L, L.findIndex((p) => p.id === id), dir); });
 
   /** 追加はそのまま、編集（✎）はパスワード確認のあとにダイアログを開く */
   const onPerson = (kind: "st" | "pt", id: number | null) =>
-    id == null ? setPerson({ kind, id }) : setAuth({ run: () => setPerson({ kind, id }) });
+    !full ? notify("社員・アルバイトの追加と編集は、店長または本部が行います。")
+      : id == null ? setPerson({ kind, id }) : setAuth({ run: () => setPerson({ kind, id }) });
   /** 詳細情報（給与・時給、支払い方法、分類、人件費の金額）の表示はパスワード確認が必要。非表示にするときは不要 */
   const togglePay = () => (showPay ? setShowPay(false) : setAuth({ run: () => setShowPay(true) }));
   const onVendor = (cat: string, id: number | null) => setVendor({ cat, id });
@@ -60,27 +64,29 @@ export default function App({ storeId, storeName }: { storeId?: string; storeNam
   return (
     <main>
       <AlertBar />
+      {storeId && <StoreNav id={storeId} role={role} current="daily" />}
       <div className="top">
         <h1>{storeName ?? S.store} 日計表　{ymLabel}</h1>
         <div className="topbtns">
-          {storeId && <a className="navlink" href={`/stores/${storeId}`}>← 店舗ページ</a>}
           <span className={"sync sync-" + status} title="データの保存状態">{badge[status]}</span>
           <label className="topmonth">対象月
             <input type="month" value={S.month} onChange={(e) => e.target.value && update((d) => { d.month = e.target.value; })} />
           </label>
-          <button className="paybtn" onClick={togglePay}>{showPay ? "詳細情報非表示" : "詳細情報表示"}</button>
+          {full && <button className="paybtn" onClick={togglePay}>{showPay ? "詳細情報非表示" : "詳細情報表示"}</button>}
         </div>
       </div>
 
       <Kpi S={S} c={c} />
-      <section><h2>月間サマリー</h2><Summary S={S} c={c} /></section>
-      <Pies S={S} c={c} />
-      <Monthly S={S} showDetail={showPay} update={update} onVendor={onVendor} onMove={moveVendor} />
-      <Settings S={S} c={c} update={update} />
+      {full ? <>
+        <section><h2>月間サマリー</h2><Summary S={S} c={c} /></section>
+        <Pies S={S} c={c} />
+        <Monthly S={S} showDetail={showPay} update={update} onVendor={onVendor} onMove={moveVendor} />
+        <Settings S={S} c={c} update={update} />
+      </> : <p className="note">スタッフとしてログインしています。売上・来客・経費・勤務時間を入力できます（人件費と各種設定は、店長と本部だけが見られます）。</p>}
 
       <section>
         <h2>日計表</h2>
-        <DayTable S={S} c={c} showPay={showPay} setVal={setVal} setClosed={setClosed} onVendor={onVendor} onPerson={onPerson} onBreak={(kind, id, day) => setBrk({ kind, id, day })}
+        <DayTable S={S} c={c} showPay={full && showPay} hideLabor={!full} setVal={setVal} setClosed={setClosed} onVendor={onVendor} onPerson={onPerson} onBreak={(kind, id, day) => setBrk({ kind, id, day })}
           moveVendor={moveVendor} movePerson={movePerson} />
       </section>
 
