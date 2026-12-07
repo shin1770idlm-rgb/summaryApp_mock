@@ -25,7 +25,8 @@ export type MonthData = {
  * ing: 食材管理の食材ID（つながっている品目は、名前・取引先・単位・単価を食材管理から取る）
  * basis: 棚卸の数え方（order＝発注単位／use＝使用単位）。missing: 食材管理から消えた（表示用。保存しない）
  */
-export type Item = { id: number; n: string; unit: string; cat: string; vendor: string; price: number; ing?: string; basis?: "order" | "use"; missing?: boolean };
+export type Item = { id: number; n: string; unit: string; cat: string; vendor: string; price: number; ing?: string; basis?: "order" | "use"; missing?: boolean;
+  icat?: string; st?: string }; // icat: 食材管理の分類（食材管理とつながった品目）、st: 保存方法（冷蔵・冷凍・常温）
 export type Stock = { counts: Record<number, Record<number, number>> }; // counts: 日 → { 品目ID: 数量 }
 export type State = {
   month: string; store: string;

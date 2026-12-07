@@ -6,7 +6,7 @@ import type { Item, State } from "./logic";
 
 export type Ingredient = {
   id: string;
-  no: number | null;        // 一覧表の No
+  no: number | null;        // No（一覧表の No。追加した食材は自動で採番）
   active: boolean;          // 使用フラグ
   vendor: string;           // 業者名
   name: string;             // 商品名
@@ -86,7 +86,7 @@ export const BASIS_LABEL: Record<Basis, string> = { order: "発注単位", use: 
 export const ingUnit = (g: Ingredient, b: Basis) => (b === "use" ? g.useUnit : g.orderUnit) || "個";
 export const ingPrice = (g: Ingredient, b: Basis) => (b === "use" ? g.unitPrice ?? calcUnitPrice(g) : g.price) ?? 0;
 /** 店舗に渡す食材（一覧表の項目のうち、棚卸に必要なもの） */
-export type IngRef = Pick<Ingredient, "id" | "active" | "vendor" | "name" | "detail" | "orderUnit" | "useUnit" | "price" | "unitPrice">;
+export type IngRef = Pick<Ingredient, "id" | "active" | "vendor" | "name" | "detail" | "orderUnit" | "useUnit" | "price" | "unitPrice" | "cat" | "storage">;
 
 /**
  * 棚卸の金額の計算に使う状態：食材管理とつながった品目は、名前・取引先・単位・単価を食材管理から取る。
@@ -101,7 +101,34 @@ export function applyIngredients(S: State, list: IngRef[] | null): State {
       if (!it.ing) return it;
       const g = by.get(it.ing), b = it.basis ?? "order";
       if (!g) return { ...it, missing: true };
-      return { ...it, n: g.name, vendor: g.vendor, unit: ingUnit(g as Ingredient, b), price: ingPrice(g as Ingredient, b) };
+      return { ...it, n: g.name, vendor: g.vendor, unit: ingUnit(g as Ingredient, b), price: ingPrice(g as Ingredient, b), icat: g.cat ?? "", st: g.storage ?? "" };
     }),
   };
 }
+
+/* ---------- 棚卸表の並び替え ---------- */
+export type SortKey = "name" | "vendor" | "cat" | "st";
+export const SORT_LABEL: Record<SortKey, string> = { name: "50音順", vendor: "業者ごと", cat: "分類ごと", st: "保存方法ごと" };
+export const SORT_KEYS: SortKey[] = ["name", "vendor", "cat", "st"];
+/** 品目の分類：食材管理とつながった品目は食材管理の分類、手入力の品目は棚卸の分類（食材・飲料・消耗品） */
+export const itemCat = (it: Item) => (it.ing ? it.icat || "未分類" : it.cat || "未分類");
+export const itemSt = (it: Item) => it.st || "未設定";
+export const itemVendor = (it: Item) => it.vendor || "業者なし";
+const coll = new Intl.Collator("ja", { numeric: true, sensitivity: "base" });
+/**
+ * 優先順に並べた並び方で、品目を並べる。1番目の並び方で同じなら2番目、さらに同じなら3番目…で比べる。
+ * 分類は食材管理の分類の順（そのあと棚卸の分類、未分類は最後）、保存方法は 冷蔵・冷凍・常温・未設定 の順、業者と品目名は50音順
+ */
+export function sortItems(items: Item[], keys: SortKey[], cats: string[], itemCats: string[]): Item[] {
+  const catRank = (c: string) => { if (c === "未分類") return 9999; const i = cats.indexOf(c); if (i >= 0) return i; const j = itemCats.indexOf(c); return j >= 0 ? 1000 + j : 2000; };
+  const stRank = (s: string) => { const i = STORAGES.indexOf(s); return i < 0 ? 99 : i; };
+  const cmp: Record<SortKey, (a: Item, b: Item) => number> = {
+    name: (a, b) => coll.compare(a.n, b.n),
+    vendor: (a, b) => (a.vendor ? 0 : 1) - (b.vendor ? 0 : 1) || coll.compare(a.vendor, b.vendor),
+    cat: (a, b) => catRank(itemCat(a)) - catRank(itemCat(b)) || coll.compare(itemCat(a), itemCat(b)),
+    st: (a, b) => stRank(itemSt(a)) - stRank(itemSt(b)),
+  };
+  return [...items].sort((a, b) => { for (const k of keys) { const r = cmp[k](a, b); if (r) return r; } return a.id - b.id; });
+}
+/** 並び方の見出しに使う値 */
+export const groupOf = (k: SortKey, it: Item) => (k === "vendor" ? itemVendor(it) : k === "cat" ? itemCat(it) : k === "st" ? itemSt(it) : "");

@@ -24,8 +24,9 @@ export async function POST(req: Request) {
   const r = checkIngredient(await readJson(req));
   if (!r.ok) return json({ error: "invalid", errors: r.errors }, 400);
   try {
-    const n = (await redis(["INCR", ING + ":seq"])) as number;
-    const g: Ingredient = { id: "n" + n, ...r.value, unitPrice: calcUnitPrice(r.value), order: 100000 + n };
+    const [n, list] = await Promise.all([redis(["INCR", ING + ":seq"]) as Promise<number>, readIngredients()]);
+    const no = list.reduce((m, x) => Math.max(m, x.no ?? 0), 0) + 1; // No は自動で付ける（今ある一番大きい No の次）
+    const g: Ingredient = { id: "n" + n, ...r.value, no, unitPrice: calcUnitPrice(r.value), order: 100000 + n };
     await redis(["HSET", ING, g.id, JSON.stringify(g)]);
     return json({ ok: true, ingredient: g }, 201);
   } catch { return json({ error: "redis_error" }, 502); }

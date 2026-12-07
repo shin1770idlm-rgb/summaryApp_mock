@@ -3,10 +3,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { DEFAULT_ING_CATS, Ingredient, STORAGES, UNIT_SUGGEST, calcUnitPrice } from "@/lib/ingredients";
 
 type Phase = "loading" | "login" | "ready" | "error";
-type Form = { active: boolean; no: string; vendor: string; name: string; cat: string; storage: string; detail: string; orderUnit: string; price: string; perPack: string; gramsPerPack: string; gramsPerPiece: string; useUnit: string; note: string };
-const EMPTY: Form = { active: true, no: "", vendor: "", name: "", cat: "", storage: "", detail: "", orderUnit: "pc", price: "", perPack: "", gramsPerPack: "", gramsPerPiece: "", useUnit: "g", note: "" };
+type Form = { active: boolean; vendor: string; name: string; cat: string; storage: string; detail: string; orderUnit: string; price: string; perPack: string; gramsPerPack: string; gramsPerPiece: string; useUnit: string; note: string };
+const EMPTY: Form = { active: true, vendor: "", name: "", cat: "", storage: "", detail: "", orderUnit: "pc", price: "", perPack: "", gramsPerPack: "", gramsPerPiece: "", useUnit: "g", note: "" };
 const s = (v: number | null) => (v === null || v === undefined ? "" : String(v));
-const toForm = (g: Ingredient): Form => ({ active: g.active, no: s(g.no), vendor: g.vendor, name: g.name, cat: g.cat ?? "", storage: g.storage ?? "", detail: g.detail, orderUnit: g.orderUnit, price: s(g.price), perPack: s(g.perPack), gramsPerPack: s(g.gramsPerPack), gramsPerPiece: s(g.gramsPerPiece), useUnit: g.useUnit, note: g.note });
+const toForm = (g: Ingredient): Form => ({ active: g.active, vendor: g.vendor, name: g.name, cat: g.cat ?? "", storage: g.storage ?? "", detail: g.detail, orderUnit: g.orderUnit, price: s(g.price), perPack: s(g.perPack), gramsPerPack: s(g.gramsPerPack), gramsPerPiece: s(g.gramsPerPiece), useUnit: g.useUnit, note: g.note });
 const n = (v: string) => (v.trim() === "" ? null : Number(v.normalize("NFKC").replace(/[,\s円¥]/g, "")));
 const yen = (v: number | null, d = 0) => (v === null || !Number.isFinite(v) ? "–" : v.toLocaleString("ja-JP", { maximumFractionDigits: d }));
 const unitYen = (v: number | null) => (v === null || !Number.isFinite(v) ? "–" : v.toLocaleString("ja-JP", { maximumFractionDigits: v < 10 ? 2 : 1 }));
@@ -48,7 +48,6 @@ function Fields({ f, set, errs, vendors, cats }: { f: Form; set: (f: Form) => vo
         {T("gramsPerPiece", "単体あたりの g数（任意）", { mode: "decimal" })}
         {T("useUnit", "使用単位", { list: "ing-units", ph: "g・ml・個 など" })}
         <label>使用単位あたりの価格（自動計算）<span className="calc">{up === null ? "–" : `${unitYen(up)}円 ／ ${f.useUnit || "–"}`}</span></label>
-        {T("no", "No（任意）", { mode: "numeric" })}
         <label className="chk"><input type="checkbox" checked={f.active} onChange={(e) => set({ ...f, active: e.target.checked })} />使用中（使用フラグ）</label>
         {T("note", "備考（任意）", { wide: true })}
       </div>
@@ -85,7 +84,7 @@ export default function IngredientsPage() {
 
   const send = (url: string, method: string, body?: unknown) =>
     fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
-  const body = (f: Form) => ({ ...f, no: n(f.no), price: n(f.price), perPack: n(f.perPack), gramsPerPack: n(f.gramsPerPack), gramsPerPiece: n(f.gramsPerPiece) });
+  const body = (f: Form) => ({ ...f, price: n(f.price), perPack: n(f.perPack), gramsPerPack: n(f.gramsPerPack), gramsPerPiece: n(f.gramsPerPiece) });
 
   async function add() {
     if (busy) return;

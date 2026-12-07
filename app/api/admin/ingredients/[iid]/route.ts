@@ -24,7 +24,7 @@ export async function PUT(req: Request, ctx: Ctx) {
     const cur = (await redis(["HGET", ING, iid])) as string | null;
     if (!cur) return json({ error: "not_found" }, 404);
     const old = JSON.parse(cur) as Ingredient;
-    const g: Ingredient = { ...old, ...r.value, id: old.id, order: old.order, unitPrice: calcUnitPrice(r.value) };
+    const g: Ingredient = { ...old, ...r.value, id: old.id, no: old.no, order: old.order, unitPrice: calcUnitPrice(r.value) };
     await redis(["HSET", ING, iid, JSON.stringify(g)]);
     return json({ ok: true, ingredient: g });
   } catch { return json({ error: "redis_error" }, 502); }

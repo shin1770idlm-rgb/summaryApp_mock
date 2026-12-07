@@ -29,5 +29,5 @@ export async function readIngCats(): Promise<string[]> {
   try { const v = raw ? JSON.parse(raw) : null; return Array.isArray(v) ? v : DEFAULT_ING_CATS; } catch { return DEFAULT_ING_CATS; }
 }
 /** 店舗の画面に渡す形（棚卸に必要な項目だけ） */
-export const toRef = (g: Ingredient): IngRef => ({ id: g.id, active: g.active, vendor: g.vendor, name: g.name, detail: g.detail, orderUnit: g.orderUnit, useUnit: g.useUnit, price: g.price, unitPrice: g.unitPrice ?? calcUnitPrice(g) });
+export const toRef = (g: Ingredient): IngRef => ({ id: g.id, active: g.active, vendor: g.vendor, name: g.name, detail: g.detail, orderUnit: g.orderUnit, useUnit: g.useUnit, price: g.price, unitPrice: g.unitPrice ?? calcUnitPrice(g), cat: g.cat ?? "", storage: g.storage ?? "" });
 export async function readIngredientRefs(): Promise<IngRef[]> { return (await readIngredients()).map(toRef); }

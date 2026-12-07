@@ -1,6 +1,6 @@
 import { configError } from "@/lib/server/guard";
 import { json } from "@/lib/server/http";
-import { readIngredientRefs } from "@/lib/server/ingredients";
+import { readIngCats, readIngredientRefs } from "@/lib/server/ingredients";
 import { canManage, storeRole } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
@@ -12,5 +12,5 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (e) return e;
   const { id } = await params;
   if (!canManage(storeRole(req, id))) return json({ error: "forbidden" }, 403);
-  try { return json({ ingredients: await readIngredientRefs() }); } catch { return json({ error: "redis_error" }, 502); }
+  try { const [ingredients, cats] = await Promise.all([readIngredientRefs(), readIngCats()]); return json({ ingredients, cats }); } catch { return json({ error: "redis_error" }, 502); }
 }

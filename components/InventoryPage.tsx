@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Item, State, calc, pct, yen } from "@/lib/logic";
-import { BASIS_LABEL, Basis, IngRef, Ingredient, applyIngredients, ingPrice, ingUnit } from "@/lib/ingredients";
+import { BASIS_LABEL, Basis, IngRef, Ingredient, SORT_KEYS, SORT_LABEL, STORAGES, SortKey, applyIngredients, groupOf, ingPrice, ingUnit, itemCat, itemSt, sortItems } from "@/lib/ingredients";
 import { ITEM_CATS, actualCost, countValue, daysIn, dayValue, lastCount, prevMonth, ymd } from "@/lib/ops";
 import { useStore } from "@/lib/useStore";
 import NumInput, { AlertBar } from "./NumInput";
@@ -14,7 +14,6 @@ const BADGE: Record<string, string> = {
 const today = () => { const n = new Date(); return { month: `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`, day: n.getDate() }; };
 const fmtDate = (date: string) => { const [, m, d] = date.split("-"); return `${+m}/${+d}`; };
 const fmtQty = (v: number) => String(Math.round(v * 100) / 100);
-const catOrder = (c: string) => { const i = ITEM_CATS.indexOf(c); return i < 0 ? 99 : i; };
 
 /** 棚卸（URLは /stores/<店舗ID>/inventory） */
 export default function InventoryPage({ id }: { id: string }) {
@@ -26,11 +25,12 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
   const full = canManage(role);
   // 食材管理の一覧（店長・本部のみ。単価を含むため、スタッフは取らない）
   const [ings, setIngs] = useState<IngRef[] | null>(null);
+  const [ingCats, setIngCats] = useState<string[]>([]);
   useEffect(() => {
     if (!full) return;
     let off = false;
     fetch(`/api/stores/${id}/ingredients`, { cache: "no-store", credentials: "same-origin" })
-      .then((r) => (r.ok ? r.json() : null)).then((j) => { if (!off && j) setIngs(j.ingredients as IngRef[]); }).catch(() => {});
+      .then((r) => (r.ok ? r.json() : null)).then((j) => { if (!off && j) { setIngs(j.ingredients as IngRef[]); setIngCats(Array.isArray(j.cats) ? j.cats : []); } }).catch(() => {});
     return () => { off = true; };
   }, [id, full]);
   // 表示と金額の計算は、食材管理の名前・単位・単価を使う
@@ -38,9 +38,9 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
   // 食材管理で名前や単価が変わったら、保存されている品目の値もそろえる（スタッフの画面や本部の集計にも同じ値が出るように）
   useEffect(() => {
     if (!ings || status === "loading" || status === "locked") return;
-    const stale = S.items.filter((it) => { const o = raw.items.find((x) => x.id === it.id); return it.ing && !it.missing && o && (o.n !== it.n || o.unit !== it.unit || o.vendor !== it.vendor || o.price !== it.price); });
+    const stale = S.items.filter((it) => { const o = raw.items.find((x) => x.id === it.id); return it.ing && !it.missing && o && (o.n !== it.n || o.unit !== it.unit || o.vendor !== it.vendor || o.price !== it.price || (o.icat ?? "") !== it.icat || (o.st ?? "") !== it.st); });
     if (!stale.length) return;
-    update((d) => { stale.forEach((it) => { const x = d.items.find((y) => y.id === it.id); if (x) { x.n = it.n; x.unit = it.unit; x.vendor = it.vendor; x.price = it.price; } }); });
+    update((d) => { stale.forEach((it) => { const x = d.items.find((y) => y.id === it.id); if (x) { x.n = it.n; x.unit = it.unit; x.vendor = it.vendor; x.price = it.price; x.icat = it.icat; x.st = it.st; } }); });
   }, [ings, raw.items, status]); // eslint-disable-line react-hooks/exhaustive-deps
   const c = useMemo(() => calc(S), [S]);
   const ac = useMemo(() => actualCost(S, c), [S, c]);
@@ -56,7 +56,16 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
     S.items.forEach((it) => it.vendor && set.add(it.vendor));
     return [...set];
   }, [S]);
-  const items = useMemo(() => [...S.items].sort((a, b) => catOrder(a.cat) - catOrder(b.cat)), [S.items]);
+  /* ----- 棚卸表の並び替え（この端末に覚える）。1番目の並び方で同じなら2番目、3番目…の順で並べる ----- */
+  const sortKeyLS = `nikkei:inv-sort:${id}`;
+  const [sortKeys, setSortKeys] = useState<SortKey[]>(["cat", "st", "vendor", "name"]);
+  useEffect(() => {
+    try { const v = JSON.parse(localStorage.getItem(sortKeyLS) ?? "null"); if (Array.isArray(v) && v.length === 4 && SORT_KEYS.every((k) => v.includes(k))) setSortKeys(v); } catch { /* 使えなければ初期値のまま */ }
+  }, [sortKeyLS]);
+  const saveSort = (k: SortKey[]) => { setSortKeys(k); try { localStorage.setItem(sortKeyLS, JSON.stringify(k)); } catch { /* 保存できなくても並び替えはできる */ } };
+  const setPrimary = (k: SortKey) => saveSort([k, ...sortKeys.filter((x) => x !== k)]);
+  const moveSort = (i: number, d: number) => { const L = [...sortKeys], j = i + d; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; saveSort(L); };
+  const items = useMemo(() => sortItems(S.items, sortKeys, ingCats, ITEM_CATS), [S.items, sortKeys, ingCats]);
 
   /* ----- 棚卸の入力 ----- */
   const counts = S.data[S.month]?.stock?.counts[countDay] ?? {};
@@ -130,18 +139,34 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
               </select>
             </label>
           </div>
-          <div className="stgrid">{items.map((it) => { const prev = lastCount(S, it.id, here); const v = counts[it.id]; return (
+          <div className="sortbar">
+            <label className="inline">並び順
+              <select value={sortKeys[0]} onChange={(e) => setPrimary(e.target.value as SortKey)}>{SORT_KEYS.map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}</select>
+            </label>
+            <div className="sortchips" aria-label="並び替えの優先順">{sortKeys.map((k, i) => (
+              <span key={k} className={"sortchip" + (i === 0 ? " on" : "")}>
+                <button aria-label={`${SORT_LABEL[k]}の優先を上げる`} disabled={i === 0} onClick={() => moveSort(i, -1)}>←</button>
+                <b>{i + 1}</b>{SORT_LABEL[k]}
+                <button aria-label={`${SORT_LABEL[k]}の優先を下げる`} disabled={i === sortKeys.length - 1} onClick={() => moveSort(i, 1)}>→</button>
+              </span>
+            ))}</div>
+          </div>
+          <div className="stgrid">{items.map((it, idx) => { const prev = lastCount(S, it.id, here); const v = counts[it.id];
+            const gk = sortKeys[0], g = groupOf(gk, it), newGroup = gk !== "name" && (idx === 0 || groupOf(gk, items[idx - 1]) !== g);
+            const ng = newGroup ? items.filter((x) => groupOf(gk, x) === g).length : 0;
+            return [newGroup && <div key={"g" + it.id} className="stgh">{g}<span>{ng}品目</span></div>, (
             <div key={it.id} className={"stc" + (v !== undefined ? " done" : "")}>
               <div className="stn">
                 <div className="nm">{it.n || "（名前なし）"}</div>
-                <div className="stm">{it.cat}　<span className="nw">前回 {prev ? `${fmtDate(prev.date)} ${fmtQty(prev.qty)}${it.unit}` : "–"}</span></div>
+                <div className="stm"><span className="nw">前回 {prev ? `${fmtDate(prev.date)} ${fmtQty(prev.qty)}${it.unit}` : "–"}</span></div>
+                <div className="stm sub2">{[itemCat(it), it.st, it.vendor].filter(Boolean).join("・")}</div>
               </div>
               <div className="stq">
                 <NumInput className="qin" value={v as number | undefined} onChange={(x) => setCount(it.id, x)} /><span className="u">{it.unit}</span>
                 {full && <div className="amt">{v !== undefined ? yen((+v || 0) * it.price) + "円" : ""}</div>}
               </div>
             </div>
-          ); })}</div>
+          )]; })}</div>
           {full && dv.n > 0 && (
             <div className="sttot">{mo}月{countDay}日の棚卸金額（{dv.n}品目）{ITEM_CATS.filter((k) => dv.byCat[k]).map((k) => `　${k} ${yen(dv.byCat[k])}円`).join("")}　<b>合計 {yen(dv.total)}円</b></div>
           )}
@@ -195,6 +220,9 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
               <div className="row2">
                 <label className="lb">単価<NumInput className="qin" value={it.price} onChange={(v) => setItem(it.id, (x) => { x.price = +v || 0; })} />円／</label>
                 <input type="text" maxLength={8} className="ui" aria-label="単位" value={it.unit} onChange={(e) => setItem(it.id, (x) => { x.unit = e.target.value; })} />
+              </div>
+              <div className="row2">
+                <label className="lb">保存方法<select value={it.st ?? ""} onChange={(e) => setItem(it.id, (x) => { if (e.target.value) x.st = e.target.value; else delete x.st; })}><option value="">未設定</option>{STORAGES.map((k) => <option key={k}>{k}</option>)}</select></label>
               </div>
             </div>
           ))}</div>
