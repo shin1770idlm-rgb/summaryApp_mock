@@ -85,6 +85,9 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
   const addItem = () => update((d) => { d.items.push({ id: nextId(d), n: "", unit: "個", cat: "食材", vendor: "", price: 0 }); });
   const nextId = (d: State) => Math.max(0, ...d.items.map((x) => x.id)) + 1;
   const [delArmed, setDelArmed] = useState<number | null>(null);
+  // 品目の設定はふだんは閉じておき、ボタンで開く（品目がまだないときは開いておく）
+  const [showSet, setShowSet] = useState(false);
+  const setOpen = showSet || S.items.length === 0;
   /* ----- 食材管理から追加 ----- */
   const [iq, setIq] = useState(""), [ib, setIb] = useState<Basis>("order"), [ic, setIc] = useState("食材"), [ishow, setIshow] = useState(false);
   const linked = useMemo(() => new Set(S.items.filter((x) => x.ing).map((x) => `${x.ing}|${x.basis ?? "order"}`)), [S.items]);
@@ -197,8 +200,11 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
       )}
 
       {full && (
-        <section>
-          <h2>品目の設定</h2>
+        <section className={"setsec" + (setOpen ? "" : " closed")}>
+          <div className="sethead"><h2>品目の設定</h2>
+            <button aria-expanded={setOpen} onClick={() => setShowSet(!showSet)}>{setOpen ? "品目の設定を閉じる" : `品目の設定を開く（${S.items.length}品目）`}</button>
+          </div>
+          {setOpen && (<>
           <datalist id="vendor-list">{vendors.map((v) => <option key={v} value={v} />)}</datalist>
           <div className="stgrid set">{S.items.map((it) => it.ing ? (
             <div key={it.id} className="stc set linked">
@@ -252,6 +258,7 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
             </div>
           )}
           <p className="note">単価は棚卸金額の計算に使います。食材管理から追加した品目は、名前・単位・取引先・単価が食材管理と連動します（食材管理で単価を変えると、棚卸金額もその単価で計算されます）。「発注単位」で数えると納品価格、「使用単位」で数えると使用単位あたりの価格で計算します。手入力の品目は、ここで単価を入力してください。</p>
+          </>)}
         </section>
       )}
     </main>
