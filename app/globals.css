@@ -458,3 +458,19 @@ main.sx.narrow{max-width:560px}
 .emp-modal{background:var(--card);border-radius:10px;padding:18px;width:min(720px,96vw);max-height:92vh;overflow:auto}
 .emp-form.company{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
 .emp-form.company input{text-align:right}
+
+/* ===== 経理管理（本部のみ） ===== */
+.acc-bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:center;margin-bottom:12px}
+.acc-bar input[type=month],.acc-bar select,.acc-bar input[type=text]{width:auto;margin:0}
+.acc-bar input[type=text]{text-align:left;min-width:160px}
+.atable td{vertical-align:middle;font-size:14px}
+.atable td.vn{font-weight:700;text-align:left}
+.atable td.num{text-align:right;font-variant-numeric:tabular-nums}
+.atable td.b{font-weight:700}
+.atable tr.empty td{background:color-mix(in srgb,var(--ng) 6%,transparent)}
+.atable tfoot td{font-weight:700;border-top:2px solid var(--line);text-align:right}
+.atable .amt{display:inline-flex;align-items:center;gap:6px}
+.atable .amt input{width:130px;text-align:right;margin:0}
+.atable .st{font-size:11px;min-width:4em;text-align:left;color:var(--mute)}
+.atable .st-saved{color:var(--ok)}.atable .st-error{color:var(--ng);font-weight:700}
+.acc .warn button{margin-left:8px;font-size:13px;padding:4px 10px}
