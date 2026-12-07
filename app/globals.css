@@ -343,8 +343,8 @@ label.inline select{width:auto;margin:0}
 .tip{position:absolute;left:0;top:-30px;z-index:5;background:var(--ink);color:var(--card);font-size:12px;padding:3px 8px;border-radius:6px;white-space:nowrap;pointer-events:none}
 .spark{position:relative;display:inline-block}.spark svg{display:block}
 .spark .tip{top:-26px}
-.dtable td,.itable td,.otable td,.ptable td,.stable td{vertical-align:middle}
-.dtable th:first-child,.dtable td:first-child,.itable th:first-child,.itable td:first-child,.otable td:first-child,.ptable td:first-child,.stable td:first-child,.stable th:first-child{min-width:110px}
+.dtable td,.itable td,.ptable td,.stable td{vertical-align:middle}
+.dtable th:first-child,.dtable td:first-child,.itable th:first-child,.itable td:first-child:first-child,.ptable td:first-child,.stable td:first-child,.stable th:first-child{min-width:110px}
 /* シフト */
 .punch{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:12px}
 .punch select{width:auto;min-width:200px;margin:0}
@@ -357,18 +357,116 @@ label.inline select{width:auto;margin:0}
 .stable tr.foot td{font-size:11px;color:var(--mute);border-bottom:1px dashed var(--line)}
 input.shift-in{width:74px;padding:3px 2px;margin:0;font-size:11px;text-align:center}
 input.shift-in[readonly]{background:transparent;border-color:transparent}
-/* 在庫 */
-.alertbox{border-color:var(--ng)}
-.alertbox h2{color:var(--ng)}
+/* 棚卸 */
 .itable{margin:0 auto}
-.itable tr.lowrow td{background:color-mix(in srgb,var(--ng) 8%,transparent)}
+.itable tfoot td{font-size:13px;border-top:2px solid var(--line);text-align:right}
+.linkbtn{font-size:12px;padding:2px 8px;margin:0 2px;border-radius:99px}
+.linkbtn.on{border-color:var(--acc);color:var(--acc)}
 .itable input.qin,.itable td input{width:80px}
 .itable.edit td input[type=text]{width:140px}.itable.edit td input.short{width:56px}
 .itable.edit td select{width:84px}
-.vendorbox{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px;text-align:left}
-.vhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px}
-.vhead b{margin-right:auto}
-.vhead button,.obtns button{font-size:12px;padding:4px 10px}
-.obtns{display:flex;gap:4px}
-.otable{margin:0 auto}
 @media(max-width:700px){.bar-row{grid-template-columns:90px 1fr 52px}.dash-head{flex-direction:column;align-items:center}}
+
+/* ===== シフト表（shift-next の画面を移植。.sx の中だけに効かせる） ===== */
+main.sx{max-width:1600px;text-align:left;--grid:#7f93a0;--hh:42px}
+main.sx.narrow{max-width:560px}
+.sx h1{font-size:22px;margin:0}
+.sx-title{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.sx label{display:inline;font-size:inherit;color:inherit}
+.sx input[type=text],.sx input[type=number],.sx select{width:auto;margin:0;padding:5px 8px;background:var(--card)}
+.sx table{width:100%;border-collapse:separate;border-spacing:0}
+.sx th,.sx td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:4px;text-align:center;white-space:normal}
+.sx th:last-child,.sx td:last-child{border-right:0}
+.sx th:first-child,.sx td:first-child{min-width:0;padding-right:4px}
+.sx td input,.sx td select{width:auto}
+.sx .fin{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:0 0 14px}
+.sx .fin h2{font-size:15px;margin:0 0 8px}
+.sx .r{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:3px 0;font-size:14px;flex-wrap:wrap}
+.sx .r input{width:150px;text-align:right}
+.sx .sub{font-size:12px;color:var(--mute);margin:4px 0}
+.sx .warn{font-size:13px}
+.sx-top{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;margin-bottom:14px}
+.sx-top>.fin{flex:1 1 340px;max-width:600px;margin:0}
+.sx-col{flex:1 1 300px;max-width:520px;display:flex;flex-direction:column;gap:14px}.sx-col .fin{margin:0}
+.sx .wrapx{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;margin:8px 0 12px;max-width:100%}
+.sx .fin .wrapx{border:0;margin:8px 0 0}
+.sx td.l{text-align:left!important}.sx td.b{font-weight:700}
+.sx .pay{font-weight:700;white-space:nowrap;padding:0 6px;font-size:13px}
+.sx .big2{font-size:16px}
+.sx .h,.sx .sm{font-size:13px;color:var(--mute)}.sx .sm{font-size:12px}.sx .tiny{font-size:10px}
+.sx .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.sx .chip{display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border-radius:4px;font-weight:700;font-size:12px}
+.sx .chip .mv{color:inherit}
+.sx .colors{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.sx .colors button{padding:4px 10px;border-radius:6px;font-weight:700;font-size:12px;border:1px solid var(--line)}
+.sx .colors button.on{border:3px solid var(--ink)}
+.sx .add{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.sx .add input[type=text]{flex:1;min-width:140px;max-width:260px}
+.sx .add .wage{width:110px;text-align:right}
+.sx .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.sx .bar button,.sx .bar .btnlink{padding:6px 12px;font-size:14px}
+.sx .bar .t{font-size:18px;font-weight:700;min-width:12em;text-align:center}
+.sx .num{width:72px;text-align:right}
+.sx .mv{border:0;background:none;color:var(--mute);cursor:pointer;font-size:12px;padding:0 3px}
+.sx .mv:disabled{opacity:.3;cursor:default}
+.sx .nm{display:flex!important;align-items:center;justify-content:center;gap:4px;cursor:pointer;min-width:0}
+.sx .nm span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sx .nb{display:flex;flex-wrap:wrap;gap:2px;justify-content:center}
+/* シフト表：日付の行を固定してスクロール／線を太く */
+.sx .wrapx.scroll{max-height:78vh;overflow:auto;border:2px solid var(--grid)}
+.sx table.shift{table-layout:fixed}
+.sx .shift th,.sx .shift td{border-bottom:2px solid var(--grid);border-right:2px solid var(--grid);padding:4px 2px}
+.sx .shift th:last-child,.sx .shift td:last-child{border-right:0}
+.sx .shift thead th{position:sticky;top:0;z-index:3;background:var(--card);height:var(--hh);line-height:1.15;padding:2px;font-weight:500;font-size:13px}
+.sx .shift thead th b{display:block;font-size:16px}
+.sx .shift thead th:first-child{left:0;z-index:5}
+.sx .shift thead tr:nth-child(2) td{position:sticky;top:var(--hh);z-index:3;background:var(--card)}
+.sx .shift td.name,.sx .req td.name{position:sticky;left:0;z-index:2;background:var(--card);font-size:13px}
+.sx .shift thead tr:nth-child(2) td.name{z-index:5}
+.sx th.sat{color:var(--sat)}.sx th.sun{color:var(--sun)}
+.sx .shift .w{width:100%;padding:4px 2px}
+.sx .cw{display:flex;flex-direction:column;gap:3px;min-width:0}
+.sx .c{width:100%;min-width:0;height:38px;border:1px dashed var(--line);border-radius:6px;background:transparent;color:var(--mute);cursor:pointer;font-weight:700;padding:0}
+.sx .c:disabled{cursor:default;opacity:1}
+.sx .c[data-k=w]{background:#8fc3ee;color:#000;border:0;font-size:12px;font-weight:500}
+.sx .c[data-k=o]{background:#c9d1d6;color:#000;border:0;font-weight:500}
+.sx .du{width:100%;min-width:0;font-size:11px;padding:2px 0;text-align:center;text-align-last:center;-webkit-appearance:none;appearance:none;background-image:none;border:1px solid var(--line);border-radius:4px;cursor:pointer;text-overflow:ellipsis}
+.sx .du.ro{display:block;cursor:default}
+.sx .shift tfoot td{font-size:12px}
+.sx .req td,.sx .req th{font-size:12px}
+.sx .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.sx .back{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:50}
+.sx .modal{background:var(--card);border-radius:10px;padding:18px;width:min(92vw,360px);text-align:left}
+.sx .modal .r input{width:180px;text-align:left}
+.sx .row{display:flex;gap:10px;margin:12px 0 6px}.sx .row label{flex:1;font-size:13px;color:var(--mute)}.sx .row select{width:100%;margin-top:4px}
+.sx .punch{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+.sx .punch select{min-width:200px}
+.sx .punch button{min-width:110px;font-size:17px;padding:10px 18px}
+/* シフト希望の提出 */
+.sx .days{margin:10px 0}
+.sx .drow{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}.sx .drow select{flex:1}
+.sx .dl{width:6.8em;font-size:14px}.sx .dl.sat{color:var(--sat)}.sx .dl.sun{color:var(--sun)}
+.sx .big1{font-size:18px;margin:12px 0}
+@media (max-width:1254px){.sx table.shift{min-width:1224px}}
+@media (max-width:700px){.sx .bar .t{min-width:0;flex:1 1 100%;order:-1}.sx input,.sx select{font-size:16px}}
+
+/* ===== 社員給与（本部のみ） ===== */
+.emp-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.emp-head h2{margin:0}
+.etable td{vertical-align:middle;font-size:14px}
+.etable td.nm{font-weight:700}
+.etable td.num{font-variant-numeric:tabular-nums;text-align:right}
+.etable td.addr{white-space:normal;min-width:180px;max-width:320px;text-align:left;font-size:13px}
+.etable td.ops{display:flex;gap:6px;justify-content:center}
+.etable td.ops button{font-size:12px;padding:4px 10px}
+.tag.pos-m{border-color:var(--acc);color:var(--acc);font-weight:700}.tag.pos-s{border-color:var(--ok);color:var(--ok)}
+.emp-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;text-align:left}
+.emp-form label{display:flex;flex-direction:column}
+.emp-form label.wide{grid-column:1/-1}
+.emp-form input[type=date]{width:100%;margin-top:4px;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:var(--inp);color:var(--ink);font:inherit}
+.emp-form .hint{font-size:12px;color:var(--ok);margin-top:2px}
+.emp-form .ferr{font-size:12px;color:var(--ng);margin-top:2px}
+.emp-back{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:50;padding:12px}
+.emp-modal{background:var(--card);border-radius:10px;padding:18px;width:min(720px,96vw);max-height:92vh;overflow:auto}
+.emp-form.company{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.emp-form.company input{text-align:right}

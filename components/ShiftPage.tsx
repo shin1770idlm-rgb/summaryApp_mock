@@ -1,8 +1,13 @@
 "use client";
-import { useMemo, useState } from "react";
-import { DOW, State, calc, ensureMonth, pct, yen } from "@/lib/logic";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { applyExt } from "@/lib/company";
+import { State, calc, ensureMonth } from "@/lib/logic";
 import { notify } from "@/lib/notify";
-import { applyShifts, daysIn, fmtH, members, parseShift, parseShiftInput, punchNow, shiftPlan, showShift } from "@/lib/ops";
+import { applyShifts, fmtH, punchNow } from "@/lib/ops";
+import {
+  CN, JC, PAL, Period, TIMES, WD, cost, hrs, iso, isHoliday, lab, members, nameFs, nh, nowPeriod, pkey,
+  range, removeMember, shiftCost, shiftPeriod, win, yearPay, yenS, ymOf, type Member,
+} from "@/lib/shift";
 import { useStore } from "@/lib/useStore";
 import { AlertBar } from "./NumInput";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
@@ -11,187 +16,526 @@ const BADGE: Record<string, string> = {
   loading: "読み込み中…", saving: "保存中…", saved: "共有データに保存済み", error: "保存できませんでした（再試行します）",
   locked: "ログインが必要です", local: "この端末だけに保存",
 };
-const wk = (w: number) => (w === 0 ? "sun" : w === 6 ? "sat" : "");
+type Req = Record<string, { at: string; days: Record<string, string> }>;
+const pal = (c: number) => JC[((c % PAL) + PAL) % PAL];
+const nameBg = (p: { bg?: number }) => (p.bg != null ? { background: pal(p.bg)[0], color: pal(p.bg)[1] } : undefined);
+const rt = (c: number, sl: number) => (sl > 0 ? ((c / sl) * 100).toFixed(1) + "%" : "—");
 
 export default function ShiftPage({ id }: { id: string }) {
-  return <StoreShell id={id} title="シフト・勤怠">{({ name, role }) => <Shift id={id} name={name} role={role} />}</StoreShell>;
+  return <StoreShell id={id} title="シフト表">{({ name, role }) => <Shift id={id} name={name} role={role} />}</StoreShell>;
 }
 
-/** シフトの1マス。入力中は文字のまま持ち、離れたときに読み取って保存する */
-function ShiftCell({ value, onSave, readOnly }: { value?: string; onSave: (v: string) => void; readOnly: boolean }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const commit = () => {
-    if (draft === null) return;
-    const v = parseShiftInput(draft);
-    if (v === null) notify("シフトは「15-24」「17:30-1:00」のように、開始と終了を - でつないで入力してください。");
-    else onSave(v);
-    setDraft(null);
-  };
+/** 色を選ぶボタンの列 */
+function ColorPick({ value, onPick, allowNone }: { value: number | null; onPick: (c: number | null) => void; allowNone?: boolean }) {
   return (
-    <input type="text" className="shift-in" readOnly={readOnly} placeholder={readOnly ? "" : "-"}
-      value={draft ?? showShift(value)} onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setDraft(null); }} />
+    <div className="colors">
+      {allowNone && <button type="button" className={value == null ? "on" : ""} onClick={() => onPick(null)}>なし</button>}
+      {JC.map((c, k) => <button key={k} type="button" className={value === k ? "on" : ""} style={{ background: c[0], color: c[1] }} onClick={() => onPick(k)}>{CN[k]}</button>)}
+    </div>
   );
 }
 
 function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
-  const { S, update, status } = useStore(id, role);
-  const c = useMemo(() => calc(S), [S]);
-  const plan = useMemo(() => shiftPlan(S, c), [S, c]);
+  const { S: raw, update, status, ext } = useStore(id, role);
+  // 表示と計算には、会社設定と社員給与ページの給与を当てはめた状態を使う（元に戻す・保存は raw に対して行う）
+  const S = useMemo(() => applyExt(raw, ext), [raw, ext]);
   const full = canManage(role);
-  const M = members(S);
-  const [y, mo] = S.month.split("-").map(Number);
-  const n = daysIn(S.month);
-  const days = Array.from({ length: n }, (_, i) => i + 1);
-  const m = S.data[S.month];
+  const [P, setP] = useState<Period>(nowPeriod);
+  const ym = ymOf(P.y, P.m);
+  const ready = status !== "loading" && status !== "locked";
+
+  // 表示中の期間の月を「対象月」にする（日計表の目標・人件費の計算と合わせるため）
+  useEffect(() => { if (ready && S.month !== ym) update((d) => { d.month = ym; }); }, [ready, ym, S.month, update]);
+
+  /* ----- 元に戻す・やり直し（最大50件。同じ入力欄への続けての入力は1回にまとめる） ----- */
+  const hist = useRef<State[]>([]), fut = useRef<State[]>([]), lastTag = useRef({ t: "", at: 0 });
+  const [hN, setHN] = useState(0), [fN, setFN] = useState(0);
+  const sRef = useRef(raw); sRef.current = raw;
+  const ymRef = useRef(ym); ymRef.current = ym;
+  const edit = useCallback((fn: (d: State) => void, tag?: string) => {
+    const now = Date.now(), lt = lastTag.current;
+    if (!(tag && lt.t === tag && now - lt.at < 1500)) { hist.current.push(sRef.current); if (hist.current.length > 50) hist.current.shift(); }
+    lastTag.current = { t: tag || "", at: now };
+    fut.current = []; setHN(hist.current.length); setFN(0);
+    update((d) => { ensureMonth(d, d.month); ensureMonth(d, ymRef.current); fn(d); });
+  }, [update]);
+  const restore = (to: State) => update((d) => { const mo = d.month; Object.assign(d, structuredClone(to)); d.month = mo; });
+  const undo = () => { const prev = hist.current.pop(); if (!prev) return; fut.current.push(sRef.current); lastTag.current = { t: "", at: 0 }; restore(prev); setHN(hist.current.length); setFN(fut.current.length); };
+  const redo = () => { const nxt = fut.current.pop(); if (!nxt) return; hist.current.push(sRef.current); lastTag.current = { t: "", at: 0 }; restore(nxt); setHN(hist.current.length); setFN(fut.current.length); };
+  useEffect(() => {
+    if (!full) return;
+    const h = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return;
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) { e.preventDefault(); undo(); } else if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); redo(); }
+    };
+    window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h);
+  });
+
+  /* ----- 画面の状態 ----- */
+  const [dlg, setDlg] = useState<{ key: string; d: Date; a: number; b: number; t: string } | null>(null);
+  const [last, setLast] = useState({ a: 13, b: 22 });
+  const [ask, setAsk] = useState<{ text: string; run: () => void } | null>(null); // 確認（ブラウザの confirm は使わない）
+  const [ed, setEd] = useState<{ key: string; n: string; kind: "st" | "pt"; bg: number | null; fs: number | ""; linked?: boolean } | null>(null);
+  const [nn, setNn] = useState(""), [nr, setNr] = useState<"pt" | "st">("pt"), [nw, setNw] = useState("1200"), [nbg, setNbg] = useState<number | null>(null), [nemp, setNemp] = useState("");
+  const [nd, setNd] = useState(""), [pick, setPick] = useState<string | null>(null);
+  const [sel, setSel] = useState<string[]>([]), [bw, setBw] = useState("");
+  const [per, setPer] = useState<number | "">(10);
+  const [req, setReq] = useState<Req>({});
   const [who, setWho] = useState("");
+  useEffect(() => { try { const v = +(localStorage.getItem("jpgPer:" + id) || ""); if (v >= 1) setPer(v); } catch { /* 無視 */ } }, [id]);
 
-  /* ----- 打刻 ----- */
-  const today = punchNow();
-  const tm = S.data[today.month];
-  const todayRow = (key: string) => {
-    const a = tm?.days[today.day] ?? {};
-    return { st: +a[key + "st"] || 0, en: +a[key + "en"] || 0, plan: tm?.shifts?.[today.day]?.[key] };
-  };
-  function punch(kind: "in" | "out") {
-    if (!who) { notify("名前を選んでください。"); return; }
-    const p = punchNow();
-    const cur = todayRow(who);
-    if (kind === "in" && cur.st) { notify(`すでに ${fmtH(cur.st)} に出勤しています。直すときは日計表で修正してください。`); return; }
-    if (kind === "out" && !cur.st) { notify("先に出勤を打刻してください。"); return; }
-    if (kind === "out" && p.h <= cur.st) { notify("退勤の時刻が、出勤より前になっています。"); return; }
-    update((d: State) => {
-      ensureMonth(d, p.month);
-      const a = (d.data[p.month].days[p.day] ??= {});
-      a[who + (kind === "in" ? "st" : "en")] = p.h;
-    });
-    const nm = M.find((x) => x.key === who)?.n ?? "";
-    notify(`${nm}さん　${kind === "in" ? "出勤" : "退勤"} ${fmtH(p.h)} を記録しました。`);
-  }
+  const key = pkey(P.y, P.m, P.h);
+  const loadReq = useCallback(() => {
+    fetch(`/api/stores/${id}/requests?key=${key}`, { cache: "no-store", credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : null)).then((j) => setReq(j?.requests ?? {})).catch(() => {});
+  }, [id, key]);
+  useEffect(() => { loadReq(); }, [loadReq]);
 
-  /* ----- シフト表 ----- */
-  const setShift = (d: number, key: string, v: string) =>
-    update((s) => {
-      const row = (s.data[s.month].shifts![d] ??= {});
-      if (v) row[key] = v; else delete row[key];
-      if (!Object.keys(row).length) delete s.data[s.month].shifts![d];
-    });
-  function reflect(all: boolean) {
-    const now = new Date();
-    const cur = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-    const upto = all ? n : S.month < cur ? n : S.month > cur ? 0 : now.getDate();
-    let k = 0;
-    update((s) => { k = applyShifts(s.data[s.month], days.filter((d) => d <= upto && !s.data[s.month].closed[d])); });
-    notify(k ? `${k}件のシフトを、日計表の勤務時間に反映しました（入力済みの人はそのままです）。` : "反映するシフトはありませんでした（すでに入力済みか、シフトがありません）。");
-  }
-  /** 前の週（7日前）のシフトを、選んだ週にコピーする */
-  function copyWeek(start: number) {
-    let k = 0;
-    update((s) => {
-      const sh = s.data[s.month].shifts!;
-      for (let d = start; d < start + 7 && d <= n; d++) {
-        const src = d - 7 >= 1 ? sh[d - 7] : undefined;
-        if (!src || sh[d] && Object.keys(sh[d]).length) continue; // 入力済みの日は上書きしない
-        sh[d] = { ...src }; k++;
-      }
-    });
-    notify(k ? `${k}日分を、前の週からコピーしました（入力済みの日はそのままです）。` : "コピーできる日はありませんでした（前の週が空か、入力済みです）。");
-  }
-  const weekStarts = days.filter((d) => d > 7 && (d - 8) % 7 === 0);
+  const c = useMemo(() => calc(S), [S]);
+  const M = useMemo(() => members(S), [S]);
+  const ds = range(P.y, P.m, P.h);
+  const sc = useMemo(() => shiftCost(S, c, P.y, P.m), [S, c, P.y, P.m]);
 
-  if (status === "loading" || status === "locked") {
+  if (!ready) {
     return (
       <main>
-        <h1>{name} シフト・勤怠</h1>
+        <h1>{name} シフト表</h1>
         <p className="sub">{status === "locked" ? "ログインの有効期限が切れたか、ログインしていません。" : "読み込み中…"}</p>
         {status === "locked" && <p><a className="btnlink" href={`/stores/${id}`}>店舗ページでログインする</a></p>}
       </main>
     );
   }
 
+  const [wa, wb] = win(P.y, P.m, P.h);
+  const md = (d: Date) => `${d.getMonth() + 1}月${d.getDate()}日`;
+  const cell = (p: Member, d: Date) => S.data[ym]?.shifts?.[d.getDate()]?.[p.key] || "";
+  const dutyName = (p: Member, d: Date) => S.data[ym]?.duty?.[d.getDate()]?.[p.key] || "";
+  const dutyC = (n: string) => S.duties.find((x) => x.name === n);
+  const sum = (p: Member, f: (v: string) => number) => ds.reduce((a, d) => a + f(cell(p, d)), 0);
+  const selected = M.filter((p) => sel.includes(p.key));
+  const allOn = M.length > 0 && selected.length === M.length;
+  const periodLabel = `${P.y}年${P.m + 1}月 ${P.h ? "後半" : "前半"}`;
+
+  /* ----- シフトの入力 ----- */
+  const open = (p: Member, d: Date) => {
+    if (!full) return;
+    const v = cell(p, d), [a, b] = v.includes("-") ? v.split("-").map(Number) : [last.a, last.b];
+    setDlg({ key: p.key, d, a, b, t: `${p.n}　${d.getMonth() + 1}月${d.getDate()}日` });
+  };
+  const put = (v: string) => {
+    if (!dlg) return;
+    const day = dlg.d.getDate(), k = dlg.key;
+    edit((x) => {
+      const m = x.data[ym];
+      const row = (m.shifts![day] ??= {});
+      if (v) row[k] = v; else delete row[k];
+      if (!v.includes("-") && m.duty![day]) delete m.duty![day][k];
+    });
+    if (v.includes("-")) setLast({ a: dlg.a, b: dlg.b });
+    setDlg(null);
+  };
+  const setDuty = (p: Member, d: Date, v: string) => edit((x) => {
+    const row = (x.data[ym].duty![d.getDate()] ??= {});
+    if (v) row[p.key] = v; else delete row[p.key];
+  });
+
+  /* ----- スタッフ ----- */
+  const orderNow = () => M.map((p) => p.key);
+  const move = (i: number, j: number) => { if (j < 0 || j >= M.length) return; edit((x) => { const o = orderNow(); [o[i], o[j]] = [o[j], o[i]]; x.order = o; }); };
+  const del = (p: Member) => setAsk({ text: `${p.n}さんを削除しますか？シフトと、日計表の勤務時間も消えます。`, run: () => { edit((x) => removeMember(x, p.key)); setSel((s) => s.filter((k) => k !== p.key)); } });
+  // 社員は、社員給与ページに登録された社員から選ぶ（給与は社員給与ページの基本給）
+  const usedEmp = new Set(S.staffs.map((p) => p.emp).filter(Boolean) as string[]);
+  const empChoices = (ext?.employees ?? []).filter((e) => !usedEmp.has(e.id));
+  const addStaff = () => {
+    if (nr === "st") {
+      const e = empChoices.find((x) => x.id === nemp);
+      if (!e) { notify("追加する社員を選んでください。"); return; }
+      edit((x) => {
+        const nid = Math.max(0, ...x.staffs.map((q) => q.id)) + 1;
+        x.staffs.push({ id: nid, n: e.name, emp: e.id, ...(nbg != null ? { bg: nbg } : {}) });
+        x.order = [...orderNow(), "s" + nid];
+      });
+      setNemp(""); setNbg(null);
+      return;
+    }
+    const n = nn.trim(); if (!n) return;
+    edit((x) => {
+      const nid = Math.max(0, ...x.parts.map((q) => q.id)) + 1;
+      x.parts.push({ id: nid, n, w: Math.max(0, +nw || 0), ...(nbg != null ? { bg: nbg } : {}) });
+      x.order = [...orderNow(), "p" + nid];
+    });
+    setNn(""); setNbg(null);
+  };
+  const saveEd = () => {
+    if (!ed) return;
+    edit((x) => {
+      const k = ed.key;
+      const L = k.startsWith("s") ? x.staffs : x.parts, t = L.find((q) => q.id === +k.slice(1));
+      if (!t) return;
+      if (!t.emp) t.n = ed.n.trim(); // 社員給与ページとつながった社員の氏名は、社員給与ページで変える
+      if (ed.fs) t.fs = ed.fs; else delete t.fs;
+      if (ed.bg == null) delete t.bg; else t.bg = ed.bg;
+    });
+    setEd(null);
+  };
+  const setWage = (p: Member, v: string) => edit((x) => { const t = x.parts.find((q) => q.id === p.id); if (t) t.w = Math.max(0, +v || 0); }, "wage:" + p.key);
+
+  /* ----- ポジション ----- */
+  const addDuty = () => {
+    const n = nd.trim(); if (!n) return;
+    if (S.duties.some((x) => x.name === n)) { notify("同じ名前のポジションがすでにあります。"); return; }
+    edit((x) => { const u = x.duties.map((q) => q.c % PAL); let k = 0; while (k < PAL && u.includes(k)) k++; x.duties.push({ name: n, c: k < PAL ? k : x.duties.length % PAL }); });
+    setNd("");
+  };
+  const delDuty = (n: string) => setAsk({ text: `「${n}」を削除しますか？このポジションを設定していたシフトは、ポジションが未選択に戻ります。`, run: () => edit((x) => {
+    x.duties = x.duties.filter((q) => q.name !== n);
+    Object.values(x.data).forEach((m) => Object.values(m.duty ?? {}).forEach((row) => Object.keys(row).forEach((k) => { if (row[k] === n) delete row[k]; })));
+  }) });
+
+  /* ----- 一括操作 ----- */
+  const resetFor = (list: Member[], label: string) => {
+    if (!list.length) return;
+    setAsk({ text: `${label}の${periodLabel}のシフト（時間とポジション）をすべて消します。よろしいですか？（「戻る」で取り消せます）`, run: () => edit((x) => {
+      const m = x.data[ym];
+      list.forEach((p) => ds.forEach((d) => { delete m.shifts![d.getDate()]?.[p.key]; delete m.duty![d.getDate()]?.[p.key]; }));
+    }) });
+  };
+  const setWages = () => {
+    if (bw === "") { notify("変更後の時給を入力してください。"); return; }
+    const w = Math.max(0, +bw || 0), t = selected.filter((p) => p.kind === "pt");
+    if (!t.length) { notify("アルバイトが選択されていません（社員は時給を設定しません）。"); return; }
+    const skip = selected.length - t.length;
+    setAsk({ text: `選択中のアルバイト${t.length}人の時給を${w}円に変更します。${skip ? `（社員${skip}人は対象外です）` : ""}よろしいですか？`, run: () => edit((x) => {
+      x.parts.forEach((q) => { if (t.some((p) => p.id === q.id)) q.w = w; });
+    }) });
+  };
+  const reflectReq = (list: Member[] = M) => {
+    if (!list.some((p) => req[p.key])) { notify("反映できる希望がありません（提出済みのスタッフがいません）。"); return; }
+    setAsk({ text: `提出された希望を、${list.length === M.length ? "全スタッフ" : `選択中の${list.length}人`}のシフト表に反映します。同じ日の既存のシフトは上書きされます。よろしいですか？`, run: () => edit((x) => {
+      list.forEach((p) => { const q = req[p.key]; if (!q) return; Object.entries(q.days).forEach(([k, v]) => {
+        const [yy, mm, dd] = k.split("-").map(Number); const mk = ymOf(yy, mm - 1);
+        ensureMonth(x, mk); (x.data[mk].shifts![dd] ??= {})[p.key] = v;
+      }); });
+    }) });
+  };
+  /** 表示中の期間のシフトを、日計表の勤務時間に写す（今日までの日。入力済みの人はそのまま） */
+  const toDaily = () => {
+    const today = iso(new Date());
+    const days = ds.filter((d) => iso(d) <= today && !S.data[ym]?.closed[d.getDate()]).map((d) => d.getDate());
+    let k = 0;
+    edit((x) => { k = applyShifts(x.data[ym], days); });
+    notify(k ? `${k}件のシフトを、日計表の勤務時間に反映しました（入力済みの人はそのままです）。` : "反映するシフトはありませんでした（今日までの日に、未入力のシフトがありません）。");
+  };
+
+  /* ----- 打刻 ----- */
+  const today = punchNow();
+  const todayRow = (k: string) => { const a = S.data[today.month]?.days[today.day] ?? {}; return { st: +a[k + "st"] || 0, en: +a[k + "en"] || 0 }; };
+  function punch(kind: "in" | "out") {
+    if (!who) { notify("名前を選んでください。"); return; }
+    const p = punchNow(), cur = todayRow(who);
+    if (kind === "in" && cur.st) { notify(`すでに ${fmtH(cur.st)} に出勤しています。直すときは日計表で修正してください。`); return; }
+    if (kind === "out" && !cur.st) { notify("先に出勤を打刻してください。"); return; }
+    if (kind === "out" && p.h <= cur.st) { notify("退勤の時刻が、出勤より前になっています。"); return; }
+    update((d) => { ensureMonth(d, p.month); (d.data[p.month].days[p.day] ??= {})[who + (kind === "in" ? "st" : "en")] = p.h; });
+    notify(`${M.find((x) => x.key === who)?.n ?? ""}さん　${kind === "in" ? "出勤" : "退勤"} ${fmtH(p.h)} を記録しました。`);
+  }
+
+  /* ----- JPG出力：設定した人数ごとに画像を分ける（日付の見出しは、どの画像にも入れる） ----- */
+  const exportJpg = async () => {
+    const NW = 116, CW = 76, HW = 60, RH = 46, HH = 44, TT = 56, pad = 16, k = 2, PER = Math.max(1, Math.floor(+per) || 10);
+    const pages = Math.max(1, Math.ceil(M.length / PER));
+    const base = `shift_${P.y}-${String(P.m + 1).padStart(2, "0")}_${P.h + 1}`;
+    const F = '"Hiragino Sans","Yu Gothic",Meiryo,sans-serif';
+    for (let pg = 0; pg < pages; pg++) {
+      const list = M.slice(pg * PER, (pg + 1) * PER), isLast = pg === pages - 1, n = list.length;
+      const W = pad * 2 + NW + CW * ds.length + HW, H = pad * 2 + TT + HH + RH * n + (isLast ? 34 : 0) + 44;
+      const cv = document.createElement("canvas"); cv.width = W * k; cv.height = H * k;
+      const g = cv.getContext("2d"); if (!g) return; g.scale(k, k);
+      const tx = (t: string, x: number, y: number, f: string, co: string, al: CanvasTextAlign = "center", mw?: number) => { g.font = f + " " + F; g.fillStyle = co; g.textAlign = al; g.textBaseline = "middle"; g.fillText(t, x, y, mw); };
+      const ln = (y: number) => { g.strokeStyle = "#7f93a0"; g.lineWidth = 2; g.beginPath(); g.moveTo(pad, y); g.lineTo(W - pad, y); g.stroke(); };
+      const box = (x: number, y: number, w: number, h: number, co: string) => { g.fillStyle = co; g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, 5); else g.rect(x, y, w, h); g.fill(); };
+      g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+      let y = pad;
+      tx(`${name}　${periodLabel}（${ds[0].getDate()}日〜${ds[ds.length - 1].getDate()}日）シフト表${pages > 1 ? `（${pg + 1}/${pages}）` : ""}`, W / 2, y + TT / 2, "700 20px", "#000"); y += TT; const top = y;
+      tx("スタッフ", pad + NW / 2, y + HH / 2, "500 12px", "#000");
+      ds.forEach((d, i) => { const x = pad + NW + i * CW, w = d.getDay(); tx(WD[w], x + CW / 2, y + 13, "500 12px", isHoliday(d) || w === 0 ? "#c0392b" : "#000"); tx(String(d.getDate()), x + CW / 2, y + 31, "700 15px", "#000"); });
+      tx("勤務h", pad + NW + CW * ds.length + HW / 2, y + HH / 2, "500 12px", "#000");
+      y += HH; ln(y);
+      list.forEach((p) => {
+        const fg = p.bg != null ? pal(p.bg)[1] : "#000";
+        if (p.bg != null) { g.fillStyle = pal(p.bg)[0]; g.fillRect(pad, y, NW, RH); }
+        tx(p.n, pad + NW / 2, y + RH / 2 - 7, "500 " + Math.round(nameFs(p) * 1.15) + "px", fg, "center", NW - 8);
+        tx(p.kind === "st" ? "社員" : "アルバイト", pad + NW / 2, y + RH / 2 + 11, "400 11px", fg);
+        ds.forEach((d, i) => {
+          const v = cell(p, d), x = pad + NW + i * CW, dn = dutyName(p, d), u = dutyC(dn);
+          if (!v) return;
+          if (v === "休") { box(x + 3, y + 4, CW - 6, RH - 8, "#c9d1d6"); tx("休", x + CW / 2, y + RH / 2, "500 13px", "#000"); return; }
+          const q = u ? pal(u.c) : JC[0]; box(x + 3, y + 4, CW - 6, RH - 8, q[0]);
+          tx(v, x + CW / 2, y + RH / 2 - (u ? 7 : 0), "700 12px", q[1]); if (u) tx(dn, x + CW / 2, y + RH / 2 + 10, "500 11px", q[1], "center", CW - 10);
+        });
+        tx(sum(p, hrs) + "h", pad + NW + CW * ds.length + HW / 2, y + RH / 2, "500 13px", "#000");
+        y += RH; ln(y);
+      });
+      if (isLast) { // 出勤人数は全員分なので、最後の画像にだけ入れる
+        tx(pages > 1 ? "出勤人数（全員）" : "出勤人数", pad + NW / 2, y + 17, "500 12px", "#000");
+        ds.forEach((d, i) => { const m = M.filter((p) => hrs(cell(p, d)) > 0).length; tx(m + "人", pad + NW + i * CW + CW / 2, y + 17, "500 12px", "#000"); });
+        y += 34;
+      }
+      g.strokeStyle = "#7f93a0"; g.lineWidth = 2;
+      for (let i = 0; i <= ds.length; i++) { const lx = pad + NW + i * CW; g.beginPath(); g.moveTo(lx, top); g.lineTo(lx, y); g.stroke(); }
+      let x = pad;
+      S.duties.forEach((t) => { const q = pal(t.c); g.font = "700 12px " + F; const w = Math.max(64, g.measureText(t.name).width + 20); box(x, y + 8, w, 22, q[0]); tx(t.name, x + w / 2, y + 19, "700 12px", q[1]); x += w + 8; });
+      const blob = await new Promise<Blob | null>((r) => cv.toBlob(r, "image/jpeg", 0.92));
+      if (!blob) return;
+      const link = document.createElement("a"); link.href = URL.createObjectURL(blob);
+      link.download = pages > 1 ? `${base}_${pg + 1}.jpg` : `${base}.jpg`; link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      if (!isLast) await new Promise((r) => setTimeout(r, 400));
+    }
+  };
+
+  const go = (n: number) => setP((p) => shiftPeriod(p, n));
+  const empInput = S.data[ym]?.shiftEmp;
+  const h0 = sc.h0, h1 = sc.h1, pt = ds.reduce((a, d) => a + sc.tgt(d), 0), pc = ds.reduce((a, d) => a + sc.dayCost(d), 0);
+  let TH = 0, TP = 0, AT = 0;
+  const fy = P.m >= 11 ? P.y : P.y - 1;
+  const cols = 2 + ds.length + (full ? 3 : 1);
+
   return (
-    <main className="wide">
+    <main className="sx">
       <AlertBar />
       <StoreNav id={id} role={role} current="shift" />
-      <div className="top">
-        <h1>{name} シフト・勤怠　{y}年{mo}月</h1>
-        <div className="topbtns">
-          <span className={"sync sync-" + status}>{BADGE[status]}</span>
-          <label className="topmonth">対象月
-            <input type="month" value={S.month} onChange={(e) => e.target.value && update((d) => { d.month = e.target.value; })} />
-          </label>
+      <div className="sx-title"><h1>{name}　シフト表</h1><span className={"sync sync-" + status}>{BADGE[status]}</span></div>
+
+      {full && (
+        <div className="sx-top">
+          <section className="fin">
+            <h2>{P.y}年{P.m + 1}月の人件費</h2>
+            <label className="r">目標売上（月間・円・税抜）<input type="number" min="0" step="10000" value={S.salesT || ""}
+              onChange={(e) => edit((x) => { x.salesT = Math.max(0, +e.target.value || 0); }, "fin:sales")} /></label>
+            <label className="r">社員の人件費（月間・円）<input type="number" min="0" step="10000" value={empInput ?? (sc.empM || "")}
+              onChange={(e) => edit((x) => { if (e.target.value === "") delete x.data[ym].shiftEmp; else x.data[ym].shiftEmp = Math.max(0, +e.target.value || 0); }, "fin:emp")} /></label>
+            <div className="sub">目標売上は日計表の「月間売上目標」と共通です。社員の人件費は、空にすると日計表の社員給与の合計（{yenS(c.totSal)}）を使います。</div>
+            <div className="wrapx"><table>
+              <thead><tr><th /><th>前半<br />1〜15日（{sc.nd0}日）</th><th>後半<br />16日〜末日（{sc.nd1}日）</th><th>月間合計<br />（{sc.ndm}日）</th></tr></thead>
+              <tbody>
+                <tr><td className="l">目標売上（日割り）</td><td className="pay">{yenS(h0.sales)}</td><td className="pay">{yenS(h1.sales)}</td><td className="pay">{yenS(h0.sales + h1.sales)}</td></tr>
+                <tr><td className="l">アルバイト（自動）</td><td className="pay">{yenS(h0.part)}</td><td className="pay">{yenS(h1.part)}</td><td className="pay">{yenS(h0.part + h1.part)}</td></tr>
+                <tr><td className="l">社員（勤務時間で配分）</td><td className="pay">{yenS(h0.emp)}</td><td className="pay">{yenS(h1.emp)}</td><td className="pay">{yenS(h0.emp + h1.emp)}</td></tr>
+                <tr><td className="l b">人件費合計</td><td className="pay">{yenS(h0.total)}</td><td className="pay">{yenS(h1.total)}</td><td className="pay">{yenS(h0.total + h1.total)}</td></tr>
+                <tr><td className="l b">人件費率</td>{([[h0.total, h0.sales], [h1.total, h1.sales], [h0.total + h1.total, h0.sales + h1.sales]] as [number, number][]).map(([a, b], i) => <td key={i} className="pay big2">{rt(a, b)}</td>)}</tr>
+              </tbody>
+            </table></div>
+          </section>
+          <div className="sx-col">
+            <section className="fin">
+              <h2>ポジションの設定</h2>
+              <div className="chips">
+                {S.duties.map((x) => (
+                  <span key={x.name} className="chip" style={{ background: pal(x.c)[0], color: pal(x.c)[1] }}>
+                    {x.name}
+                    <button className="mv" aria-label={x.name + "の色を変更"} onClick={() => setPick(pick === x.name ? null : x.name)}>色</button>
+                    <button className="mv" aria-label={x.name + "を削除"} onClick={() => delDuty(x.name)}>✕</button>
+                  </span>
+                ))}
+              </div>
+              {pick && S.duties.some((x) => x.name === pick) && <>
+                <div className="sub">「{pick}」の色を選んでください</div>
+                <ColorPick value={S.duties.find((x) => x.name === pick)!.c % PAL} onPick={(k) => { edit((x) => { x.duties.find((q) => q.name === pick)!.c = k ?? 0; }); setPick(null); }} />
+              </>}
+              <div className="add">
+                <input type="text" value={nd} onChange={(e) => setNd(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addDuty()} placeholder="ポジション名を入力" maxLength={10} />
+                <button className="primary" onClick={addDuty}>ポジションを追加</button>
+              </div>
+            </section>
+            <section className="fin">
+              <h2>スタッフの追加</h2>
+              <div className="add">
+                {nr === "pt"
+                  ? <input type="text" value={nn} onChange={(e) => setNn(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addStaff()} placeholder="スタッフ名を入力" maxLength={20} style={nbg != null ? nameBg({ bg: nbg }) : undefined} />
+                  : <select value={nemp} onChange={(e) => setNemp(e.target.value)} aria-label="追加する社員" style={nbg != null ? nameBg({ bg: nbg }) : undefined}>
+                      <option value="">{empChoices.length ? "社員を選ぶ" : "選べる社員がいません"}</option>
+                      {empChoices.map((e) => <option key={e.id} value={e.id}>{e.name}{e.position && e.position !== "なし" ? `（${e.position}）` : ""}</option>)}
+                    </select>}
+                <select value={nr} onChange={(e) => setNr(e.target.value as "pt" | "st")}><option value="pt">アルバイト</option><option value="st">社員</option></select>
+                {nr === "pt" && <input type="number" min="0" step="10" className="wage" value={nw} onChange={(e) => setNw(e.target.value)} placeholder="時給(円)" aria-label="時給（円）" />}
+                <button className="primary" onClick={addStaff}>スタッフを追加</button>
+              </div>
+              <div className="sub">名前の列の背景色（任意）</div>
+              <ColorPick allowNone value={nbg} onPick={setNbg} />
+              <div className="sub">社員は、社員給与ページ（本部）に登録された社員から選びます。給与は社員給与ページの基本給を使います。スタッフは日計表と共通です。</div>
+            </section>
+          </div>
         </div>
+      )}
+
+      <div className="bar">
+        <button onClick={() => go(-1)}>‹ 前へ</button>
+        <div className="t">{P.y}年{P.m + 1}月 {P.h ? `後半（16日〜${ds[ds.length - 1].getDate()}日）` : "前半（1日〜15日）"}</div>
+        <button onClick={() => go(1)}>次へ ›</button>
+        <button onClick={() => setP(nowPeriod())}>現在シフト</button>
+        {full && <>
+          <button disabled={!hN} onClick={undo} title="直前の操作を取り消します（Ctrl+Z）">↩ 戻る</button>
+          <button disabled={!fN} onClick={redo} title="取り消した操作をやり直します（Ctrl+Y）">進む ↪</button>
+        </>}
+        <label className="inline">JPG 1枚あたり
+          <input className="num" type="number" min="1" max="100" value={per} aria-label="JPG1枚あたりのスタッフ数"
+            onChange={(e) => { const v = e.target.value === "" ? "" : Math.min(100, Math.max(1, Math.floor(+e.target.value) || 1)); setPer(v); if (v !== "") { try { localStorage.setItem("jpgPer:" + id, String(v)); } catch { /* 無視 */ } } }} />
+          人（{Math.max(1, Math.ceil(M.length / (+per >= 1 ? +per : 10)))}枚）</label>
+        <button onClick={exportJpg}>JPG出力</button>
+        {full && <button onClick={() => resetFor(M, "全スタッフ")}>表示中のシフトを一括リセット</button>}
+        {full && <button onClick={toDaily} title="今日までのシフトを、日計表の勤務時間（開始・終了）に写します">日計表に反映</button>}
+        <a className="btnlink" href={`/stores/${id}/submit`}>シフト希望を提出</a>
       </div>
 
-      <section>
+      {full && (
+        <div className="bar">
+          <b>選択中：{selected.length}人</b>
+          <input className="num" type="number" min="0" step="10" value={bw} onChange={(e) => setBw(e.target.value)} placeholder="時給(円)" aria-label="一括で変更する時給" />
+          <button disabled={!selected.length} onClick={setWages}>選択中の時給を一括変更</button>
+          <button disabled={!selected.length} onClick={() => resetFor(selected, `選択中の${selected.length}人`)}>選択中のシフトを一括リセット</button>
+          <button disabled={!selected.length} onClick={() => reflectReq(selected)}>選択中に希望シフトを一括反映</button>
+        </div>
+      )}
+
+      <div className="wrapx scroll"><table className="shift">
+        <colgroup><col style={{ width: 124 }} /><col style={{ width: 72 }} />{ds.map((d) => <col key={+d} />)}<col style={{ width: 56 }} />{full && <><col style={{ width: 78 }} /><col style={{ width: 98 }} /></>}</colgroup>
+        <thead>
+          <tr>
+            <th>{full ? <label className="nm"><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? [] : M.map((p) => p.key))} aria-label="全員を選択" />スタッフ</label> : "スタッフ"}</th>
+            <th>{full ? "時給(円)" : "区分"}</th>
+            {ds.map((d) => <th key={+d} className={d.getDay() === 0 || isHoliday(d) ? "sun" : d.getDay() === 6 ? "sat" : ""}>{WD[d.getDay()]}<b>{d.getDate()}</b></th>)}
+            <th>勤務h</th>
+            {full && <><th>支給額</th><th>年間給与合計<br /><span className="tiny">{fy}/12〜{fy + 1}/11</span></th></>}
+          </tr>
+          {full && <tr><td className="name">目標売上</td><td />{ds.map((d) => <td key={+d} className="sm">{S.salesT ? yenS(sc.tgt(d)) : "—"}</td>)}<td colSpan={3} className="sm">{S.salesT ? yenS(pt) : "—"}</td></tr>}
+        </thead>
+        <tbody>
+          {M.length === 0 && <tr><td colSpan={cols} className="sub">スタッフがいません。{full ? "上の「スタッフの追加」から追加してください。" : ""}</td></tr>}
+          {M.map((p, i) => {
+            const t = sum(p, hrs), n = sum(p, nh), pay = p.kind === "st" ? 0 : (t + n * 0.25) * p.w;
+            const ya = full && p.kind === "pt" ? yearPay(S, p, P.y, P.m) : 0;
+            TH += t; TP += pay; AT += ya;
+            return (
+              <tr key={p.key}>
+                <td className="name" style={nameBg(p)}>
+                  <label className="nm">
+                    {full && <input type="checkbox" checked={sel.includes(p.key)} onChange={() => setSel((v) => (v.includes(p.key) ? v.filter((x) => x !== p.key) : [...v, p.key]))} aria-label={`${p.n}を選択`} />}
+                    <span style={{ fontSize: nameFs(p) }}>{p.n}</span>
+                  </label>
+                  {full && <div className="nb">
+                    <button className="mv" disabled={!i} onClick={() => move(i, i - 1)} aria-label="上へ">▲</button>
+                    <button className="mv" disabled={i === M.length - 1} onClick={() => move(i, i + 1)} aria-label="下へ">▼</button>
+                    <button className="mv" onClick={() => setEd({ key: p.key, n: p.n, kind: p.kind, bg: p.bg ?? null, fs: p.fs ?? "", linked: p.kind === "st" && !!S.staffs.find((q) => q.id === p.id)?.emp })}>編集</button>
+                    <button className="mv" onClick={() => del(p)}>削除</button>
+                  </div>}
+                </td>
+                <td>{full ? (p.kind === "st" ? <span className="h">社員</span> : <input className="num w" type="number" min="0" step="10" value={p.w} onChange={(e) => setWage(p, e.target.value)} />) : <span className="h">{p.kind === "st" ? "社員" : "アルバイト"}</span>}</td>
+                {ds.map((d) => {
+                  const v = cell(p, d), dn = dutyName(p, d), u = dutyC(dn), w = hrs(v) > 0;
+                  const style = w && u ? { background: pal(u.c)[0], color: pal(u.c)[1] } : undefined;
+                  return (
+                    <td key={+d}><div className="cw">
+                      <button className="c" data-k={v ? (v === "休" ? "o" : "w") : ""} style={style} disabled={!full}
+                        title={full && p.kind === "st" && w ? `社員人件費 ${yenS(sc.empOf(p, d))}` : undefined} onClick={() => open(p, d)}>{v || (full ? "＋" : "")}</button>
+                      {w && (full
+                        ? <select className="du" value={dn} aria-label="ポジション" style={style} onChange={(e) => setDuty(p, d, e.target.value)}>
+                            <option value="">ポジション</option>{S.duties.map((x) => <option key={x.name}>{x.name}</option>)}
+                          </select>
+                        : dn ? <span className="du ro" style={style}>{dn}</span> : null)}
+                    </div></td>
+                  );
+                })}
+                <td className="h">{t}h{n > 0 && <><br /><small>深夜{n}h</small></>}</td>
+                {full && <><td className="pay">{p.kind === "st" ? "—" : yenS(pay)}</td><td className="pay">{p.kind === "st" ? "—" : yenS(ya)}</td></>}
+              </tr>
+            );
+          })}
+        </tbody>
+        <tfoot>
+          <tr><td className="name">出勤人数</td><td />{ds.map((d) => <td key={+d} className="h">{M.filter((p) => hrs(cell(p, d)) > 0).length}人</td>)}<td />{full && <><td /><td /></>}</tr>
+          {full && <>
+            <tr><td className="name">アルバイト合計時間</td><td />{ds.map((d) => <td key={+d} className="sm">{sc.albaH(d)}h</td>)}<td colSpan={3} className="sm">{ds.reduce((a, d) => a + sc.albaH(d), 0)}h</td></tr>
+            <tr><td className="name">社員人件費</td><td />{ds.map((d) => <td key={+d} className="sm">{sc.empDay(d) ? yenS(sc.empDay(d)) : "—"}</td>)}<td colSpan={3} className="sm">{yenS(ds.reduce((x, d) => x + sc.empDay(d), 0))}</td></tr>
+            <tr><td className="name">人件費（予定）</td><td />{ds.map((d) => <td key={+d} className="sm">{yenS(sc.dayCost(d))}</td>)}<td colSpan={3} className="sm">{yenS(pc)}</td></tr>
+            <tr><td className="name">人件費率</td><td />{ds.map((d) => <td key={+d} className="pay">{rt(sc.dayCost(d), sc.tgt(d))}</td>)}<td colSpan={3} className="pay">{rt(pc, pt)}</td></tr>
+            <tr><td className="name">合計</td><td /><td colSpan={ds.length} /><td className="h">{TH}h</td><td className="pay">{yenS(TP)}</td><td className="pay">{yenS(AT)}</td></tr>
+          </>}
+        </tfoot>
+      </table></div>
+
+      <section className="fin">
+        <h2>{periodLabel}のシフト希望</h2>
+        <div className="sub">提出期間：{md(wa)}〜{md(wb)}　提出済み {M.filter((p) => req[p.key]).length}/{M.length}人　（スタッフは店舗ページにログインして「シフト希望を提出」から出します）</div>
+        <div className="wrapx"><table className="req">
+          <thead><tr><th>スタッフ</th>{ds.map((d) => <th key={+d}>{d.getDate()}</th>)}</tr></thead>
+          <tbody>{M.map((p) => (
+            <tr key={p.key}><td className="name" style={nameBg(p)}><span style={{ fontSize: nameFs(p) }}>{p.n}</span>{!req[p.key] && <span className="warn">　未提出</span>}</td>
+              {ds.map((d) => <td key={+d} className="sm">{req[p.key]?.days[iso(d)] || ""}</td>)}</tr>
+          ))}</tbody>
+        </table></div>
+        <div className="acts">
+          {full && <button className="primary" onClick={() => reflectReq()}>希望をシフト表に反映</button>}
+          <button onClick={loadReq}>最新の状態に更新</button>
+        </div>
+      </section>
+
+      <section className="fin">
         <h2>打刻（{+today.month.split("-")[1]}月{today.day}日の営業）</h2>
-        {M.length === 0 ? <p className="sub">社員・アルバイトが登録されていません。日計表の「社員勤怠」「アルバイト勤怠」の＋から追加してください。</p> : <>
+        {M.length === 0 ? <p className="sub">スタッフが登録されていません。</p> : <>
           <div className="punch">
             <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="名前">
               <option value="">名前を選ぶ</option>
-              {M.map((p) => <option key={p.key} value={p.key}>{p.n}（{p.kind === "st" ? "社員" : "アルバイト"}）</option>)}
+              {M.map((p) => <option key={p.key} value={p.key}>{p.n}</option>)}
             </select>
             <button className="primary" onClick={() => punch("in")}>出勤</button>
             <button onClick={() => punch("out")}>退勤</button>
           </div>
-          <div className="wrap">
-            <table className="ptable">
-              <thead><tr><th>名前</th><th>シフト</th><th>出勤</th><th>退勤</th></tr></thead>
-              <tbody>{M.map((p) => { const r = todayRow(p.key); return (
-                <tr key={p.key}><td>{p.n}</td><td>{showShift(r.plan) || "–"}</td><td>{r.st ? fmtH(r.st) : "–"}</td><td>{r.en ? fmtH(r.en) : "–"}</td></tr>
-              ); })}</tbody>
-            </table>
-          </div>
-          <p className="note">朝6時までの打刻は、前の日の営業として記録します。時刻は15分単位に丸めます。記録は日計表の勤務時間（開始・終了）に入ります。</p>
+          <div className="sub">朝6時までの打刻は、前の日の営業として記録します（15分単位）。記録は日計表の勤務時間に入ります。
+            {M.filter((p) => todayRow(p.key).st).map((p) => { const r = todayRow(p.key); return `　${p.n} ${fmtH(r.st)}〜${r.en ? fmtH(r.en) : ""}`; }).join("")}</div>
         </>}
       </section>
 
-      {full && (
-        <section>
-          <h2>予定人件費</h2>
-          <div className="sum">
-            <div className="sc"><div className="sl">予定人件費</div><div className="sv">{yen(plan.laborPlan)}円</div>
-              <div className="ss">社員の月給合計 {yen(c.totSal)}円 ＋ アルバイトの予定 {yen(plan.partPlan)}円</div></div>
-            <div className="sc"><div className="sl">予定人件費率（月間売上目標に対して）</div>
-              <div className={"sv " + (Number.isFinite(plan.laborPlanRate) ? (plan.laborPlanRate * 100 <= S.laborT ? "ok" : "ng") : "")}>{pct(plan.laborPlanRate)}</div>
-              <div className="ss">目標 {S.laborT}%（売上目標 {yen(S.salesT)}円）</div></div>
-            <div className="sc"><div className="sl">実績の人件費（日計表）</div><div className="sv">{yen(c.t.staff + c.t.ab)}円</div>
-              <div className="ss">人件費率 {pct(c.t.as ? (c.t.staff + c.t.ab) / c.t.as : NaN)}</div></div>
-          </div>
-        </section>
-      )}
-
-      <section>
-        <h2>シフト表</h2>
-        {full && <div className="tools">
-          <button onClick={() => reflect(false)}>今日までのシフトを日計表に反映</button>
-          <button onClick={() => reflect(true)}>月末までのシフトを日計表に反映</button>
-          {weekStarts.map((d) => <button key={d} onClick={() => copyWeek(d)}>{d}日〜を前の週からコピー</button>)}
-        </div>}
-        <p className="note">{full ? "「15-24」「17:30-1:00」のように入力します（空にすると消えます）。反映は、まだ勤務時間が入っていない人だけに行います。" : "シフトの作成は店長が行います。"}</p>
-        <div className="wrap">
-          <table className="stable">
-            <thead>
-              <tr><th>名前</th>{days.map((d) => { const w = new Date(y, mo - 1, d).getDay(); return <th key={d} className={wk(w) + (m?.closed[d] ? " closed" : "")}>{d}<br />{DOW[w]}</th>; })}<th>予定</th><th>実績</th></tr>
-            </thead>
-            <tbody>
-              {M.map((p) => { const q = plan.per[p.key]; return (
-                <tr key={p.key}>
-                  <td>{p.n}<div className="pk">{p.kind === "st" ? "社員" : "アルバイト"}</div></td>
-                  {days.map((d) => <td key={d} className={m?.closed[d] ? "closed" : ""}><ShiftCell readOnly={!full} value={m?.shifts?.[d]?.[p.key]} onSave={(v) => setShift(d, p.key, v)} /></td>)}
-                  <td className="tot">{q.days}日<br />{q.h.toFixed(1)}h{full && p.kind === "pt" && <div className="pk">{yen(q.pay)}円</div>}</td>
-                  <td className="tot">{q.actDays}日<br />{q.actH.toFixed(1)}h<div className={"pk " + (q.actH > q.h ? "ng" : "")}>{q.h || q.actH ? `差 ${(q.actH - q.h).toFixed(1)}h` : ""}</div></td>
-                </tr>
-              ); })}
-              <tr className="foot"><td>出勤人数</td>{plan.byDay.map((x) => <td key={x.d}>{x.heads || ""}</td>)}<td colSpan={2}></td></tr>
-              <tr className="foot"><td>予定時間</td>{plan.byDay.map((x) => <td key={x.d}>{x.h ? x.h.toFixed(1) : ""}</td>)}<td colSpan={2} className="tot">{plan.byDay.reduce((q, x) => q + x.h, 0).toFixed(1)}h</td></tr>
-              {full && <tr className="foot"><td>アルバイト予定給与</td>{plan.byDay.map((x) => <td key={x.d}>{x.pay ? yen(x.pay) : ""}</td>)}<td colSpan={2} className="tot">{yen(plan.partPlan)}円</td></tr>}
-              {full && <tr className="foot"><td>売上目標（日割り）</td>{plan.byDay.map((x) => <td key={x.d}>{x.tS ? yen(x.tS / 1000) + "千" : ""}</td>)}<td colSpan={2}></td></tr>}
-            </tbody>
-          </table>
+      {ed && <div className="back" onClick={() => setEd(null)}><div className="modal" onClick={(e) => e.stopPropagation()}>
+        <b>スタッフの編集</b>
+        <label className="r">名前<input type="text" value={ed.n} maxLength={20} disabled={!!ed.linked} onChange={(e) => setEd({ ...ed, n: e.target.value })} /></label>
+        {ed.linked && <div className="sub">社員の氏名は、社員給与ページ（本部）で変更します。</div>}
+        <label className="r">名前の文字サイズ<select value={ed.fs} onChange={(e) => setEd({ ...ed, fs: e.target.value === "" ? "" : +e.target.value })}>
+          <option value="">自動（1行に収まる大きさ）</option>{[8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20].map((n) => <option key={n} value={n}>{n}px</option>)}</select></label>
+        <div className="sub">表示例：<span style={{ fontSize: ed.fs || 13 }}>{ed.n}</span></div>
+        <div className="r">区分<span>{ed.kind === "st" ? "社員" : "アルバイト"}</span></div>
+        <div className="sub">名前の列の背景色</div>
+        <ColorPick allowNone value={ed.bg} onPick={(k) => setEd({ ...ed, bg: k })} />
+        <div className="acts">
+          <button className="primary" disabled={!ed.n.trim()} onClick={saveEd}>保存</button>
+          <button onClick={() => setEd(null)}>キャンセル</button>
         </div>
-        {M.some((p) => days.some((d) => parseShift(m?.shifts?.[d]?.[p.key]))) ? null : <p className="sub">まだシフトがありません。</p>}
-      </section>
+      </div></div>}
+
+      {dlg && <div className="back" onClick={() => setDlg(null)}><div className="modal" onClick={(e) => e.stopPropagation()}>
+        <b>{dlg.t}</b>
+        <div className="row">
+          <label>開始<select value={dlg.a} onChange={(e) => setDlg({ ...dlg, a: +e.target.value })}>{TIMES.map((t) => <option key={t} value={t}>{lab(t)}</option>)}</select></label>
+          <label>終了<select value={dlg.b} onChange={(e) => setDlg({ ...dlg, b: +e.target.value })}>{TIMES.map((t) => <option key={t} value={t}>{lab(t)}</option>)}</select></label>
+        </div>
+        <div className={dlg.b > dlg.a ? "sub" : "warn"}>{dlg.b > dlg.a ? `${dlg.a}-${dlg.b}　勤務 ${dlg.b - dlg.a} 時間${dlg.key.startsWith("p") ? `　給与 ${yenS(cost(`${dlg.a}-${dlg.b}`, M.find((x) => x.key === dlg.key)?.w || 0))}` : ""}` : "終了は開始より後の時間を選んでください"}</div>
+        <div className="acts">
+          <button className="primary" disabled={dlg.b <= dlg.a} onClick={() => put(`${dlg.a}-${dlg.b}`)}>保存</button>
+          <button onClick={() => put("休")}>休み</button>
+          <button onClick={() => put("")}>クリア</button>
+          <button onClick={() => setDlg(null)}>キャンセル</button>
+        </div>
+      </div></div>}
+
+      {ask && <div className="back" onClick={() => setAsk(null)}><div className="modal" onClick={(e) => e.stopPropagation()}>
+        <b>確認</b>
+        <p>{ask.text}</p>
+        <div className="acts">
+          <button className="primary" onClick={() => { const f = ask.run; setAsk(null); f(); }}>OK</button>
+          <button onClick={() => setAsk(null)}>キャンセル</button>
+        </div>
+      </div></div>}
     </main>
   );
 }

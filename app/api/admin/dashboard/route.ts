@@ -1,4 +1,6 @@
+import { applyExt } from "@/lib/company";
 import { State, emptyMonth, ensureMonth, initialState } from "@/lib/logic";
+import { readExt } from "@/lib/server/company";
 import { prevMonth, storeKpi } from "@/lib/ops";
 import { configError } from "@/lib/server/guard";
 import { json } from "@/lib/server/http";
@@ -28,7 +30,7 @@ export async function GET(req: Request) {
     if (!stores.length) return json({ month, stores: [] });
     // 店舗ごとに：設定・当月・昨年同月・前月（棚卸の月初在庫に使う）を1回の通信で読む
     const units = ["settings", "month:" + month, "month:" + ly, "month:" + pm];
-    const res = await pipeline(stores.flatMap((s) => units.map((u) => ["GET", dataBase(s.id) + "d:" + u])));
+    const [res, ext] = await Promise.all([pipeline(stores.flatMap((s) => units.map((u) => ["GET", dataBase(s.id) + "d:" + u]))), readExt(true)]);
     const out = stores.map((s, i) => {
       const [set, cur, last, prev] = units.map((_, j) => res[i * units.length + j] as string | null).map((r) => (r ? JSON.parse(r) : null));
       const S = { ...initialState(), ...(set ?? {}), month, data: {} } as State;
@@ -37,7 +39,7 @@ export async function GET(req: Request) {
       if (prev) S.data[pm] = prev;
       Object.keys(S.data).forEach((k) => ensureMonth(S, k));
       if (!S.data[month]) S.data[month] = emptyMonth();
-      return { id: s.id, name: s.name, hasData: !!cur, ...storeKpi(S) };
+      return { id: s.id, name: s.name, hasData: !!cur, ...storeKpi(applyExt(S, ext)) }; // 会社設定と社員給与ページの給与で計算
     });
     return json({ month, stores: out });
   } catch {

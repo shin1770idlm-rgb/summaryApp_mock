@@ -2,6 +2,7 @@ import { configError } from "@/lib/server/guard";
 import { json } from "@/lib/server/http";
 import { pipeline, redis } from "@/lib/server/redis";
 import { Role, canManage, storeRole } from "@/lib/server/session";
+import { readExt } from "@/lib/server/company";
 import { dataBase, getStore, stripForStaff } from "@/lib/server/stores";
 
 export const dynamic = "force-dynamic";
@@ -53,7 +54,9 @@ export async function GET(req: Request, ctx: Ctx) {
       const raw = revsOnly ? null : (res[units.length + i] as string | null);
       if (raw) data[u] = view(role, u, JSON.parse(raw));
     });
-    return json({ revs, data, role });
+    // 会社設定と社員の一覧（全体のときだけ。版の確認では読まない）
+    const ext = revsOnly ? undefined : await readExt(canManage(role));
+    return json({ revs, data, role, ext });
   } catch {
     return json({ error: "redis_error" }, 502);
   }

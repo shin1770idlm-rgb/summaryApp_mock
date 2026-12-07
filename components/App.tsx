@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
+import { applyExt } from "@/lib/company";
 import { calc, swap } from "@/lib/logic";
 import { useStore } from "@/lib/useStore";
 import DayTable from "./DayTable";
@@ -15,7 +16,9 @@ import { notify } from "@/lib/notify";
 type PersonTarget = { kind: "st" | "pt"; id: number | null };
 
 export default function App({ storeId, storeName, role = "manager" }: { storeId?: string; storeName?: string; role?: Role }) {
-  const { S, update, status, note } = useStore(storeId, storeId ? role : undefined);
+  const { S: raw, update, status, note, ext } = useStore(storeId, storeId ? role : undefined);
+  // 表示と計算には、会社設定（勤務形態）と社員給与ページの給与を当てはめた状態を使う（保存は raw に対して行う）
+  const S = useMemo(() => applyExt(raw, ext), [raw, ext]);
   const full = canManage(role); // スタッフは、給与・人件費・目標などの設定を見られない
   const c = useMemo(() => calc(S), [S]);
   const [vendor, setVendor] = useState<{ cat: string; id: number | null } | null>(null);
@@ -81,7 +84,7 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
         <section><h2>月間サマリー</h2><Summary S={S} c={c} /></section>
         <Pies S={S} c={c} />
         <Monthly S={S} showDetail={showPay} update={update} onVendor={onVendor} onMove={moveVendor} />
-        <Settings S={S} c={c} update={update} />
+        <Settings S={S} update={update} />
       </> : <p className="note">スタッフとしてログインしています。売上・来客・経費・勤務時間を入力できます（人件費と各種設定は、店長と本部だけが見られます）。</p>}
 
       <section>
@@ -92,7 +95,7 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
 
       {vendor && <VendorDialog key={`${vendor.cat}-${vendor.id}`} S={S} cat={vendor.cat} id={vendor.id} update={update} onClose={() => setVendor(null)} />}
       {brk && <BreakDialog key={`${brk.kind}-${brk.id}-${brk.day}`} S={S} kind={brk.kind} id={brk.id} day={brk.day} update={update} onClose={() => setBrk(null)} />}
-      {person && <PersonDialog key={`${person.kind}-${person.id}`} S={S} kind={person.kind} id={person.id} update={update} onClose={() => setPerson(null)} />}
+      {person && <PersonDialog key={`${person.kind}-${person.id}`} S={S} kind={person.kind} id={person.id} update={update} employees={ext?.employees ?? null} onClose={() => setPerson(null)} />}
       {auth && <PasswordDialog S={S} update={update} onOk={() => { const f = auth.run; setAuth(null); f(); }} onClose={() => setAuth(null)} />}
     </main>
   );

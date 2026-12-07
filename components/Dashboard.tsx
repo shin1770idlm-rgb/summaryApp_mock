@@ -59,8 +59,9 @@ export default function Dashboard({ onUnauthorized }: { onUnauthorized: () => vo
   const R = rows ?? [];
   const tot = R.reduce((q, r) => ({
     sales: q.sales + r.sales, target: q.target + r.target, done: q.done + r.doneTarget, cust: q.cust + r.cust,
-    food: q.food + r.food, labor: q.labor + r.labor, cost: q.cost + r.cost, low: q.low + r.lowStock, open: q.open + r.openOrders,
-  }), { sales: 0, target: 0, done: 0, cust: 0, food: 0, labor: 0, cost: 0, low: 0, open: 0 });
+    food: q.food + r.food, labor: q.labor + r.labor, cost: q.cost + r.cost,
+    stock: q.stock + (Number.isFinite(r.stockValue) ? r.stockValue : 0), counted: q.counted + (Number.isFinite(r.stockValue) ? 1 : 0),
+  }), { sales: 0, target: 0, done: 0, cust: 0, food: 0, labor: 0, cost: 0, stock: 0, counted: 0 });
   const maxBar = Math.max(1, ...R.map((r) => Math.max(r.sales, r.target)));
   const [y, m] = month.split("-");
 
@@ -82,8 +83,8 @@ export default function Dashboard({ onUnauthorized }: { onUnauthorized: () => vo
             <div className="ss">飲食原価率 {pct(ratio(tot.food, tot.sales))}　人件費率 {pct(ratio(tot.labor, tot.sales))}</div></div>
           <div className="kpi"><div className="sl">営業利益（全店）</div><div className="sv">{yen(tot.sales - tot.cost)}円</div>
             <div className="ss">利益率 {pct(ratio(tot.sales - tot.cost, tot.sales))}　来客 {yen(tot.cust)}人</div></div>
-          <div className="kpi"><div className="sl">在庫・発注</div><div className="sv">{tot.low}品目</div>
-            <div className="ss">発注点を下回る品目　／　入荷待ち {tot.open}件</div></div>
+          <div className="kpi"><div className="sl">棚卸金額（食材・飲料）</div><div className="sv">{tot.counted ? yen(tot.stock) + "円" : "未入力"}</div>
+            <div className="ss">棚卸を入力した店舗 {tot.counted} ／ {R.length}</div></div>
         </div>
 
         <section>
@@ -110,7 +111,7 @@ export default function Dashboard({ onUnauthorized }: { onUnauthorized: () => vo
             <table className="dtable">
               <thead><tr>
                 <th>店舗</th><th>売上（税抜）</th><th>日割り目標比</th><th>来客</th><th>客単価</th>
-                <th>飲食原価率</th><th>人件費率</th><th>FL比率</th><th>営業利益</th><th>昨年同日比</th><th>日別売上</th><th>在庫</th><th></th>
+                <th>飲食原価率</th><th>人件費率</th><th>FL比率</th><th>営業利益</th><th>昨年同日比</th><th>日別売上</th><th>棚卸金額</th><th>実際の原価率</th><th></th>
               </tr></thead>
               <tbody>{R.map((r) => (
                 <tr key={r.id}>
@@ -125,13 +126,14 @@ export default function Dashboard({ onUnauthorized }: { onUnauthorized: () => vo
                   <td>{yen(r.profit)}円<div className="pk">{pct(r.profitRate)}</div></td>
                   <td>{pct(ratio(r.sales, r.ly))}</td>
                   <td><Spark daily={r.daily} last={r.last} /></td>
-                  <td>{r.lowStock ? <span className="tag ng">要発注 {r.lowStock}</span> : "–"}{r.openOrders ? <div className="pk">入荷待ち {r.openOrders}</div> : null}</td>
+                  <td>{Number.isFinite(r.stockValue) ? yen(r.stockValue) + "円" : <span className="mute">未入力</span>}</td>
+                  <td><Judge v={r.actualRate} tg={r.foodT} /></td>
                   <td><a className="btnlink" href={`/stores/${r.id}/daily`}>開く</a></td>
                 </tr>
               ))}</tbody>
             </table>
           </div>
-          <p className="note">○は目標を達成、▲は未達です（原価率・人件費率は目標以下で○）。昨年同日比は、昨年同月のデータがある店舗だけ表示します。</p>
+          <p className="note">○は目標を達成、▲は未達です（原価率・人件費率は目標以下で○）。実際の原価率は、前月と当月の棚卸がある店舗だけ表示します（棚卸金額は食材・飲料のみ）。昨年同日比は、昨年同月のデータがある店舗だけ表示します。</p>
         </section>
       </>}
     </>

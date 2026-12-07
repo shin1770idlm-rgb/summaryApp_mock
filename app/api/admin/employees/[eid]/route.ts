@@ -1,0 +1,44 @@
+import { Employee, checkEmployee } from "@/lib/employees";
+import { configError } from "@/lib/server/guard";
+import { json, readJson } from "@/lib/server/http";
+import { redis } from "@/lib/server/redis";
+import { isAdmin } from "@/lib/server/session";
+import { EMP } from "@/lib/server/employees";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+type Ctx = { params: Promise<{ eid: string }> };
+const ID = /^e\d{1,9}$/;
+
+/** 社員情報の変更（本部のみ）。すべての項目を送る */
+export async function PUT(req: Request, ctx: Ctx) {
+  const e = configError();
+  if (e) return e;
+  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+  const { eid } = await ctx.params;
+  if (!ID.test(eid)) return json({ error: "not_found" }, 404);
+  const r = checkEmployee(await readJson(req));
+  if (!r.ok) return json({ error: "invalid", errors: r.errors }, 400);
+  try {
+    const cur = (await redis(["HGET", EMP, eid])) as string | null;
+    if (!cur) return json({ error: "not_found" }, 404);
+    const old = JSON.parse(cur) as Employee;
+    const emp: Employee = { ...old, ...r.value, id: old.id, createdAt: old.createdAt };
+    await redis(["HSET", EMP, eid, JSON.stringify(emp)]);
+    return json({ ok: true, employee: emp });
+  } catch { return json({ error: "redis_error" }, 502); }
+}
+
+/** 社員の削除（本部のみ） */
+export async function DELETE(req: Request, ctx: Ctx) {
+  const e = configError();
+  if (e) return e;
+  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+  const { eid } = await ctx.params;
+  if (!ID.test(eid)) return json({ error: "not_found" }, 404);
+  try {
+    const n = (await redis(["HDEL", EMP, eid])) as number;
+    return n ? json({ ok: true }) : json({ error: "not_found" }, 404);
+  } catch { return json({ error: "redis_error" }, 502); }
+}

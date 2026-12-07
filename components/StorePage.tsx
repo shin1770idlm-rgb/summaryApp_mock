@@ -18,7 +18,7 @@ function clearCache(id: string) {
   } catch { /* 使えない環境では何もしない */ }
 }
 
-/** 店舗ページ：店舗IDとパスワードでログインし、日計表・シフト・在庫へ進む */
+/** 店舗ページ：店舗IDとパスワードでログインし、日計表・シフト・棚卸へ進む */
 export default function StorePage({ id }: { id: string }) {
   const [phase, setPhase] = useState<Phase>("loading");
   const [name, setName] = useState("");
@@ -79,8 +79,8 @@ export default function StorePage({ id }: { id: string }) {
   }
   const menu: [string, string, string][] = [
     ["daily", "日計表", "売上・来客・経費・勤務時間の入力と集計"],
-    ["shift", "シフト・勤怠", "シフト表の作成・打刻・日計表への反映"],
-    ["inventory", "在庫・発注", "棚卸・発注依頼・発注書・実際の原価率"],
+    ["shift", "シフト表", "シフト表・希望の提出と反映・人件費率・JPG出力・打刻"],
+    ["inventory", "棚卸", "品目ごとの棚卸・棚卸金額・実際の原価率"],
   ];
   return (
     <main>
@@ -122,7 +122,7 @@ function PasswordPanel({ id, hasStaff, onChanged }: { id: string; hasStaff: bool
   return (
     <section>
       <h2>ログインの設定</h2>
-      <p className="note">スタッフ用パスワードでログインした人は、日計表の入力・打刻・棚卸・発注依頼ができます。給与・時給・人件費・目標などの設定は見られません。</p>
+      <p className="note">スタッフ用パスワードでログインした人は、日計表の入力・打刻・棚卸ができます。給与・時給・人件費・目標などの設定は見られません。</p>
       <div className="add-form">
         <label>店長用パスワード（6文字以上）<input type="password" autoComplete="new-password" value={mgr} onChange={(e) => setMgr(e.target.value)} /></label>
         <button onClick={() => save("manager", mgr)} disabled={!mgr}>変更</button>

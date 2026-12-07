@@ -1,6 +1,8 @@
 "use client";
 import { ReactNode, useState } from "react";
 import NumInput from "./NumInput";
+import type { EmpRef } from "@/lib/company";
+import { removeMember } from "@/lib/shift";
 import { Brk, CATS, CLASSES, CLS_CATS, PAY, PM_CATS, State, breakTotal, encodeBreaks, hashPw, parseBreaks, similar } from "@/lib/logic";
 
 type Update = (fn: (d: State) => void) => void;
@@ -87,18 +89,38 @@ export function VendorDialog({ S, cat, id, update, onClose }: { S: State; cat: s
   );
 }
 
-/* ---------- 社員・アルバイトの追加・編集（給与・時給はここでだけ扱う） ---------- */
-export function PersonDialog({ S, kind, id, update, onClose }: { S: State; kind: "st" | "pt"; id: number | null; update: Update; onClose: () => void }) {
+/* ---------- 社員・アルバイトの追加・編集 ---------- */
+/**
+ * 社員は、社員給与ページに登録された社員からプルダウンで選ぶ（給与は社員給与ページの基本給を使う）。
+ * employees が null のとき（サーバーにつながっていない端末だけの日計表）は、これまでどおり氏名と給与を入力する。
+ * アルバイトは、氏名と時給を入力する
+ */
+export function PersonDialog({ S, kind, id, update, employees, onClose }: { S: State; kind: "st" | "pt"; id: number | null; update: Update; employees: EmpRef[] | null; onClose: () => void }) {
   const isSt = kind === "st";
   const list = isSt ? S.staffs : S.parts;
   const cur = id == null ? null : list.find((p) => p.id === id) ?? null;
+  const linked = isSt && employees !== null; // 社員給与ページから選ぶ
   const [name, setName] = useState(cur?.n ?? "");
-  const [val, setVal] = useState(cur ? String(isSt ? cur.sal : cur.w) : "");
+  const [val, setVal] = useState(cur ? String((isSt ? cur.sal : cur.w) ?? "") : "");
+  const [emp, setEmp] = useState(cur?.emp ?? "");
   const [warn, setWarn] = useState("");
   const [delArmed, setDelArmed] = useState(false);
   const lab = isSt ? "社員" : "アルバイト";
+  // まだこの店舗の社員勤怠に入っていない社員（編集中の本人は選べる）
+  const used = new Set(S.staffs.filter((p) => p.emp && p.id !== id).map((p) => p.emp!));
+  const choices = (employees ?? []).filter((e) => !used.has(e.id));
+  const picked = (employees ?? []).find((e) => e.id === emp);
 
   function save() {
+    if (linked) {
+      if (!picked) { setWarn("社員を選んでください。"); return; }
+      update((d) => {
+        if (id == null) d.staffs.push({ id: Math.max(0, ...d.staffs.map((p) => p.id)) + 1, n: picked.name, emp: picked.id });
+        else { const p = d.staffs.find((x) => x.id === id); if (p) { p.n = picked.name; p.emp = picked.id; delete p.sal; } }
+      });
+      onClose();
+      return;
+    }
     const n = name.trim(), v = +val;
     if (!n || val === "" || !(v >= 0)) { setWarn(`氏名と${isSt ? "給与" : "時給"}を入力してください。`); return; }
     update((d) => {
@@ -110,24 +132,37 @@ export function PersonDialog({ S, kind, id, update, onClose }: { S: State; kind:
   }
   function remove() {
     if (!delArmed) { setDelArmed(true); return; }
-    const pre = isSt ? "s" : "p";
-    update((d) => {
-      if (isSt) d.staffs = d.staffs.filter((p) => p.id !== id); else d.parts = d.parts.filter((p) => p.id !== id);
-      Object.values(d.data).forEach((m) => Object.values(m.days).forEach((a) => { ["st", "en", "f", "b", "rf", "rb", "br"].forEach((k) => delete a[pre + id + k]); }));
-    });
+    update((d) => removeMember(d, (isSt ? "s" : "p") + id)); // シフトと勤務時間も消す
     onClose();
   }
 
   return (
     <Modal title={lab + (cur ? "情報を編集" : "を追加")}>
-      <label>氏名<input type="text" maxLength={30} autoFocus value={name} onChange={(e) => setName(e.target.value)} /></label>
-      <label>{isSt ? "給与（円）" : "時給（円）"}<NumInput value={val} onChange={setVal} /></label>
-      {isSt && <div className="note" style={{ margin: 0, textAlign: "left" }}>社員給与は基本給、役職手当、職務手当の合計額とする</div>}
+      {linked ? <>
+        {cur && !cur.emp && <div className="note" style={{ margin: 0, textAlign: "left" }}>この社員は、社員給与ページとつながっていません（いまの給与 {(cur.sal ?? 0).toLocaleString("ja-JP")}円）。社員を選んで保存すると、給与は社員給与ページの基本給になります。</div>}
+        {cur?.missing && <div className="warn">つながっていた社員が、社員給与ページから削除されています。別の社員を選ぶか、削除してください。</div>}
+        {choices.length === 0 && !picked
+          ? <div className="warn">選べる社員がいません。社員給与ページ（本部）で社員を登録してください。</div>
+          : <label>社員（社員給与ページに登録された社員）
+              <select autoFocus value={emp} onChange={(e) => { setEmp(e.target.value); setWarn(""); }}>
+                <option value="">選択してください</option>
+                {choices.map((e) => <option key={e.id} value={e.id}>{e.name}{e.position && e.position !== "なし" ? `（${e.position}）` : ""}</option>)}
+              </select>
+            </label>}
+        {picked && <div className="note" style={{ margin: 0, textAlign: "left" }}>
+          役職：{picked.position && picked.position !== "なし" ? picked.position : "なし"}　／　基本給：{picked.base !== undefined ? picked.base.toLocaleString("ja-JP") + "円" : "–"}<br />
+          給与は社員給与ページの基本給を使います。変更は社員給与ページ（本部）で行います。
+        </div>}
+      </> : <>
+        <label>氏名<input type="text" maxLength={30} autoFocus value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label>{isSt ? "給与（円）" : "時給（円）"}<NumInput value={val} onChange={setVal} /></label>
+        {isSt && <div className="note" style={{ margin: 0, textAlign: "left" }}>サーバーにつながっていないため、給与をここで入力します。</div>}
+      </>}
       <Warn text={warn} />
       <div className="dr">
         {cur && <button style={{ marginRight: "auto" }} onClick={remove}>{delArmed ? "本当に削除" : "削除"}</button>}
         <button onClick={onClose}>キャンセル</button>
-        <button onClick={save}>{cur ? "保存" : "追加"}</button>
+        <button onClick={save} disabled={linked && choices.length === 0 && !picked}>{cur ? "保存" : "追加"}</button>
       </div>
     </Modal>
   );

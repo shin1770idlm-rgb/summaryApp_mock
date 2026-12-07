@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Ext } from "./company";
 import { State, USE_SEED, ensureMonth, initialState } from "./logic";
 import { notify } from "./notify";
 import { stable, toUnits, unitLabel } from "./sync";
@@ -9,7 +10,7 @@ const INTERVAL = Number(process.env.NEXT_PUBLIC_SYNC_INTERVAL) || 60000; // 他�
 const DEBOUNCE = 700;                                                    // 入力が止まってから保存するまで(ms)
 
 export type SyncStatus = "loading" | "saved" | "saving" | "local" | "error" | "locked";
-type Remote = { revs: Record<string, number>; data: Record<string, unknown> };
+type Remote = { revs: Record<string, number>; data: Record<string, unknown>; ext?: Ext };
 
 const thisMonth = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; };
 
@@ -26,6 +27,7 @@ export function useStore(storeId?: string, role?: string) {
   const [S, setS] = useState<State>(initialState);
   const [status, setStatus] = useState<SyncStatus>("loading");
   const [note, setNote] = useState("");
+  const [ext, setExt] = useState<Ext | null>(null); // 会社設定と社員給与ページの社員（サーバーにつながっているときだけ）
   const flushRef = useRef<() => Promise<void>>(async () => {});
   const sRef = useRef(S);
   const ctx = useRef({
@@ -71,6 +73,7 @@ export function useStore(storeId?: string, role?: string) {
     }
     const j = (await r.json()) as Remote;
     c.mode = "server"; setNote("");
+    if (j.ext) setExt(j.ext);
     if (!initial) { applyRemote(j); return "ok"; }
     c.revs = { ...j.revs }; c.saved = {};
     if (j.data.settings) { // サーバーにデータがある：それを使う（対象月はこの端末の選択を引き継ぐ）
@@ -181,5 +184,5 @@ export function useStore(storeId?: string, role?: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flush]);
 
-  return { S, update, status, note };
+  return { S, update, status, note, ext };
 }

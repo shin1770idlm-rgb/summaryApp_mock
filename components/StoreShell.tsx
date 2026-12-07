@@ -9,7 +9,7 @@ export const canManage = (r: Role) => r === "admin" || r === "manager";
 type Info = { name: string; role: Role };
 
 /**
- * 店舗の中のページ（日計表・シフト・在庫）の共通の枠：店舗名とログイン中の役割を確かめてから中身を出す。
+ * 店舗の中のページ（日計表・シフト・棚卸）の共通の枠：店舗名とログイン中の役割を確かめてから中身を出す。
  * ログインしていなければ、店舗ページへの案内を出す
  */
 export default function StoreShell({ id, title, children }: { id: string; title: string; children: (info: Info) => ReactNode }) {
@@ -35,7 +35,7 @@ export default function StoreShell({ id, title, children }: { id: string; title:
 
 /** 店舗の中のページの上に出す、ページの切り替え */
 export function StoreNav({ id, role, current }: { id: string; role: Role; current: "daily" | "shift" | "inventory" }) {
-  const L: [typeof current, string][] = [["daily", "日計表"], ["shift", "シフト・勤怠"], ["inventory", "在庫・発注"]];
+  const L: [typeof current, string][] = [["daily", "日計表"], ["shift", "シフト表"], ["inventory", "棚卸"]];
   return (
     <nav className="snav">
       <a href={`/stores/${id}`}>← 店舗ページ</a>

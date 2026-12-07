@@ -106,7 +106,7 @@ export default function AdminPage() {
   }
   return (
     <main className="wide">
-      <div className="top"><h1>本部（全体管理）</h1><button onClick={logout}>ログアウト</button></div>
+      <div className="top"><h1>本部（全体管理）</h1><div className="topbtns"><a className="btnlink" href="/admin/employees">社員給与</a><button onClick={logout}>ログアウト</button></div></div>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === "dash"} className={tab === "dash" ? "on" : ""} onClick={() => setTab("dash")}>ダッシュボード</button>
         <button role="tab" aria-selected={tab === "stores"} className={tab === "stores" ? "on" : ""} onClick={() => setTab("stores")}>店舗管理（{stores.length}）</button>
@@ -119,8 +119,6 @@ export default function AdminPage() {
           {stores.map((s) => (
             <div className="store-card" key={s.id}>
               <div className="store-name">{s.name}</div>
-              <div className="store-id">店舗ID：{s.id}</div>
-              <div className="store-date">登録：{new Date(s.createdAt).toLocaleDateString("ja-JP")}　スタッフログイン：{s.hasStaff ? "あり" : "なし"}</div>
               {edit?.id === s.id ? (
                 <div className="edit-box">
                   <label>店舗名<input type="text" maxLength={40} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>

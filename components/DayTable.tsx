@@ -105,7 +105,10 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
         const sk = pre + m.id + "st", ek = pre + m.id + "en", bkKey = pre + m.id + "br";
         // 氏名のセルを3行ぶん結合し、その右に「開始・終了の見出し」「勤務時間」「休憩時間」の3行を並べる
         const name = <VendorName stacked name={m.n} editTitle="編集（パスワードが必要です）" onEdit={() => onPerson(kind, m.id)} onMove={(d) => movePerson(kind, m.id, d)}
-          sub={showPay ? <div className="pay">{kind === "st" ? `給与 ${yen(m.sal || 0)}円` : `時給 ${yen(m.w || 0)}円`}</div> : null} />;
+          sub={<>
+            {m.missing && <div className="warn" title="社員給与ページから削除された社員です。✎ から別の社員を選ぶか、削除してください。">社員給与ページに未登録</div>}
+            {showPay && <div className="pay">{kind === "st" ? `給与 ${yen(m.sal || 0)}円` : `時給 ${yen(m.w || 0)}円`}</div>}
+          </>} />;
         return [
           { label: null, l2: name, rs2: 3, l3: "", cell: capCells("開始時間", "終了時間"), tot: "" },
           {

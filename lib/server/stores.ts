@@ -42,12 +42,14 @@ export async function updateStore(id: string, patch: Partial<Pick<StoreRec, "nam
   return true;
 }
 
-/** 店舗と、その店舗の日計表データをすべて消す */
+/** 店舗と、その店舗のデータ（日計表・シフト・棚卸・シフト希望）をすべて消す */
 export async function deleteStore(id: string) {
   const base = dataBase(id);
   const months = (await redis(["SMEMBERS", base + "months"])) as string[];
   const units = ["settings", ...months.map((m) => "month:" + m)];
-  const cmds: (string | number)[][] = [["DEL", storeKey(id)], ["SREM", P + "stores", id], ["DEL", base + "months"]];
+  const reqKeys = (await redis(["SMEMBERS", base + "reqkeys"])) as string[]; // シフト希望
+  const cmds: (string | number)[][] = [["DEL", storeKey(id)], ["SREM", P + "stores", id], ["DEL", base + "months"], ["DEL", base + "reqkeys"]];
+  reqKeys.forEach((k) => cmds.push(["DEL", base + "req:" + k]));
   units.forEach((u) => { cmds.push(["DEL", base + "d:" + u]); cmds.push(["DEL", base + "r:" + u]); });
   await pipeline(cmds);
 }

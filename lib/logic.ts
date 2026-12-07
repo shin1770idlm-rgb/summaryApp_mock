@@ -1,21 +1,26 @@
 import { SEED } from "./seed";
 
 export type Vendor = { id: number; n: string; pm?: string; cls?: string };
-export type Person = { id: number; n: string; sal?: number; w?: number };
+/**
+ * 社員・アルバイト。bg: シフト表の名前の背景色（0〜9）、fs: 名前の文字サイズ。
+ * emp: 社員給与ページの社員ID（社員のみ）。つながっている社員は、氏名と給与を社員給与ページから取る（sal は保存しない）。
+ * missing: 社員給与ページから削除された社員（表示用。保存しない）
+ */
+export type Person = { id: number; n: string; sal?: number; w?: number; bg?: number; fs?: number; emp?: string; missing?: boolean };
 export type Day = Record<string, string | number>;
 export type MonthData = {
   closed: Record<number, boolean>;
   days: Record<number, Day>;
   vends: Record<string, Vendor[]>;
   monthly: Record<string, number>; // 固定費・光熱費・広告費の月額（"fx_1" のように 項目_取引先ID）
-  shifts?: Record<number, Record<string, string>>; // シフト予定：日 → { "s1": "15-24", "p2": "17.5-23" }（s=社員, p=アルバイト）
-  stock?: Stock;                                    // 棚卸と発注
+  shifts?: Record<number, Record<string, string>>; // シフト予定：日 → { "s1": "15-24", "p2": "17.5-23", "p3": "休" }（s=社員, p=アルバイト）
+  duty?: Record<number, Record<string, string>>;   // シフトのポジション：日 → { "s1": "ホール" }
+  shiftEmp?: number;                                // シフト表の社員人件費（月間）。未入力なら日計表の社員給与の合計を使う
+  stock?: Stock;                                    // 棚卸
 };
-/** 在庫品目（店舗共通の設定）。price は1単位あたりの仕入れ単価（税抜）、par は適正在庫、min は発注点 */
-export type Item = { id: number; n: string; unit: string; cat: string; vendor: string; price: number; par: number; min: number };
-/** 発注：req=発注依頼（スタッフ）、ord=発注済み、rcv=入荷済み */
-export type Order = { id: number; day: number; itemId: number; qty: number; st: "req" | "ord" | "rcv"; rcvDay?: number };
-export type Stock = { counts: Record<number, Record<number, number>>; orders: Order[] }; // counts: 日 → { 品目ID: 数量 }
+/** 棚卸の品目（店舗共通の設定）。price は1単位あたりの仕入れ単価（税抜） */
+export type Item = { id: number; n: string; unit: string; cat: string; vendor: string; price: number };
+export type Stock = { counts: Record<number, Record<number, number>> }; // counts: 日 → { 品目ID: 数量 }
 export type State = {
   month: string; store: string;
   salesT: number; custT: number; unitT: number;
@@ -23,6 +28,8 @@ export type State = {
   minH: number; maxOT: number; maxMOT: number; otRate: number; holPay: number; holiday: number;
   staffs: Person[]; parts: Person[]; pw: string;
   items: Item[];
+  duties: { name: string; c: number }[]; // シフトのポジション（c は色の番号 0〜9）
+  order?: string[];                      // シフト表の並び順（"s1", "p2" …）
   data: Record<string, MonthData>;
 };
 export const DOW = ["日", "月", "火", "水", "木", "金", "土"];
@@ -56,7 +63,7 @@ const num = (v: unknown) => +(v as number) || 0;
 export function emptyMonth(): MonthData {
   const vends: Record<string, Vendor[]> = {};
   CAT_KEYS.forEach((c) => (vends[c] = []));
-  return { closed: {}, days: {}, vends, monthly: {}, shifts: {}, stock: { counts: {}, orders: [] } };
+  return { closed: {}, days: {}, vends, monthly: {}, shifts: {}, duty: {}, stock: { counts: {} } };
 }
 
 export function seedMonth(): MonthData {
@@ -93,6 +100,7 @@ export function initialState(): State {
     foodT: 35, shokuT: 21.5, drinkT: 13, laborT: 27, tax: 10,
     minH: 10, maxOT: 12, maxMOT: 20, otRate: 1494, holPay: 13000, holiday: 6,
     staffs: [], parts: [], pw: "", items: [],
+    duties: ["ホール", "刺し場", "火口", "焼き場", "ドリンク", "フリー"].map((name, c) => ({ name, c })),
     // 条件を式のまま書くことで、本番ビルドでは seed のデータごと取り除かれる
     data: process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_USE_SEED === "true" ? { "2026-11": seedMonth() } : {},
   };
@@ -103,7 +111,10 @@ export function ensureMonth(S: State, month: string) {
   const m = (S.data[month] ??= emptyMonth());
   CAT_KEYS.forEach((c) => (m.vends[c] ??= []));
   m.shifts ??= {};
-  m.stock ??= { counts: {}, orders: [] };
+  m.duty ??= {};
+  S.duties ??= [];
+  m.stock ??= { counts: {} };
+  m.stock.counts ??= {};
   S.items ??= [];
   if (!m.monthly) {
     m.monthly = {};
