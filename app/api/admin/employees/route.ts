@@ -3,7 +3,7 @@ import { configError } from "@/lib/server/guard";
 import { json, readJson } from "@/lib/server/http";
 import { pipeline, redis } from "@/lib/server/redis";
 import { isAdmin } from "@/lib/server/session";
-import { EMP, readEmployees } from "@/lib/server/employees";
+import { EMP, readAllowanceTypes, readEmployees } from "@/lib/server/employees";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   const e = configError();
   if (e) return e;
   if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
-  try { return json({ employees: await readEmployees() }); } catch { return json({ error: "redis_error" }, 502); }
+  try { const [employees, allowTypes] = await Promise.all([readEmployees(), readAllowanceTypes()]); return json({ employees, allowTypes }); } catch { return json({ error: "redis_error" }, 502); }
 }
 
 /** 社員の追加（本部のみ） */

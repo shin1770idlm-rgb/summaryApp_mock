@@ -16,29 +16,48 @@ export type Employee = {
   age: number;       // 年齢（保存した時点の値。表示は生年月日から今日の年齢を計算する）
   gender: Gender;    // 性別
   position: Position; // 役職
-  allowances?: Allowance[]; // 支給している手当（月額）
+  allow?: EmpAllowance[];   // 支給している手当（用意している手当のID と、その社員の月額）
   createdAt: number;
 };
-/** 手当（月額・円） */
-export type Allowance = { id: string; name: string; amount: number };
+/** 用意している手当（会社共通）。amount は標準の月額（社員に付けるときの初期値） */
+export type AllowanceType = { id: string; name: string; amount: number };
+/** 社員に付けた手当（月額は社員ごとに変えられる） */
+export type EmpAllowance = { aid: string; amount: number };
 export const ALLOWANCE_SUGGEST = ["役職手当", "通勤手当", "住宅手当", "家族手当", "資格手当", "皆勤手当", "深夜手当", "調整手当"];
+/** 社員が受け取っている手当（用意している手当の順。削除された手当は含めない） */
+export const empAllowances = (e: Pick<Employee, "allow">, types: AllowanceType[]) =>
+  types.flatMap((t) => { const a = (e.allow ?? []).find((x) => x.aid === t.id); return a ? [{ ...t, amount: a.amount }] : []; });
 /** 手当の合計（月額） */
-export const allowanceTotal = (e: Pick<Employee, "allowances">) => (e.allowances ?? []).reduce((q, a) => q + a.amount, 0);
+export const allowanceTotal = (e: Pick<Employee, "allow">, types: AllowanceType[]) => empAllowances(e, types).reduce((q, a) => q + a.amount, 0);
 /** 総支給（月額）＝ 基本給 ＋ 諸手当 */
-export const grossPay = (e: Pick<Employee, "base" | "allowances">) => e.base + allowanceTotal(e);
-/** 手当の一覧を確かめて整える。問題があれば、行ごとのエラー文を返す */
-export function checkAllowances(v: unknown): { ok: true; value: Allowance[] } | { ok: false; errors: Record<number, string> } {
-  if (!Array.isArray(v) || v.length > 30) return { ok: false, errors: { [-1]: "手当は30件までにしてください。" } };
-  const out: Allowance[] = [], errors: Record<number, string> = {};
-  v.forEach((x, i) => {
+export const grossPay = (e: Pick<Employee, "base" | "allow">, types: AllowanceType[]) => e.base + allowanceTotal(e, types);
+
+const amountOf = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v.normalize("NFKC").replace(/[,\s円¥]/g, "")) : NaN);
+const okAmount = (n: number) => Number.isInteger(n) && n >= 0 && n <= 10_000_000;
+/** 用意している手当の一覧を確かめて整える（新しい手当には ID を付ける） */
+export function checkAllowanceTypes(v: unknown): { ok: true; value: AllowanceType[] } | { ok: false; error: string } {
+  if (!Array.isArray(v) || v.length > 50) return { ok: false, error: "手当は50件までにしてください。" };
+  const out: AllowanceType[] = [];
+  for (const x of v) {
     const r = (x ?? {}) as Record<string, unknown>;
-    const name = typeof r.name === "string" ? r.name.trim() : "";
-    const amount = typeof r.amount === "number" ? r.amount : typeof r.amount === "string" && r.amount.trim() !== "" ? Number(r.amount.normalize("NFKC").replace(/[,\s円¥]/g, "")) : NaN;
-    if (!name || name.length > 20) errors[i] = "手当の名前を入力してください（20文字まで）。";
-    else if (!Number.isInteger(amount) || amount < 0 || amount > 10_000_000) errors[i] = "金額は0〜10,000,000円の整数で入力してください。";
-    else out.push({ id: typeof r.id === "string" && /^a[0-9a-z]{1,20}$/.test(r.id) ? r.id : "a" + Math.random().toString(36).slice(2, 10), name, amount });
-  });
-  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value: out };
+    const name = typeof r.name === "string" ? r.name.trim() : "", amount = amountOf(r.amount);
+    if (!name || name.length > 20) return { ok: false, error: "手当の名前を入力してください（20文字まで）。" };
+    if (out.some((t) => t.name === name)) return { ok: false, error: `「${name}」はもうあります。` };
+    if (!okAmount(amount)) return { ok: false, error: `${name}：金額は0〜10,000,000円の整数で入力してください。` };
+    out.push({ id: typeof r.id === "string" && /^t[0-9a-z]{1,20}$/.test(r.id) ? r.id : "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, amount });
+  }
+  return { ok: true, value: out };
+}
+/** 社員に付ける手当の一覧を確かめて整える */
+export function checkEmpAllowances(v: unknown): EmpAllowance[] | null {
+  if (!Array.isArray(v) || v.length > 50) return null;
+  const out: EmpAllowance[] = [];
+  for (const x of v) {
+    const r = (x ?? {}) as Record<string, unknown>, amount = amountOf(r.amount);
+    if (typeof r.aid !== "string" || !/^t[0-9a-z]{1,20}$/.test(r.aid) || !okAmount(amount)) return null;
+    if (!out.some((a) => a.aid === r.aid)) out.push({ aid: r.aid, amount });
+  }
+  return out;
 }
 export type EmployeeInput = Omit<Employee, "id" | "createdAt">;
 
