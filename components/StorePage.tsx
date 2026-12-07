@@ -123,11 +123,11 @@ function PasswordPanel({ id, hasStaff, onChanged }: { id: string; hasStaff: bool
     <section>
       <h2>ログインの設定</h2>
       <p className="note">スタッフ用パスワードでログインした人は、日計表の入力・シフト希望の提出・棚卸ができます。給与・時給・人件費・目標などの設定は見られません。</p>
-      <div className="add-form">
+      <div className="add-form pw-row">
         <label>店長用パスワード（6文字以上）<input type="password" autoComplete="new-password" value={mgr} onChange={(e) => setMgr(e.target.value)} /></label>
         <button onClick={() => save("manager", mgr)} disabled={!mgr}>変更</button>
       </div>
-      <div className="add-form">
+      <div className="add-form pw-row">
         <label>スタッフ用パスワード（{hasStaff ? "設定済み" : "未設定"}）<input type="password" autoComplete="new-password" value={stf} onChange={(e) => setStf(e.target.value)} /></label>
         <button onClick={() => save("staff", stf)} disabled={!stf}>{hasStaff ? "変更" : "設定"}</button>
         {hasStaff && <button onClick={() => save("staff", "")}>スタッフのログインを停止</button>}

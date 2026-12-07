@@ -19,12 +19,13 @@ export function FitText({ text, max = 10.5, min = 5.5 }: { text: string; max?: n
 }
 
 /** 取引先名・氏名：名前（収まるよう自動で縮小）の下に補足、右に編集ボタンと並び替えボタン */
-export function VendorName({ name, sub, onEdit, editTitle, onMove, stacked }: {
+export function VendorName({ name, sub, onEdit, editTitle, onMove, stacked, max }: {
   name: string; sub?: ReactNode; onEdit: () => void; editTitle?: string; onMove: (d: -1 | 1) => void; stacked?: boolean;
+  max?: number; // 名前の最大の文字サイズ（px）。広い場所では大きくする
 }) {
   return (
     <div className={"vn" + (stacked ? " stacked" : "")}>
-      <div className="vn-txt"><FitText text={name} />{sub}</div>
+      <div className="vn-txt"><FitText text={name} max={max} />{sub}</div>
       <div className="vn-btns">
         <button className="pl" title={editTitle || "取引先名を編集"} onClick={onEdit}>✎</button>
         <span className="mvs">

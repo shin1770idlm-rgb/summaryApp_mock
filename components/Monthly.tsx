@@ -27,7 +27,7 @@ export default function Monthly({ S, showDetail, update, onVendor, onMove }: Pro
               {vv.length === 0 && <div className="mnone">取引先がありません</div>}
               {vv.map((v) => (
                 <div className="mrow" key={v.id}>
-                  <VendorName name={v.n} sub={showDetail && v.pm ? <div className="pm">（{v.pm}）</div> : null}
+                  <VendorName max={14} name={v.n} sub={showDetail && v.pm ? <div className="pm">（{v.pm}）</div> : null}
                     onEdit={() => onVendor(cat, v.id)} onMove={(d) => onMove(cat, v.id, d)} />
                   <NumInput value={m.monthly[cat + "_" + v.id]} onChange={(val) => setAmt(cat + "_" + v.id, val)} />
                 </div>

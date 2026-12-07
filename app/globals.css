@@ -464,13 +464,91 @@ main.sx.narrow{max-width:560px}
 .acc-bar input[type=month],.acc-bar select,.acc-bar input[type=text]{width:auto;margin:0}
 .acc-bar input[type=text]{text-align:left;min-width:160px}
 .atable td{vertical-align:middle;font-size:14px}
-.atable td.vn{font-weight:700;text-align:left}
+.atable{width:100%;table-layout:fixed}
+.atable col.c-store{width:16%}.atable col.c-cat{width:14%}.atable col.c-pm{width:14%}.atable col.c-amt{width:230px}
+.atable th,.atable td{white-space:normal;word-break:break-all}
+.atable th:first-child,.atable td:first-child{min-width:0;padding-right:8px}
+.atable .acc-vn{text-align:left}
+.atable td.acc-vn{font-weight:700}
 .atable td.num{text-align:right;font-variant-numeric:tabular-nums}
 .atable td.b{font-weight:700}
 .atable tr.empty td{background:color-mix(in srgb,var(--ng) 6%,transparent)}
 .atable tfoot td{font-weight:700;border-top:2px solid var(--line);text-align:right}
-.atable .amt{display:inline-flex;align-items:center;gap:6px}
+.atable.sum{table-layout:auto}
+.atable .amt{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .atable .amt input{width:130px;text-align:right;margin:0}
 .atable .st{font-size:11px;min-width:4em;text-align:left;color:var(--mute)}
 .atable .st-saved{color:var(--ok)}.atable .st-error{color:var(--ng);font-weight:700}
 .acc .warn button{margin-left:8px;font-size:13px;padding:4px 10px}
+
+/* ===== 見やすさの調整（全画面の文字の大きさ・入力欄・余白をそろえる） ===== */
+/* パスワード・日付などの入力欄も、ほかの入力欄と同じ見た目にする */
+input[type=password],input[type=date],input[type=email],input[type=tel],input[type=search],textarea{width:100%;margin-top:4px;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:var(--inp);color:var(--ink);font:inherit}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+input::placeholder{color:var(--mute);opacity:.8}
+/* 見出しと入力欄の間を少しあける。名前・住所などの文字は左寄せ、金額・数値は右寄せ */
+label{line-height:1.5}
+.auth label,.add-form label,.emp-form label{text-align:left;font-size:13px}
+.auth input,.add-form input[type=text],.add-form input[type=password],.emp-form input[type=text],.emp-form input[type=date],.acc-bar input[type=text]{text-align:left}
+.emp-form input[inputmode=numeric],.emp-form input[inputmode=decimal]{text-align:right}
+.emp-form select,.add-form select{text-align:left;text-align-last:left}
+.emp-form,.add-form{row-gap:14px}
+.auth{gap:14px}
+/* ボタン：主な操作は押しやすい大きさに */
+.tools button,.tools .btnlink{font-size:14px;padding:8px 18px}
+.tools .primary{min-width:140px}
+.auth button.primary{padding:10px 14px}
+/* 説明文：長い文は読みやすい改行に。社員給与・経理・店舗管理の説明は左寄せ */
+.note{line-height:1.7;text-wrap:pretty}
+.emp .note,.acc .note,.emp-modal .note{text-align:left}
+section > h2{line-height:1.4}
+/* 画面上部（タイトルとボタン）：幅が狭いときは折り返す */
+.top{flex-wrap:wrap;row-gap:10px}
+.top h1{flex:1 1 auto;min-width:0;line-height:1.35}
+.topbtns{flex-wrap:wrap;justify-content:flex-end;row-gap:8px}
+/* 表 */
+.dtable td,.etable td,.itable td{font-size:14px}
+.dtable .btnlink{padding:4px 12px;font-size:13px;white-space:nowrap}
+.etable{width:100%}
+.atable{min-width:640px}.atable.sum{min-width:520px}
+/* 日計表：小さすぎた文字を少し大きく */
+.mrow .vn-txt{font-size:13px}
+.hp.cap,.tblbox .hp i,.tblbox .pm,.vn-txt .pm,.vn-txt .pay{font-size:10px}
+.mv{font-size:11px;opacity:.85}
+.mvs .mv{font-size:10px}
+.pie-svg{max-width:520px}
+/* シフト表 */
+.sx > h1{margin:0 0 14px}
+.sx .req td.name,.sx .req th:first-child{width:170px}
+.sx .req .warn{display:inline-block;background:var(--card);color:var(--ng);border-radius:4px;padding:0 5px;margin-left:6px;font-size:11px;font-weight:700}
+.sx .fin td.l{white-space:nowrap}
+.sx .drow select{min-width:0;width:0;flex:1 1 0}
+.sx .dl{white-space:nowrap;width:5.8em}
+/* 店舗ページのログイン設定 */
+.add-form > button{min-height:40px}
+@media (max-width:700px){
+  main{padding:16px 12px 40px}
+  h1,.sx h1{font-size:19px}
+  .top{align-items:flex-start}
+  .top h1{flex-basis:100%}
+  .topbtns{width:100%;justify-content:flex-start;align-items:flex-end}
+  .topbtns > button,.topbtns > .btnlink{padding:6px 12px;font-size:14px}
+  section{padding:14px 12px}
+  .kpis{grid-template-columns:1fr}
+  .sx .fin table{font-size:13px}
+  .sx .fin .wrapx{overflow-x:auto}
+  .sx .r input{width:140px}
+  .acc-bar{justify-content:flex-start}
+}
+/* スマホで画面からはみ出さないように */
+.pies3{grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))}
+.mcols{grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
+.sx-top>.fin,.sx-col{min-width:0}
+.top h1{text-align:left}
+.pw-row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;max-width:760px;margin:0 auto 12px}
+.pw-row label{flex:1 1 260px}
+.pw-row button{flex:0 0 auto;min-width:120px}
+.mrow .vn-btns .pl{font-size:13px;padding:0 6px}
+.mrow .mvs .mv{font-size:11px}
+.mrow .vn-txt .pm{font-size:11px}
+.msum{font-size:13px}

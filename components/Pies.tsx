@@ -8,8 +8,11 @@ type Item = { k: string; v: number };
 function Pie({ title, data, denom }: { title: string; data: Item[]; denom?: number }) {
   const total = data.reduce((q, x) => q + x.v, 0);
   const den = denom || total;
-  const W = 440, H = 300, cx = W / 2, cy = H / 2, R = 80, GAP = 25;
+  // ラベルが重ならないよう、片側に並ぶラベルの数に合わせて高さを決める（ラベルは2行・12px）
+  const GAP = 36, R = 84, W = 560;
   let ang = -Math.PI / 2;
+  const sideCount = (sgn: number) => { let a = -Math.PI / 2, n = 0; data.forEach((x) => { const a1 = a + (x.v / total) * Math.PI * 2; if ((Math.cos((a + a1) / 2) >= 0 ? 1 : -1) === sgn) n++; a = a1; }); return n; };
+  const H = Math.max(280, Math.max(sideCount(1), sideCount(-1)) * GAP + 36), cx = W / 2, cy = H / 2;
   const slices = data.map((x, i) => {
     const a0 = ang, a1 = ang + (x.v / total) * Math.PI * 2;
     ang = a1;
@@ -28,9 +31,9 @@ function Pie({ title, data, denom }: { title: string; data: Item[]; denom?: numb
   }));
   ([1, -1] as const).forEach((side) => {
     const L = outer.filter((o) => o.side === side).sort((a, b) => a.y - b.y);
-    L.forEach((o, i) => { o.y = Math.max(o.y, 14, i > 0 ? L[i - 1].y + GAP : 0); });
+    L.forEach((o, i) => { o.y = Math.max(o.y, 18, i > 0 ? L[i - 1].y + GAP : 0); });
     for (let i = L.length - 1; i >= 0; i--) {
-      if (L[i].y > H - 14) L[i].y = H - 14;
+      if (L[i].y > H - 20) L[i].y = H - 20;
       if (i < L.length - 1 && L[i].y > L[i + 1].y - GAP) L[i].y = L[i + 1].y - GAP;
     }
   });
@@ -51,7 +54,7 @@ function Pie({ title, data, denom }: { title: string; data: Item[]; denom?: numb
             return (
               <g key={s.k}>
                 <polyline points={`${x0},${y0} ${x1},${y1} ${x2},${y} ${x2 + side * 3},${y}`} fill="none" stroke="#8a93a3" strokeWidth="1" />
-                <text x={x2 + side * 6} y={y} textAnchor={side === 1 ? "start" : "end"} fontSize="10.5" fontWeight="400" fill="currentColor">
+                <text x={x2 + side * 6} y={y} textAnchor={side === 1 ? "start" : "end"} fontSize="13" fontWeight="400" fill="currentColor">
                   <tspan x={x2 + side * 6} dy="-0.2em">{s.k}</tspan>
                   <tspan x={x2 + side * 6} dy="1.2em">{yen(s.v)}円（{s.pct}）</tspan>
                 </text>

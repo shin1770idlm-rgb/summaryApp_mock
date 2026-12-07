@@ -132,10 +132,11 @@ export default function AccountingPage() {
         {view.length === 0 ? <p className="sub">{rows.length ? "条件に合う取引先はありません。" : `${y}年${+mo}月の月次経費の取引先は、まだどの店舗にもありません。下の「取引先の登録」から登録できます。`}</p> : (
           <div className="wrap">
             <table className="atable">
-              <thead><tr><th>店舗名</th><th>分類</th><th>取引先</th><th>支払い方法</th><th>請求金額（円）</th></tr></thead>
+              <colgroup><col className="c-store" /><col className="c-cat" /><col /><col className="c-pm" /><col className="c-amt" /></colgroup>
+              <thead><tr><th>店舗名</th><th>分類</th><th className="acc-vn">取引先</th><th>支払い方法</th><th>請求金額（円）</th></tr></thead>
               <tbody>{view.map((r) => (
                 <tr key={rk(r)} className={r.amount === null ? "empty" : ""}>
-                  <td>{r.storeName}</td><td>{r.catName}</td><td className="vn">{r.name}</td><td>{r.pm || "–"}</td>
+                  <td>{r.storeName}</td><td>{r.catName}</td><td className="acc-vn">{r.name}</td><td>{r.pm || "–"}</td>
                   <td><AmountInput value={r.amount} state={saves[rk(r)]} onSave={(v) => saveAmount(r, v)} /></td>
                 </tr>
               ))}</tbody>
