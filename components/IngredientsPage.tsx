@@ -71,17 +71,6 @@ export default function IngredientsPage() {
     fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   const body = (f: Form) => ({ ...f, no: n(f.no), price: n(f.price), perPack: n(f.perPack), gramsPerPack: n(f.gramsPerPack), gramsPerPiece: n(f.gramsPerPiece) });
 
-  async function importSeed(mode: "missing" | "replace") {
-    if (busy) return;
-    setBusy(true); setMsg(null);
-    try {
-      const r = await send("/api/admin/ingredients/import", "POST", { mode });
-      if (r.status === 401) { setPhase("login"); return; }
-      const j = (await r.json().catch(() => ({}))) as { added?: number; updated?: number };
-      setMsg(r.ok ? { t: `食材価格一覧表から取り込みました（追加 ${j.added ?? 0}品目・上書き ${j.updated ?? 0}品目）。` } : { t: "取り込めませんでした。", bad: true });
-      await load();
-    } finally { setBusy(false); }
-  }
   async function add() {
     if (busy) return;
     setBusy(true); setErrs({}); setMsg(null);
@@ -134,13 +123,7 @@ export default function IngredientsPage() {
   return (
     <main className="wide emp ing">
       {head}
-      {list.length === 0 && (
-        <section className="ing-empty">
-          <h2>食材がまだ登録されていません</h2>
-          <p className="note">「最新版_食材価格一覧表.xlsx」の「食材一覧表」シート（502品目）を取り込めます。</p>
-          <div className="tools"><button className="primary" disabled={busy} onClick={() => importSeed("missing")}>食材価格一覧表を取り込む</button></div>
-        </section>
-      )}
+      {list.length === 0 && <section><p className="sub">食材がまだ登録されていません。下の「食材を追加」から登録してください。</p></section>}
       {list.length > 0 && (
         <section>
           <div className="acc-bar">
@@ -185,13 +168,6 @@ export default function IngredientsPage() {
         <div className="tools"><button className="primary" disabled={busy} onClick={add}>追加</button></div>
       </section>
 
-      {list.length > 0 && (
-        <section>
-          <h2>食材価格一覧表の取り込み</h2>
-          <p className="note">最初に取り込んだ「最新版_食材価格一覧表.xlsx」（502品目）を、もう一度取り込めます。「まだ無い食材だけ追加」は、削除した食材を戻すときに使えます。「一覧表の内容で上書き」は、一覧表にある食材の価格などを一覧表の値に戻します（ここで追加した食材はそのまま残ります）。</p>
-          <div className="tools"><button disabled={busy} onClick={() => importSeed("missing")}>まだ無い食材だけ追加</button><button disabled={busy} onClick={() => importSeed("replace")}>一覧表の内容で上書き</button></div>
-        </section>
-      )}
 
       {edit && (
         <div className="emp-back" onClick={() => setEdit(null)}>

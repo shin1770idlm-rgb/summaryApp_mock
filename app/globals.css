@@ -599,10 +599,26 @@ section > h2{line-height:1.4}
 .ing-form .calc{display:block;margin-top:4px;padding:7px 8px;border:1px dashed var(--line);border-radius:6px;font-size:15px;color:var(--ink);font-weight:700;text-align:right}
 .ing-form label.chk{flex-direction:row;align-items:center;gap:8px;font-size:14px;color:var(--ink);padding-top:22px}
 .ing-form label.chk input{width:auto;margin:0}
-.ing-empty{text-align:center}
 .ingtag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:11px;background:color-mix(in srgb,var(--acc) 12%,transparent);color:var(--ink);border:1px solid var(--line);vertical-align:middle;white-space:nowrap}
 .ingnote{margin-top:3px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ingnote .ingtag{margin-left:0}
 .warn-s{font-size:12px;color:#b91c1c}
 .itable tr.linked td{background:color-mix(in srgb,var(--line) 18%,transparent)}
 .ingpick{border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}
-.ingpick-list{max-height:420px;overflow:auto}
+/* 棚卸：品目を複数列に並べる（画面の幅いっぱいまで列を増やす） */
+main.full{max-width:none}
+.stgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:6px 8px;text-align:left;margin-top:8px}
+.stc{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-width:0}
+.stc.done{border-color:color-mix(in srgb,var(--acc) 45%,var(--line))}
+.stn{flex:1;min-width:0}
+.stn .nm{font-size:14px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.stn .nm .ingtag{font-weight:400}
+.stn .stm{font-size:12px;color:var(--mute);line-height:1.35}
+.stq{display:flex;align-items:center;gap:4px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;max-width:120px}
+.stq input.qin{width:62px;padding:5px 6px}
+.stq .u{font-size:13px;min-width:22px}
+.stq .amt{width:100%;text-align:right;font-size:12px;color:var(--mute);min-height:16px}
+.stq .pr{font-size:13px;white-space:nowrap}
+.stgrid.pick{grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr))}.stgrid.pick .stq{max-width:none}
+.stgrid.pick button{font-size:12px;padding:4px 10px}
+.sttot{margin-top:10px;text-align:right;font-size:13px}.sttot b{font-size:15px}
+.stm .nw{white-space:nowrap}

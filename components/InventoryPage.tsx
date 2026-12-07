@@ -105,7 +105,7 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
   }
 
   return (
-    <main className="wide">
+    <main className="wide full">
       <AlertBar />
       <StoreNav id={id} role={role} current="inventory" />
       <div className="top">
@@ -130,23 +130,21 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
               </select>
             </label>
           </div>
-          <div className="wrap">
-            <table className="itable">
-              <thead><tr><th>品目</th><th>分類</th><th>前回の棚卸</th><th>数量</th><th>単位</th>{full && <th>金額</th>}</tr></thead>
-              <tbody>{items.map((it) => { const prev = lastCount(S, it.id, here); return (
-                <tr key={it.id}>
-                  <td>{it.n || "（名前なし）"}{it.ing && full && <span className="ingtag">{BASIS_LABEL[it.basis ?? "order"]}</span>}</td><td>{it.cat}</td>
-                  <td className="mute">{prev ? `${fmtDate(prev.date)}　${fmtQty(prev.qty)}${it.unit}` : "–"}</td>
-                  <td><NumInput className="qin" value={counts[it.id] as number | undefined} onChange={(v) => setCount(it.id, v)} /></td>
-                  <td>{it.unit}</td>
-                  {full && <td>{counts[it.id] !== undefined ? yen((+counts[it.id] || 0) * it.price) + "円" : ""}</td>}
-                </tr>
-              ); })}</tbody>
-              {full && dv.n > 0 && (
-                <tfoot><tr><td colSpan={5}>{mo}月{countDay}日の棚卸金額（{dv.n}品目）{ITEM_CATS.filter((k) => dv.byCat[k]).map((k) => `　${k} ${yen(dv.byCat[k])}円`).join("")}</td><td><b>{yen(dv.total)}円</b></td></tr></tfoot>
-              )}
-            </table>
-          </div>
+          <div className="stgrid">{items.map((it) => { const prev = lastCount(S, it.id, here); const v = counts[it.id]; return (
+            <div key={it.id} className={"stc" + (v !== undefined ? " done" : "")}>
+              <div className="stn">
+                <div className="nm">{it.n || "（名前なし）"}</div>
+                <div className="stm">{it.cat}　<span className="nw">前回 {prev ? `${fmtDate(prev.date)} ${fmtQty(prev.qty)}${it.unit}` : "–"}</span></div>
+              </div>
+              <div className="stq">
+                <NumInput className="qin" value={v as number | undefined} onChange={(x) => setCount(it.id, x)} /><span className="u">{it.unit}</span>
+                {full && <div className="amt">{v !== undefined ? yen((+v || 0) * it.price) + "円" : ""}</div>}
+              </div>
+            </div>
+          ); })}</div>
+          {full && dv.n > 0 && (
+            <div className="sttot">{mo}月{countDay}日の棚卸金額（{dv.n}品目）{ITEM_CATS.filter((k) => dv.byCat[k]).map((k) => `　${k} ${yen(dv.byCat[k])}円`).join("")}　<b>合計 {yen(dv.total)}円</b></div>
+          )}
           <p className="note">数えていない品目は空のままにしてください。月末の棚卸を入れると、下の「棚卸を反映した原価」が計算されます。</p>
           {countDays.length > 0 && (
             <p className="note">この月の棚卸：{countDays.map((d) => (
@@ -211,20 +209,18 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
                   <label className="inline">分類<select value={ic} onChange={(e) => setIc(e.target.value)}>{ITEM_CATS.map((k) => <option key={k}>{k}</option>)}</select></label>
                   <span className="sub">{cands.length}品目</span>
                 </div>
-                <div className="wrap ingpick-list">
-                  <table className="itable">
-                    <thead><tr><th>商品名</th><th>業者名</th><th>単位</th><th>単価</th><th></th></tr></thead>
-                    <tbody>{cands.slice(0, 50).map((g) => { const done = linked.has(`${g.id}|${ib}`); return (
-                      <tr key={g.id}>
-                        <td>{g.name}{g.detail && <div className="pk">{g.detail}</div>}</td><td>{g.vendor || "–"}</td>
-                        <td>{ingUnit(g as Ingredient, ib)}</td>
-                        <td className="num">{(Math.round(ingPrice(g as Ingredient, ib) * 100) / 100).toLocaleString("ja-JP")}円</td>
-                        <td>{done ? <span className="mute">追加済み</span> : <button onClick={() => addIng(g)}>追加</button>}</td>
-                      </tr>
-                    ); })}</tbody>
-                  </table>
-                </div>
-                {cands.length > 50 && <p className="note">先頭の50品目を表示しています。検索で絞り込んでください。</p>}
+                <div className="stgrid pick">{cands.map((g) => { const done = linked.has(`${g.id}|${ib}`); return (
+                  <div key={g.id} className="stc">
+                    <div className="stn">
+                      <div className="nm">{g.name}</div>
+                      <div className="stm">{g.vendor || "–"}{g.detail ? `　${g.detail}` : ""}</div>
+                    </div>
+                    <div className="stq">
+                      <span className="pr">{(Math.round(ingPrice(g as Ingredient, ib) * 100) / 100).toLocaleString("ja-JP")}円／{ingUnit(g as Ingredient, ib)}</span>
+                      {done ? <span className="mute">追加済み</span> : <button onClick={() => addIng(g)}>追加</button>}
+                    </div>
+                  </div>
+                ); })}</div>
               </>)}
             </div>
           )}
