@@ -79,7 +79,7 @@ export default function StorePage({ id }: { id: string }) {
   }
   const menu: [string, string, string][] = [
     ["daily", "日計表", "売上・来客・経費・勤務時間の入力と集計"],
-    ["shift", "シフト表", "シフト表・希望の提出と反映・人件費率・JPG出力・打刻"],
+    ["shift", "シフト表", "シフト表・希望の提出と反映・人件費率・JPG出力"],
     ["inventory", "棚卸", "品目ごとの棚卸・棚卸金額・実際の原価率"],
   ];
   return (
@@ -122,7 +122,7 @@ function PasswordPanel({ id, hasStaff, onChanged }: { id: string; hasStaff: bool
   return (
     <section>
       <h2>ログインの設定</h2>
-      <p className="note">スタッフ用パスワードでログインした人は、日計表の入力・打刻・棚卸ができます。給与・時給・人件費・目標などの設定は見られません。</p>
+      <p className="note">スタッフ用パスワードでログインした人は、日計表の入力・シフト希望の提出・棚卸ができます。給与・時給・人件費・目標などの設定は見られません。</p>
       <div className="add-form">
         <label>店長用パスワード（6文字以上）<input type="password" autoComplete="new-password" value={mgr} onChange={(e) => setMgr(e.target.value)} /></label>
         <button onClick={() => save("manager", mgr)} disabled={!mgr}>変更</button>

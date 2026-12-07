@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyExt } from "@/lib/company";
 import { State, calc, ensureMonth } from "@/lib/logic";
 import { notify } from "@/lib/notify";
-import { applyShifts, fmtH, punchNow } from "@/lib/ops";
+import { applyShifts } from "@/lib/ops";
 import {
   CN, JC, PAL, Period, TIMES, WD, cost, hrs, iso, isHoliday, lab, members, nameFs, nh, nowPeriod, pkey,
   range, removeMember, shiftCost, shiftPeriod, win, yearPay, yenS, ymOf, type Member,
@@ -82,7 +82,6 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
   const [sel, setSel] = useState<string[]>([]), [bw, setBw] = useState("");
   const [per, setPer] = useState<number | "">(10);
   const [req, setReq] = useState<Req>({});
-  const [who, setWho] = useState("");
   useEffect(() => { try { const v = +(localStorage.getItem("jpgPer:" + id) || ""); if (v >= 1) setPer(v); } catch { /* 無視 */ } }, [id]);
 
   const key = pkey(P.y, P.m, P.h);
@@ -227,19 +226,6 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
     edit((x) => { k = applyShifts(x.data[ym], days); });
     notify(k ? `${k}件のシフトを、日計表の勤務時間に反映しました（入力済みの人はそのままです）。` : "反映するシフトはありませんでした（今日までの日に、未入力のシフトがありません）。");
   };
-
-  /* ----- 打刻 ----- */
-  const today = punchNow();
-  const todayRow = (k: string) => { const a = S.data[today.month]?.days[today.day] ?? {}; return { st: +a[k + "st"] || 0, en: +a[k + "en"] || 0 }; };
-  function punch(kind: "in" | "out") {
-    if (!who) { notify("名前を選んでください。"); return; }
-    const p = punchNow(), cur = todayRow(who);
-    if (kind === "in" && cur.st) { notify(`すでに ${fmtH(cur.st)} に出勤しています。直すときは日計表で修正してください。`); return; }
-    if (kind === "out" && !cur.st) { notify("先に出勤を打刻してください。"); return; }
-    if (kind === "out" && p.h <= cur.st) { notify("退勤の時刻が、出勤より前になっています。"); return; }
-    update((d) => { ensureMonth(d, p.month); (d.data[p.month].days[p.day] ??= {})[who + (kind === "in" ? "st" : "en")] = p.h; });
-    notify(`${M.find((x) => x.key === who)?.n ?? ""}さん　${kind === "in" ? "出勤" : "退勤"} ${fmtH(p.h)} を記録しました。`);
-  }
 
   /* ----- JPG出力：設定した人数ごとに画像を分ける（日付の見出しは、どの画像にも入れる） ----- */
   const exportJpg = async () => {
@@ -479,22 +465,6 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
           {full && <button className="primary" onClick={() => reflectReq()}>希望をシフト表に反映</button>}
           <button onClick={loadReq}>最新の状態に更新</button>
         </div>
-      </section>
-
-      <section className="fin">
-        <h2>打刻（{+today.month.split("-")[1]}月{today.day}日の営業）</h2>
-        {M.length === 0 ? <p className="sub">スタッフが登録されていません。</p> : <>
-          <div className="punch">
-            <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="名前">
-              <option value="">名前を選ぶ</option>
-              {M.map((p) => <option key={p.key} value={p.key}>{p.n}</option>)}
-            </select>
-            <button className="primary" onClick={() => punch("in")}>出勤</button>
-            <button onClick={() => punch("out")}>退勤</button>
-          </div>
-          <div className="sub">朝6時までの打刻は、前の日の営業として記録します（15分単位）。記録は日計表の勤務時間に入ります。
-            {M.filter((p) => todayRow(p.key).st).map((p) => { const r = todayRow(p.key); return `　${p.n} ${fmtH(r.st)}〜${r.en ? fmtH(r.en) : ""}`; }).join("")}</div>
-        </>}
       </section>
 
       {ed && <div className="back" onClick={() => setEd(null)}><div className="modal" onClick={(e) => e.stopPropagation()}>

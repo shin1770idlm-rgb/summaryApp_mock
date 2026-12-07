@@ -1,5 +1,5 @@
 /**
- * 店舗運営の計算（シフト・勤怠、棚卸、本部ダッシュボード）。画面に依存しない。
+ * 店舗運営の計算（シフトの日計表への反映、棚卸、本部ダッシュボード）。画面に依存しない。
  * 日計表の計算（logic.ts）と同じデータ（State）を使う。
  */
 import { Calc, Item, MonthData, State, calc } from "./logic";
@@ -9,14 +9,8 @@ export const daysIn = (month: string) => { const [y, m] = month.split("-").map(N
 export const prevMonth = (month: string) => { const [y, m] = month.split("-").map(Number); const d = new Date(y, m - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
 export const ymd = (month: string, day: number) => `${month}-${String(day).padStart(2, "0")}`;
 
-/* ================= シフト・勤怠 ================= */
+/* ================= シフト（日計表への反映） ================= */
 
-/** 時刻を「15:30」の形で表示する（24時以降は 25:00 のまま） */
-export function fmtH(h: number) {
-  if (!Number.isFinite(h)) return "";
-  const m = Math.round(h * 60);
-  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
-}
 export function parseShift(v: string | undefined): { st: number; en: number } | null {
   if (!v) return null;
   const [a, b] = v.split("-").map(Number);
@@ -40,18 +34,6 @@ export function applyShifts(m: MonthData, days: number[]): number {
     });
   });
   return k;
-}
-
-/**
- * 打刻：今の時刻を、勤務日（朝6時までは前の日の営業として扱う）と時刻（15分単位で丸め）にする
- */
-export const DAY_CHANGE = 6;
-export function punchNow(now = new Date()) {
-  let h = now.getHours() + now.getMinutes() / 60;
-  const d = new Date(now);
-  if (h < DAY_CHANGE) { d.setDate(d.getDate() - 1); h += 24; }
-  const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-  return { month, day: d.getDate(), h: Math.round(h * 4) / 4 };
 }
 
 /* ================= 棚卸 ================= */

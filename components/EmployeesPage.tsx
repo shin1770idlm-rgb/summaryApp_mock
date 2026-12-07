@@ -1,14 +1,14 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { COMPANY_FIELDS, Company } from "@/lib/company";
-import { Employee, GENDERS, POSITIONS, tenure, tenureLabel, todayJst } from "@/lib/employees";
+import { Employee, GENDERS, POSITIONS, ageOf, ageOn, tenure, tenureLabel, todayJst } from "@/lib/employees";
 
 type Phase = "loading" | "login" | "ready" | "error";
-type Form = { name: string; base: string; hired: string; address: string; age: string; gender: string; position: string };
-const EMPTY: Form = { name: "", base: "", hired: "", address: "", age: "", gender: "", position: "なし" };
+type Form = { name: string; base: string; hired: string; address: string; birth: string; gender: string; position: string };
+const EMPTY: Form = { name: "", base: "", hired: "", address: "", birth: "", gender: "", position: "なし" };
 const yen = (n: number) => Math.round(n).toLocaleString("ja-JP");
-const toForm = (e: Employee): Form => ({ name: e.name, base: String(e.base), hired: e.hired, address: e.address, age: String(e.age), gender: e.gender, position: e.position });
-const toBody = (f: Form) => ({ ...f, base: f.base === "" ? NaN : Number(f.base.normalize("NFKC").replace(/[,\s]/g, "")), age: f.age === "" ? NaN : Number(f.age.normalize("NFKC")) });
+const toForm = (e: Employee): Form => ({ name: e.name, base: String(e.base), hired: e.hired, address: e.address, birth: e.birth ?? "", gender: e.gender, position: e.position });
+const toBody = (f: Form) => ({ ...f, base: f.base === "" ? NaN : Number(f.base.normalize("NFKC").replace(/[,\s]/g, "")) });
 const POS_ORDER: Record<string, number> = { 店長: 0, 副店長: 1, なし: 2 };
 type Sort = "created" | "position" | "tenure" | "base";
 
@@ -23,7 +23,8 @@ function Fields({ f, set, errs }: { f: Form; set: (f: Form) => void; errs: Recor
       <label>基本給（月額・円）<input type="text" inputMode="numeric" value={f.base} onChange={(e) => set({ ...f, base: e.target.value })} placeholder="250000" /><E k="base" /></label>
       <label>入社日<input type="date" max={todayJst()} value={f.hired} onChange={(e) => set({ ...f, hired: e.target.value })} />
         {t && !errs.hired && <span className="hint">勤続 {t}</span>}<E k="hired" /></label>
-      <label>年齢<input type="text" inputMode="numeric" value={f.age} onChange={(e) => set({ ...f, age: e.target.value })} placeholder="30" /><E k="age" /></label>
+      <label>生年月日<input type="date" max={todayJst()} value={f.birth} onChange={(e) => set({ ...f, birth: e.target.value })} />
+        {f.birth && !errs.birth && Number.isFinite(ageOn(f.birth)) && <span className="hint">{ageOn(f.birth)}歳</span>}<E k="birth" /></label>
       <label>性別<select value={f.gender} onChange={(e) => set({ ...f, gender: e.target.value })}><option value="">選んでください</option>{GENDERS.map((g) => <option key={g}>{g}</option>)}</select><E k="gender" /></label>
       <label className="wide">住所<input type="text" maxLength={120} value={f.address} onChange={(e) => set({ ...f, address: e.target.value })} placeholder="千葉県柏市…" /><E k="address" /></label>
     </div>
@@ -175,7 +176,7 @@ export default function EmployeesPage() {
         {list.length === 0 ? <p className="sub">社員がまだ登録されていません。下のフォームから追加してください。</p> : (
           <div className="wrap">
             <table className="etable">
-              <thead><tr><th>氏名</th><th>役職</th><th>基本給（月額）</th><th>入社日</th><th>勤続年数</th><th>年齢</th><th>性別</th><th>住所</th><th></th></tr></thead>
+              <thead><tr><th>氏名</th><th>役職</th><th>基本給（月額）</th><th>入社日</th><th>勤続年数</th><th>生年月日</th><th>年齢</th><th>性別</th><th>住所</th><th></th></tr></thead>
               <tbody>{sorted.map((e) => (
                 <tr key={e.id}>
                   <td className="nm">{e.name}</td>
@@ -183,7 +184,8 @@ export default function EmployeesPage() {
                   <td className="num">{yen(e.base)}円</td>
                   <td>{e.hired.replace(/-/g, "/")}</td>
                   <td>{tenureLabel(e.hired)}</td>
-                  <td>{e.age}歳</td>
+                  <td>{e.birth ? e.birth.replace(/-/g, "/") : <span className="mute" title="編集から生年月日を入れてください">未登録</span>}</td>
+                  <td>{ageOf(e)}歳</td>
                   <td>{e.gender}</td>
                   <td className="addr">{e.address}</td>
                   <td className="ops">
@@ -201,7 +203,7 @@ export default function EmployeesPage() {
         <h2>社員を追加</h2>
         <Fields f={form} set={(f) => { setForm(f); setMsg(""); }} errs={errs} />
         <div className="tools"><button className="primary" disabled={busy} onClick={add}>追加</button></div>
-        <p className="note">勤続年数は、入社日から今日までを自動で計算します（満年数と月数）。ここで登録した社員は、各店舗の日計表の「社員勤怠」の＋から選んで追加でき、給与はこの基本給を使います。住所・年齢・性別などの個人情報は、本部としてログインした人だけが見られます。</p>
+        <p className="note">勤続年数は入社日から、年齢は生年月日から、今日の時点で自動で計算します。ここで登録した社員は、各店舗の日計表の「社員勤怠」の＋から選んで追加でき、給与はこの基本給を使います。住所・年齢・性別などの個人情報は、本部としてログインした人だけが見られます。</p>
       </section>
 
       {edit && (
