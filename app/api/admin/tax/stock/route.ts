@@ -4,6 +4,7 @@ import { applyIngredients } from "@/lib/ingredients";
 import { stockSheet } from "@/lib/ops";
 import { readIngredientRefs } from "@/lib/server/ingredients";
 import { configError } from "@/lib/server/guard";
+import { auditReq } from "@/lib/server/audit";
 import { json } from "@/lib/server/http";
 import { pipeline } from "@/lib/server/redis";
 import { isAdmin } from "@/lib/server/session";
@@ -19,7 +20,7 @@ export const runtime = "nodejs";
 export async function GET(req: Request) {
   const e = configError();
   if (e) return e;
-  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+  if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
   const q = new URL(req.url).searchParams, month = q.get("month") ?? "", store = q.get("store") ?? "";
   if (!MONTH_RE.test(month)) return json({ error: "bad_month" }, 400);
   try {
@@ -30,6 +31,7 @@ export async function GET(req: Request) {
       pipeline(stores.flatMap((s) => [["GET", dataBase(s.id) + "d:settings"], ["GET", dataBase(s.id) + "d:month:" + month]])),
       readIngredientRefs(),
     ]);
+    await auditReq(req, "棚卸表を出力", `${month} ${store}`);
     return json({
       month,
       stores: stores.map((s, i) => {

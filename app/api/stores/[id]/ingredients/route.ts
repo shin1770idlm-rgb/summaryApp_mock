@@ -11,6 +11,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const e = configError();
   if (e) return e;
   const { id } = await params;
-  if (!canManage(storeRole(req, id))) return json({ error: "forbidden" }, 403);
+  if (!canManage((await storeRole(req, id)))) return json({ error: "forbidden" }, 403);
   try { const [ingredients, cats] = await Promise.all([readIngredientRefs(), readIngCats()]); return json({ ingredients, cats }); } catch { return json({ error: "redis_error" }, 502); }
 }

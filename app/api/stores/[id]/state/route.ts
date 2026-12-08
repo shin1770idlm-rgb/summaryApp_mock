@@ -28,7 +28,7 @@ async function guard(req: Request, ctx: Ctx): Promise<Response | { P: string; ro
   const e = configError();
   if (e) return e;
   const { id } = await ctx.params;
-  const role = storeRole(req, id);
+  const role = (await storeRole(req, id));
   if (!role) return json({ error: "unauthorized" }, 401);
   try { if (!(await getStore(id))) return json({ error: "unauthorized" }, 401); } catch { return json({ error: "redis_error" }, 502); }
   return { P: dataBase(id), role };

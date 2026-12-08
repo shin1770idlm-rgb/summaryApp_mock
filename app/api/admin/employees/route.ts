@@ -1,9 +1,10 @@
 import { Employee, checkEmployee } from "@/lib/employees";
 import { configError } from "@/lib/server/guard";
 import { json, readJson } from "@/lib/server/http";
-import { pipeline, redis } from "@/lib/server/redis";
+import { redis } from "@/lib/server/redis";
 import { isAdmin } from "@/lib/server/session";
-import { EMP, readAllowanceTypes, readEmployees } from "@/lib/server/employees";
+import { EMP, readAllowanceTypes, readEmployees, writeEmployee } from "@/lib/server/employees";
+import { auditReq } from "@/lib/server/audit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -12,21 +13,28 @@ export const runtime = "nodejs";
 export async function GET(req: Request) {
   const e = configError();
   if (e) return e;
-  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
-  try { const [employees, allowTypes] = await Promise.all([readEmployees(), readAllowanceTypes()]); return json({ employees, allowTypes }); } catch { return json({ error: "redis_error" }, 502); }
+  if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
+  try {
+    const [employees, allowTypes] = await Promise.all([readEmployees(), readAllowanceTypes()]);
+    await auditReq(req, "社員給与を閲覧", `${employees.length}人`);
+    return json({ employees, allowTypes });
+  } catch { return json({ error: "redis_error" }, 502); }
 }
 
 /** 社員の追加（本部のみ） */
 export async function POST(req: Request) {
   const e = configError();
   if (e) return e;
-  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+  if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
   const r = checkEmployee(await readJson(req));
   if (!r.ok) return json({ error: "invalid", errors: r.errors }, 400);
   try {
     const n = (await redis(["INCR", EMP + ":seq"])) as number;
     const emp: Employee = { id: "e" + n, ...r.value, createdAt: Date.now() };
-    await pipeline([["HSET", EMP, emp.id, JSON.stringify(emp)]]);
+    const count = (await redis(["HLEN", EMP])) as number;
+    if (count >= 500) return json({ error: "invalid", errors: { name: "社員は500人まで登録できます。" } }, 400);
+    await writeEmployee(emp);
+    await auditReq(req, "社員を追加", `${emp.id} ${emp.name}`);
     return json({ ok: true, employee: emp }, 201);
   } catch { return json({ error: "redis_error" }, 502); }
 }

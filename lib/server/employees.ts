@@ -1,14 +1,29 @@
 import type { AllowanceType, Employee } from "@/lib/employees";
-import { redis } from "./redis";
+import { decrypt, encrypt, isEncrypted } from "./crypto";
+import { pipeline, redis } from "./redis";
 import { P } from "./stores";
 
-/** 社員の台帳：社員ごとに1つのフィールド（ハッシュ）に保存する。本部だけが読み書きできる */
+/** 社員の台帳：社員ごとに1つのフィールド（ハッシュ）に、暗号化して保存する（lib/server/crypto.ts）。本部だけが読み書きできる */
 export const EMP = P + "employees";
+export const encodeEmp = (e: Employee) => encrypt(JSON.stringify(e));
+export const decodeEmp = (v: string) => JSON.parse(decrypt(v)) as Employee;
+/** 1人を読む（いなければ null） */
+export async function readEmployee(eid: string): Promise<Employee | null> {
+  const v = (await redis(["HGET", EMP, eid])) as string | null;
+  return v ? decodeEmp(v) : null;
+}
+export async function writeEmployee(e: Employee): Promise<void> { await redis(["HSET", EMP, e.id, encodeEmp(e)]); }
 
 export async function readEmployees(): Promise<Employee[]> {
   const raw = await redis(["HGETALL", EMP]);
-  const vals: string[] = Array.isArray(raw) ? raw.filter((_, i) => i % 2 === 1).map(String) : Object.values((raw ?? {}) as Record<string, string>);
-  return vals.map((v) => JSON.parse(v) as Employee).sort((a, b) => a.createdAt - b.createdAt);
+  const pairs: [string, string][] = Array.isArray(raw)
+    ? raw.flatMap((x, i) => (i % 2 === 0 ? [[String(x), String(raw[i + 1])] as [string, string]] : []))
+    : Object.entries((raw ?? {}) as Record<string, string>);
+  const list = pairs.map(([, v]) => decodeEmp(v));
+  // 以前の形（暗号化していない）で保存されている社員は、暗号化して保存し直す
+  const plain = pairs.filter(([, v]) => !isEncrypted(v));
+  if (plain.length) await pipeline(plain.map(([k, v]) => ["HSET", EMP, k, encrypt(v)])).catch(() => {});
+  return list.sort((a, b) => a.createdAt - b.createdAt);
 }
 
 /** 用意している手当（会社共通。並び順のまま保存する） */

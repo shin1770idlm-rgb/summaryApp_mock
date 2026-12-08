@@ -1,7 +1,8 @@
 import { configError } from "@/lib/server/guard";
 import { json, readJson } from "@/lib/server/http";
 import { hashPassword } from "@/lib/server/password";
-import { isAdmin } from "@/lib/server/session";
+import { bumpStore, isAdmin } from "@/lib/server/session";
+import { auditReq } from "@/lib/server/audit";
 import { StoreRec, clashes, deleteStore, getStore, updateStore } from "@/lib/server/stores";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +12,7 @@ export const runtime = "nodejs";
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const e = configError();
   if (e) return e;
-  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+  if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
   const { id } = await params;
   const b = await readJson(req);
   const patch: Partial<Pick<StoreRec, "name" | "pass" | "staffPass">> = {};
@@ -34,7 +35,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (!cur) return json({ error: "not_found" }, 404);
     if (typeof b?.password === "string" && b.password && (clashes(cur, "manager", b.password) || b.password === b?.staffPassword)) return json({ error: "same_password" }, 400);
     if (typeof b?.staffPassword === "string" && clashes(cur, "staff", b.staffPassword) && !(typeof b?.password === "string" && b.password)) return json({ error: "same_password" }, 400);
-    return (await updateStore(id, patch)) ? json({ ok: true }) : json({ error: "not_found" }, 404);
+    if (!(await updateStore(id, patch))) return json({ error: "not_found" }, 404);
+    if (patch.pass !== undefined || patch.staffPass !== undefined) await bumpStore(id); // パスワードを変えたら、その店舗のログインをすべて無効にする
+    await auditReq(req, "店舗を変更", `${id}${patch.name ? " 名前" : ""}${patch.pass ? " 店長用パスワード" : ""}${patch.staffPass !== undefined ? " スタッフ用パスワード" : ""}`);
+    return json({ ok: true });
   } catch { return json({ error: "redis_error" }, 502); }
 }
 
@@ -42,11 +46,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const e = configError();
   if (e) return e;
-  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+  if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
   const { id } = await params;
   try {
     if (!(await getStore(id))) return json({ error: "not_found" }, 404);
     await deleteStore(id);
+    await bumpStore(id); // 同じIDで作り直しても、前のログインは使えないようにする
+    await auditReq(req, "店舗を削除", id);
     return json({ ok: true });
   } catch { return json({ error: "redis_error" }, 502); }
 }

@@ -2,3 +2,9 @@ node_modules
 .next
 next-env.d.ts
 *.tsbuildinfo
+# 環境変数（パスワード・鍵・トークン）は Git に入れない
+.env
+.env*.local
+.env.production
+.env.development
+.vercel

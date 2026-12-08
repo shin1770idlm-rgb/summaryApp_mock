@@ -1,9 +1,10 @@
 import { configError } from "@/lib/server/guard";
 import { json, readJson } from "@/lib/server/http";
 import { verifyPassword } from "@/lib/server/password";
-import { Role, STORE_TTL, readSession, sessionCookie } from "@/lib/server/session";
+import { Role, STORE_TTL, readSession, renew, revoke, sessionCookie, storeGen } from "@/lib/server/session";
 import { getStore } from "@/lib/server/stores";
 import { Limit, clearFails, clientIp, lockedFor, lockedMsg, recordFail } from "@/lib/server/ratelimit";
+import { audit } from "@/lib/server/audit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -31,9 +32,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     let role: Role | null = null;
     if (verifyPassword(pw, s.pass)) role = "manager";
     else if (s.staffPass && verifyPassword(pw, s.staffPass)) role = "staff";
-    if (!role) { await recordFail(limits); return json({ error: "invalid" }, 401); }
+    if (!role) { await recordFail(limits); await audit(req, `店舗（${id}）`, "店舗ログイン失敗"); return json({ error: "invalid" }, 401); }
+    await audit(req, `${role === "manager" ? "店長" : "スタッフ"}（${id}）`, "店舗ログイン");
     await clearFails([`store:${id}:ip:${ip}`]);
-    const sess = readSession(req);
+    const old = await readSession(req);
+    await revoke(old); // ログインのたびに sid を付け替え、前の Cookie は取り消す
+    const sess = renew(old);
+    (sess.g ??= {})[id] = await storeGen(id);
     const exp = Math.floor(Date.now() / 1000) + STORE_TTL;
     if (sess.stores) delete sess.stores[id];
     if (sess.staff) delete sess.staff[id];

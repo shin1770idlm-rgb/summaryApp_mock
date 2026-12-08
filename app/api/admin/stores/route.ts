@@ -3,6 +3,7 @@ import { json, readJson } from "@/lib/server/http";
 import { hashPassword } from "@/lib/server/password";
 import { isAdmin } from "@/lib/server/session";
 import { ID_RE, createStore, listStores } from "@/lib/server/stores";
+import { auditReq } from "@/lib/server/audit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -11,7 +12,7 @@ export const runtime = "nodejs";
 export async function GET(req: Request) {
   const e = configError();
   if (e) return e;
-  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+  if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
   try { return json({ stores: await listStores() }); } catch { return json({ error: "redis_error" }, 502); }
 }
 
@@ -19,7 +20,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const e = configError();
   if (e) return e;
-  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+  if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
   const b = await readJson(req);
   const name = typeof b?.name === "string" ? b.name.trim() : "";
   const id = typeof b?.id === "string" ? b.id.trim() : "";
@@ -31,8 +32,10 @@ export async function POST(req: Request) {
   if (staffPassword && (staffPassword.length < 6 || staffPassword.length > 100)) return json({ error: "bad_password" }, 400);
   if (staffPassword && staffPassword === password) return json({ error: "same_password" }, 400);
   try {
+    if ((await listStores()).length >= 100) return json({ error: "too_many" }, 400);
     const ok = await createStore({ id, name, pass: hashPassword(password), ...(staffPassword ? { staffPass: hashPassword(staffPassword) } : {}), createdAt: Date.now() });
     if (!ok) return json({ error: "exists" }, 409);
+    await auditReq(req, "店舗を追加", `${id} ${name}`);
     return json({ ok: true, store: { id, name } }, 201);
   } catch { return json({ error: "redis_error" }, 502); }
 }

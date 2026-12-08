@@ -12,7 +12,7 @@ export const runtime = "nodejs";
 export async function PUT(req: Request) {
   const e = configError();
   if (e) return e;
-  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+  if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
   const b = await readJson(req);
   const store = typeof b?.store === "string" ? b.store : "", month = typeof b?.month === "string" ? b.month : "";
   const cat = typeof b?.cat === "string" ? b.cat : "", vid = Number(b?.vid);

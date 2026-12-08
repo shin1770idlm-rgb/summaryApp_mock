@@ -5,6 +5,7 @@ import { PIN_RE, memberKeys, pinKey } from "@/lib/server/pins";
 import { redis } from "@/lib/server/redis";
 import { canManage, storeRole } from "@/lib/server/session";
 import { dataBase, getStore } from "@/lib/server/stores";
+import { auditReq } from "@/lib/server/audit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -15,7 +16,7 @@ async function guard(req: Request, ctx: Ctx): Promise<Response | string> {
   const e = configError();
   if (e) return e;
   const { id } = await ctx.params;
-  const role = storeRole(req, id);
+  const role = (await storeRole(req, id));
   if (!role) return json({ error: "unauthorized" }, 401);
   if (!canManage(role)) return json({ error: "forbidden" }, 403);
   try { if (!(await getStore(id))) return json({ error: "unauthorized" }, 401); } catch { return json({ error: "redis_error" }, 502); }
@@ -40,6 +41,8 @@ export async function PUT(req: Request, ctx: Ctx) {
   try {
     if (!(await memberKeys(P)).has(staffKey)) return json({ error: "no_staff" }, 400);
     await redis(pin === "" ? ["HDEL", pinKey(P), staffKey] : ["HSET", pinKey(P), staffKey, hashPassword(pin)]);
+    const { id } = await ctx.params;
+    await auditReq(req, pin === "" ? "シフト希望の暗証番号を解除" : "シフト希望の暗証番号を設定", staffKey, id);
     return json({ ok: true });
   } catch { return json({ error: "redis_error" }, 502); }
 }

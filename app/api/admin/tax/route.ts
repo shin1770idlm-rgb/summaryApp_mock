@@ -15,7 +15,7 @@ export const runtime = "nodejs";
 export async function GET(req: Request) {
   const e = configError();
   if (e) return e;
-  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+  if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
   const month = new URL(req.url).searchParams.get("month") ?? "";
   if (!MONTH_RE.test(month)) return json({ error: "bad_month" }, 400);
   try {

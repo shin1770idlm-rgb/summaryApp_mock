@@ -8,7 +8,9 @@ type Phase = "loading" | "login" | "ready" | "error";
 const SETUP: Record<string, string> = {
   not_configured: "データベース（Redis）が接続されていません。README の「共有データベース」の手順で接続してください。",
   no_access_code: "環境変数 ACCESS_CODE（管理者コード）が設定されていません。設定して、再デプロイしてください。",
-  no_secret: "環境変数 SESSION_SECRET（または ACCESS_CODE）が設定されていません。",
+  no_secret: "環境変数 SESSION_SECRET（32文字以上）が設定されていません。設定して、再デプロイしてください。",
+  weak_access_code: "環境変数 ACCESS_CODE（管理者コード）が短すぎます。12文字以上にして、再デプロイしてください。",
+  no_data_key: "環境変数 DATA_KEY（個人情報の暗号化の鍵・32文字以上）が設定されていません。設定して、再デプロイしてください。",
 };
 const ADD_ERR: Record<string, string> = {
   bad_name: "店舗名を入力してください（40文字まで）。",
@@ -16,6 +18,7 @@ const ADD_ERR: Record<string, string> = {
   bad_password: "パスワードは6文字以上にしてください。",
   same_password: "店長用とスタッフ用は、別のパスワードにしてください。",
   exists: "その店舗IDは、すでに使われています。",
+  too_many: "店舗は100店舗まで登録できます。",
 };
 
 async function post(url: string, body?: unknown) {
@@ -28,6 +31,7 @@ export default function AdminPage() {
   const [msg, setMsg] = useState("");
   const [stores, setStores] = useState<Store[]>([]);
   const [code, setCode] = useState("");
+  const [who, setWho] = useState(() => { try { return localStorage.getItem("nikkei:admin-name") || ""; } catch { return ""; } }); // 担当者名（操作ログ用）
   const [warn, setWarn] = useState("");
   const [form, setForm] = useState({ name: "", id: "", password: "", staffPassword: "" });
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -49,12 +53,19 @@ export default function AdminPage() {
 
   async function login() {
     setWarn("");
-    const r = await post("/api/admin/login", { code });
+    if (!who.trim()) { setWarn("担当者名を入力してください（操作ログに記録します）。"); return; }
+    try { localStorage.setItem("nikkei:admin-name", who.trim()); } catch { /* 覚えられなくてもログインはできる */ }
+    const r = await post("/api/admin/login", { code, name: who.trim() });
     if (r.ok) { setCode(""); await load(); }
     else if (r.status === 429) setWarn(((await r.json().catch(() => ({}))) as { message?: string }).message ?? "失敗が続いたため、しばらくログインできません。");
     else setWarn("管理者コードが違います。");
   }
-  async function logout() { await post("/api/admin/logout"); setPhase("login"); }
+  async function logout() {
+    await post("/api/admin/logout");
+    // この端末に残した店舗の控えを消す（共用の端末対策）
+    try { const pre = process.env.NEXT_PUBLIC_STORE_KEY || "nikkei-hyo-next-v1"; [localStorage, sessionStorage].forEach((st) => Object.keys(st).filter((k) => k.startsWith(pre + ":")).forEach((k) => st.removeItem(k))); } catch { /* 無視 */ }
+    setPhase("login");
+  }
   async function add() {
     setWarn("");
     const r = await post("/api/admin/stores", form);
@@ -99,6 +110,7 @@ export default function AdminPage() {
         <h1>本部（全体管理）</h1>
         <section className="auth">
           <h2>管理者ログイン</h2>
+          <label>担当者名（操作ログに記録します）<input type="text" maxLength={20} autoComplete="name" value={who} onChange={(e) => { setWho(e.target.value); setWarn(""); }} /></label>
           <label>管理者コード<input type="password" autoComplete="off" autoFocus value={code} onChange={(e) => { setCode(e.target.value); setWarn(""); }} onKeyDown={(e) => e.key === "Enter" && login()} /></label>
           {warn && <div className="warn">{warn}</div>}
           <button className="primary" onClick={login}>ログイン</button>
@@ -108,7 +120,7 @@ export default function AdminPage() {
   }
   return (
     <main className="wide">
-      <div className="top"><h1>本部（全体管理）</h1><div className="topbtns"><a className="btnlink" href="/admin/accounting">経理管理</a><a className="btnlink" href="/admin/tax">税理士提出</a><a className="btnlink" href="/admin/ingredients">食材管理</a><a className="btnlink" href="/admin/employees">社員給与</a><button onClick={logout}>ログアウト</button></div></div>
+      <div className="top"><h1>本部（全体管理）</h1><div className="topbtns"><a className="btnlink" href="/admin/accounting">経理管理</a><a className="btnlink" href="/admin/tax">税理士提出</a><a className="btnlink" href="/admin/ingredients">食材管理</a><a className="btnlink" href="/admin/employees">社員給与</a><a className="btnlink" href="/admin/audit">操作ログ</a><button onClick={logout}>ログアウト</button></div></div>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === "dash"} className={tab === "dash" ? "on" : ""} onClick={() => setTab("dash")}>ダッシュボード</button>
         <button role="tab" aria-selected={tab === "stores"} className={tab === "stores" ? "on" : ""} onClick={() => setTab("stores")}>店舗管理（{stores.length}）</button>

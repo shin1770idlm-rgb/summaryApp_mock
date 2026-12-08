@@ -14,7 +14,7 @@ const PW_ERR: Record<string, string> = {
 function clearCache(id: string) {
   try {
     const pre = (process.env.NEXT_PUBLIC_STORE_KEY || "nikkei-hyo-next-v1") + ":" + id;
-    Object.keys(localStorage).filter((k) => k === pre || k.startsWith(pre + ":")).forEach((k) => localStorage.removeItem(k));
+    [localStorage, sessionStorage].forEach((st) => Object.keys(st).filter((k) => k === pre || k.startsWith(pre + ":")).forEach((k) => st.removeItem(k)));
   } catch { /* 使えない環境では何もしない */ }
 }
 
@@ -28,19 +28,17 @@ export default function StorePage({ id }: { id: string }) {
   const [pw, setPw] = useState("");
   const [warn, setWarn] = useState("");
 
+  /** ログイン済みなら店舗名と役割を受け取る（店舗名は、ログインしてから表示する。店舗IDがあるかどうかを外から分からないように） */
   async function session() {
     const s = await fetch(`/api/stores/${id}/session`, { cache: "no-store", credentials: "same-origin" });
-    const j = s.ok ? ((await s.json()) as { ok: boolean; role: Role | null; hasStaff: boolean }) : null;
-    if (j?.ok && j.role) { setRole(j.role); setHasStaff(j.hasStaff); setPhase("home"); } else setPhase("login");
+    if (s.status >= 500) { setPhase("error"); return; }
+    const j = s.ok ? ((await s.json()) as { ok: boolean; name: string | null; role: Role | null; hasStaff: boolean }) : null;
+    if (j?.ok && j.role) { setName(j.name ?? ""); setRole(j.role); setHasStaff(j.hasStaff); setPhase("home"); } else { setName(""); setPhase("login"); }
   }
 
   useEffect(() => {
     (async () => {
       try {
-        const r = await fetch(`/api/stores/${id}`, { cache: "no-store", credentials: "same-origin" });
-        if (r.status === 404) { setPhase("notfound"); return; }
-        if (!r.ok) { setPhase("error"); return; }
-        setName(((await r.json()) as { name: string }).name);
         await session();
       } catch { setPhase("error"); }
     })();
@@ -67,7 +65,7 @@ export default function StorePage({ id }: { id: string }) {
   if (phase === "login") {
     return (
       <main>
-        <h1>{name}</h1>
+        <h1>{name || "店舗ページ"}</h1>
         <section className="auth">
           <h2>店舗ログイン</h2>
           <label>店舗ID<input type="text" autoComplete="username" value={loginId} onChange={(e) => { setLoginId(e.target.value); setWarn(""); }} /></label>
@@ -88,7 +86,7 @@ export default function StorePage({ id }: { id: string }) {
   return (
     <main>
       <div className="top">
-        <h1>{name}</h1>
+        <h1>{name || "店舗ページ"}</h1>
         <div className="topbtns"><span className={"role role-" + role}>{ROLE_LABEL[role]}としてログイン中</span><button onClick={logout}>ログアウト</button></div>
       </div>
       <section className="store-home">

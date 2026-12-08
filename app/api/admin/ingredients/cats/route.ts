@@ -12,7 +12,7 @@ export const runtime = "nodejs";
 export async function PUT(req: Request) {
   const e = configError();
   if (e) return e;
-  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+  if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
   const cats = checkIngCats((await readJson(req))?.cats);
   if (!cats) return json({ error: "bad_request" }, 400);
   try { await redis(["SET", ING_CATS, JSON.stringify(cats)]); return json({ ok: true, cats }); } catch { return json({ error: "redis_error" }, 502); }

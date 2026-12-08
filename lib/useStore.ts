@@ -40,7 +40,16 @@ export function useStore(storeId?: string, role?: string) {
   }, []);
 
   const commit = (next: State) => { sRef.current = next; setS(next); };
-  const cacheLocal = (s: State) => { try { localStorage.setItem(cacheKey, JSON.stringify(s)); } catch { /* 保存できない環境では無視 */ } };
+  /**
+   * 端末の控え。店舗のデータ（サーバーにつながる）は、タブを閉じると消える sessionStorage に、給与・時給・暗証を除いて置く
+   * （共用の端末に個人の給与などを残さないため）。単体の日計表（サーバーなし）は、これまでどおり localStorage に置く
+   */
+  const box = (): Storage | null => { try { return storeId ? sessionStorage : localStorage; } catch { return null; } };
+  const cacheLocal = (s: State) => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const v = storeId ? { ...s, pw: "", staffs: s.staffs.map(({ sal: _s, ...p }) => p), parts: s.parts.map(({ w: _w, ...p }) => p) } : s;
+    try { box()?.setItem(cacheKey, JSON.stringify(v)); } catch { /* 保存できない環境では無視 */ }
+  };
 
   /** 他のユーザーの更新を取り込む（こちらに未保存の変更がある単位は取り込まない） */
   const applyRemote = useCallback((j: Remote) => {
@@ -148,7 +157,8 @@ export function useStore(storeId?: string, role?: string) {
     let alive = true;
     (async () => {
       try {
-        const raw = localStorage.getItem(cacheKey);
+        if (storeId) { try { localStorage.removeItem(cacheKey); } catch { /* 以前の版が localStorage に残した控えを消す */ } }
+        const raw = box()?.getItem(cacheKey) ?? null;
         if (raw) {
           const saved = { ...initialState(), ...JSON.parse(raw) } as State;
           Object.keys(saved.data).forEach((k) => ensureMonth(saved, k));

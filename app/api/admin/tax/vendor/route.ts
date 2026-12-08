@@ -12,8 +12,13 @@ export const runtime = "nodejs";
 export async function PUT(req: Request) {
   const e = configError();
   if (e) return e;
-  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+  if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
   const v = checkTaxVendor(await readJson(req));
   if (!v) return json({ error: "bad_request" }, 400);
-  try { await redis(["HSET", TAXV, v.key, JSON.stringify(v.value)]); return json({ ok: true }); } catch { return json({ error: "redis_error" }, 502); }
+  try {
+    // 件数の上限（1000件）。すでにある取引先の変更はいつでもできる
+    const [n, has] = (await Promise.all([redis(["HLEN", TAXV]), redis(["HEXISTS", TAXV, v.key])])) as [number, number];
+    if (!has && n >= 1000) return json({ error: "too_many" }, 400);
+    await redis(["HSET", TAXV, v.key, JSON.stringify(v.value)]); return json({ ok: true });
+  } catch { return json({ error: "redis_error" }, 502); }
 }

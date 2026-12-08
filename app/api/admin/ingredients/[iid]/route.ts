@@ -15,7 +15,7 @@ const ID = /^[a-z][a-z0-9-]{0,20}$/;
 export async function PUT(req: Request, ctx: Ctx) {
   const e = configError();
   if (e) return e;
-  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+  if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
   const { iid } = await ctx.params;
   if (!ID.test(iid)) return json({ error: "not_found" }, 404);
   const r = checkIngredient(await readJson(req));
@@ -34,7 +34,7 @@ export async function PUT(req: Request, ctx: Ctx) {
 export async function DELETE(req: Request, ctx: Ctx) {
   const e = configError();
   if (e) return e;
-  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+  if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
   const { iid } = await ctx.params;
   if (!ID.test(iid)) return json({ error: "not_found" }, 404);
   try {

@@ -12,7 +12,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (e) return e;
   const { id } = await params;
   try {
-    const role = storeRole(req, id);
+    const role = (await storeRole(req, id));
     const s = role ? await getStore(id) : null;
     return json({ ok: !!s, name: s?.name ?? null, role: s ? role : null, hasStaff: !!s?.staffPass });
   } catch { return json({ error: "redis_error" }, 502); }

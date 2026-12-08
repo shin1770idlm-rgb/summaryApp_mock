@@ -774,3 +774,8 @@ main.full{max-width:none}
   .stp-table tr{break-inside:avoid}
 }
 @media print{.stp-page{overflow:visible}}
+/* 操作ログ */
+.atable.auditt{min-width:0}
+.auditt td{font-size:13px;white-space:nowrap}
+.auditt td.acc-vn{white-space:normal}
+.auditt tr.bad td{color:#b91c1c}
