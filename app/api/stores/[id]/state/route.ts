@@ -4,6 +4,7 @@ import { pipeline, redis } from "@/lib/server/redis";
 import { Role, canManage, storeRole } from "@/lib/server/session";
 import { readExt } from "@/lib/server/company";
 import { dataBase, getStore, stripForStaff } from "@/lib/server/stores";
+import { staffMonth } from "@/lib/server/staffMonth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -72,7 +73,16 @@ export async function PUT(req: Request, ctx: Ctx) {
   if (typeof b.unit !== "string" || !UNIT.test(b.unit) || typeof b.baseRev !== "number" || !b.value || typeof b.value !== "object")
     return json({ error: "bad_request" }, 400);
   if (b.unit === "settings" && !canManage(role)) return json({ error: "forbidden" }, 403);
-  const text = JSON.stringify(b.value);
+  let value: unknown = b.value;
+  if (!canManage(role)) {
+    // スタッフ：日々の入力・休業日・取引先・棚卸の数量だけを受け取り、ほかは保存済みの値のまま残す
+    try {
+      const curRaw = (await redis(["GET", P + "d:" + b.unit])) as string | null;
+      value = staffMonth(curRaw ? JSON.parse(curRaw) : null, b.value);
+    } catch { return json({ error: "redis_error" }, 502); }
+    if (!value) return json({ error: "bad_request" }, 400);
+  }
+  const text = JSON.stringify(value);
   if (text.length > MAX_BYTES) return json({ error: "too_large" }, 413);
   try {
     const [ok, rev] = (await redis(["EVAL", CAS, 2, P + "d:" + b.unit, P + "r:" + b.unit, b.baseRev, text])) as [number, number];

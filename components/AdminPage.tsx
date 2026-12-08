@@ -50,7 +50,9 @@ export default function AdminPage() {
   async function login() {
     setWarn("");
     const r = await post("/api/admin/login", { code });
-    if (r.ok) { setCode(""); await load(); } else setWarn("管理者コードが違います。");
+    if (r.ok) { setCode(""); await load(); }
+    else if (r.status === 429) setWarn(((await r.json().catch(() => ({}))) as { message?: string }).message ?? "失敗が続いたため、しばらくログインできません。");
+    else setWarn("管理者コードが違います。");
   }
   async function logout() { await post("/api/admin/logout"); setPhase("login"); }
   async function add() {

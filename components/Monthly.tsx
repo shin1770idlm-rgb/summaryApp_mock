@@ -9,10 +9,11 @@ type Props = {
   update: (fn: (d: State) => void) => void;
   onVendor: (cat: string, id: number | null) => void;
   onMove: (cat: string, id: number, dir: -1 | 1) => void;
+  readOnly?: boolean; // スタッフ：月額は見るだけ（変更はサーバーでも受け付けない）
 };
 
 /** 月に1回入力する経費。項目ごとに列を分けて4列で表示する（タイトルのクリックで開閉） */
-export default function Monthly({ S, showDetail, update, onVendor, onMove }: Props) {
+export default function Monthly({ S, showDetail, update, onVendor, onMove, readOnly }: Props) {
   const m = S.data[S.month];
   const setAmt = (key: string, value: string) =>
     update((d) => { const mm = d.data[d.month]; if (value === "") delete mm.monthly[key]; else mm.monthly[key] = +value; });
@@ -29,7 +30,9 @@ export default function Monthly({ S, showDetail, update, onVendor, onMove }: Pro
                 <div className="mrow" key={v.id}>
                   <VendorName max={14} name={v.n} sub={showDetail && v.pm ? <div className="pm">（{v.pm}）</div> : null}
                     onEdit={() => onVendor(cat, v.id)} onMove={(d) => onMove(cat, v.id, d)} />
-                  <NumInput value={m.monthly[cat + "_" + v.id]} onChange={(val) => setAmt(cat + "_" + v.id, val)} />
+                  {readOnly
+                    ? <span className="mro">{m.monthly[cat + "_" + v.id] !== undefined ? yen(m.monthly[cat + "_" + v.id]) + "円" : "–"}</span>
+                    : <NumInput value={m.monthly[cat + "_" + v.id]} onChange={(val) => setAmt(cat + "_" + v.id, val)} />}
                 </div>
               ))}
               <div className="msum">合計 {yen(monthlyTotal(m, cat))}円</div>
@@ -38,6 +41,7 @@ export default function Monthly({ S, showDetail, update, onVendor, onMove }: Pro
         })}
       </div>
       <div className="mall">月額合計 {yen(monthlyTotal(m))}円</div>
+      {readOnly && <p className="note">月次の経費は店長・本部だけが入力できます。</p>}
     </Fold>
   );
 }

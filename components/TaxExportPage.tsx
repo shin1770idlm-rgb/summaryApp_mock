@@ -67,6 +67,10 @@ export default function TaxExportPage() {
               {cur && <a className="btnlink primary" href={dl(cur.id)} download={taxFileName(cur.name, month)}>{cur.name}の提出シートをダウンロード（Excel）</a>}
               <a className="btnlink" href={dl("all")} download>全店舗をまとめてダウンロード（店舗ごとのシート）</a>
             </div>
+            <div className="tax-dl">
+              {cur && <a className="btnlink" href={`/admin/tax/stocktake?month=${month}&store=${encodeURIComponent(cur.id)}`} target="_blank" rel="noopener">{cur.name}の棚卸表（PDF）</a>}
+              <a className="btnlink" href={`/admin/tax/stocktake?month=${month}&store=all`} target="_blank" rel="noopener">全店舗の棚卸表（PDF・店舗ごとに改ページ）</a>
+            </div>
             <div className="sum tax-sum">
               {stores.map((s) => (
                 <button key={s.id} className={"sc" + (s.id === sid ? " on" : "")} onClick={() => setSid(s.id)}>

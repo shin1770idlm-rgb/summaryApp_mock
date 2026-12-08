@@ -115,3 +115,27 @@ export function storeKpi(S: State) {
   };
 }
 export type StoreKpi = ReturnType<typeof storeKpi>;
+
+/* ================= 棚卸表（税理士提出用） ================= */
+
+export type StockLine = { id: number; cat: string; name: string; vendor: string; unit: string; price: number; qty: number; value: number; day: number };
+/**
+ * 1か月分の棚卸表：品目ごとに、その月の最後に数えた日の数量と金額（単価 × 数量）。
+ * 在庫金額の計算（countValue）と同じく、月の中で一番遅い棚卸の数量を使う。その月に数えていない品目は含めない
+ */
+export function stockSheet(S: State, month: string) {
+  const counts = S.data[month]?.stock?.counts ?? {};
+  const days = Object.keys(counts).map(Number).sort((a, b) => b - a);
+  const lines: StockLine[] = [];
+  S.items.forEach((it) => {
+    const d = days.find((x) => filled(counts[x][it.id]));
+    if (d === undefined) return;
+    const qty = num(counts[d][it.id]);
+    lines.push({ id: it.id, cat: it.cat, name: it.n || "（名前なし）", vendor: it.vendor, unit: it.unit, price: it.price || 0, qty, value: qty * (it.price || 0), day: d });
+  });
+  const order = (c: string) => { const i = ITEM_CATS.indexOf(c); return i < 0 ? 99 : i; };
+  lines.sort((a, b) => order(a.cat) - order(b.cat) || a.name.localeCompare(b.name, "ja"));
+  const byCat: Record<string, { n: number; value: number }> = {};
+  lines.forEach((l) => { const q = (byCat[l.cat] ??= { n: 0, value: 0 }); q.n++; q.value += l.value; });
+  return { lines, byCat, total: lines.reduce((q, l) => q + l.value, 0), days: days.slice().sort((a, b) => a - b), uncounted: S.items.length - lines.length };
+}

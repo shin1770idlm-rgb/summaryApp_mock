@@ -50,7 +50,9 @@ export default function StorePage({ id }: { id: string }) {
   async function login() {
     setWarn("");
     const r = await fetch(`/api/stores/${id}/login`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: loginId, password: pw }) });
-    if (r.ok) { setPw(""); await session(); } else setWarn("店舗IDまたはパスワードが違います。");
+    if (r.ok) { setPw(""); await session(); }
+    else if (r.status === 429) setWarn(((await r.json().catch(() => ({}))) as { message?: string }).message ?? "失敗が続いたため、しばらくログインできません。");
+    else setWarn("店舗IDまたはパスワードが違います。");
   }
   async function logout() {
     await fetch(`/api/stores/${id}/logout`, { method: "POST", credentials: "same-origin" });
