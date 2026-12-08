@@ -3,7 +3,7 @@ import { pipeline, redis } from "./redis";
 
 /**
  * ログイン状態（Cookie）。本部（管理者）と、ログインした店舗のID・役割を、署名つきで持つ。
- * 署名の鍵は SESSION_SECRET（本番では必須。開発中だけ固定の鍵）。
+ * 署名の鍵は SESSION_SECRET（本番では必須・24文字以上。開発中だけ固定の鍵）。
  * - sid    : ログインごとのID。ログアウトすると Redis に「取り消し」として記録し、同じ Cookie は使えなくなる
  * - admin  : 本部。全店舗に「本部」として入れる。ak は管理者コードの照合用の値（コードを変えると本部のログインは無効になる）。an は担当者名（操作ログ用）
  * - stores : 店長としてログインした店舗 / staff : スタッフとしてログインした店舗（給与・時給は見られない）
@@ -17,10 +17,10 @@ const P = "nikkei:v1:";
 export const ADMIN_TTL = 8 * 3600;
 export const STORE_TTL = 12 * 3600;
 
-/** 署名の鍵。本番では SESSION_SECRET（32文字以上）が必要。開発中（next dev）だけ固定の鍵を使う */
+/** 署名の鍵。本番では SESSION_SECRET（24文字以上）が必要。開発中（next dev）だけ固定の鍵を使う */
 export function secret(): string | null {
   const s = process.env.SESSION_SECRET;
-  if (s && s.length >= 32) return s;
+  if (s && s.length >= 24) return s;
   return process.env.NODE_ENV === "production" ? null : "dev-secret-for-local-development-only";
 }
 const b64 = (s: string | Buffer) => Buffer.from(s).toString("base64url");

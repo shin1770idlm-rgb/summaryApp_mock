@@ -8,7 +8,7 @@ type Phase = "loading" | "login" | "ready" | "error";
 const SETUP: Record<string, string> = {
   not_configured: "データベース（Redis）が接続されていません。README の「共有データベース」の手順で接続してください。",
   no_access_code: "環境変数 ACCESS_CODE（管理者コード）が設定されていません。設定して、再デプロイしてください。",
-  no_secret: "環境変数 SESSION_SECRET（32文字以上）が設定されていません。設定して、再デプロイしてください。",
+  no_secret: "環境変数 SESSION_SECRET が設定されていないか、短すぎます（24文字以上が必要です）。設定して、再デプロイしてください。",
   weak_access_code: "環境変数 ACCESS_CODE（管理者コード）が短すぎます。12文字以上にして、再デプロイしてください。",
   no_data_key: "環境変数 DATA_KEY（個人情報の暗号化の鍵・32文字以上）が設定されていません。設定して、再デプロイしてください。",
 };

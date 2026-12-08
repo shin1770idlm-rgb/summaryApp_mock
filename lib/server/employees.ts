@@ -1,5 +1,5 @@
 import type { AllowanceType, Employee } from "@/lib/employees";
-import { decrypt, encrypt, isEncrypted } from "./crypto";
+import { decrypt, encrypt, needsReencrypt } from "./crypto";
 import { pipeline, redis } from "./redis";
 import { P } from "./stores";
 
@@ -20,9 +20,9 @@ export async function readEmployees(): Promise<Employee[]> {
     ? raw.flatMap((x, i) => (i % 2 === 0 ? [[String(x), String(raw[i + 1])] as [string, string]] : []))
     : Object.entries((raw ?? {}) as Record<string, string>);
   const list = pairs.map(([, v]) => decodeEmp(v));
-  // 以前の形（暗号化していない）で保存されている社員は、暗号化して保存し直す
-  const plain = pairs.filter(([, v]) => !isEncrypted(v));
-  if (plain.length) await pipeline(plain.map(([k, v]) => ["HSET", EMP, k, encrypt(v)])).catch(() => {});
+  // 暗号化していない、または以前の鍵で暗号化している社員は、今の鍵で保存し直す
+  const old = pairs.filter(([, v]) => needsReencrypt(v));
+  if (old.length) await pipeline(old.map(([k, v]) => ["HSET", EMP, k, encrypt(decrypt(v))])).catch(() => {});
   return list.sort((a, b) => a.createdAt - b.createdAt);
 }
 
