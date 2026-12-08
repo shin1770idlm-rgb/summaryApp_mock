@@ -241,6 +241,7 @@ function core(S: State, ly: Ly | null) {
   const [y, mo] = S.month.split("-").map(Number);
   const n = new Date(y, mo, 0).getDate();
   const D = S.data[S.month] ?? emptyMonth();
+  const nz = (v: unknown) => v !== undefined && v !== null && v !== "";
   const tx = 1 / (1 + S.tax / 100); // 売上は税込で入力し、税抜に換算して使う
   let N = 0;
   for (let d = 1; d <= n; d++) if (!D.closed[d]) N++;
@@ -271,7 +272,13 @@ function core(S: State, ly: Ly | null) {
     else { r.tS = 0; r.tC = 0; }
     r.ac = g("c1") + g("c2");
     r.cash = g("g1") + g("g2") + g("o");          // 現金売上（税込）
-    r.as = (r.cash + g("x1") + g("x2")) * tx;      // 実績売上（税抜）
+    // 実績売上（税抜）：8%・10%の税込売上が入っていれば、それぞれを税抜にして足す。
+    // どちらも入っていない日は、これまでどおり 売上計＋外売り を店舗設定の消費税率で税抜にする
+    r.t8 = g("t8"); r.t10 = g("t10");
+    r.hasT = nz(a.t8) || nz(a.t10);
+    r.inc = r.cash + g("x1") + g("x2");              // 売上計＋外売り（税込）
+    r.as = r.hasT ? r.t8 / 1.08 + r.t10 / 1.1 : r.inc * tx;
+    r.tdiff = r.hasT ? r.t8 + r.t10 - r.inc : 0;    // 税率別の合計と 売上計＋外売り の差
     CAT_KEYS.forEach((c) => (r[c] = vsum(D, a, c)));
     r.out = r.cf + r.cd + r.cs + r.ch + r.co;
     r.remit = r.cash - r.out;
@@ -330,7 +337,7 @@ function core(S: State, ly: Ly | null) {
     rows.push(r);
   }
 
-  const SUMK = [...CAT_KEYS, "c1", "c2", "g1", "g2", "x1", "x2", "o", "tS", "tC", "ac", "cash", "as", "out", "remit", "cost", "food", "staff", "ab", "staffH", "partH", "staffHf", "staffHb", "partHf", "partHb", "staffR", "partR", "ly", "ly1", "ly2", "lyc", "lyc1", "lyc2"];
+  const SUMK = [...CAT_KEYS, "c1", "c2", "g1", "g2", "x1", "x2", "o", "t8", "t10", "inc", "tdiff", "tS", "tC", "ac", "cash", "as", "out", "remit", "cost", "food", "staff", "ab", "staffH", "partH", "staffHf", "staffHb", "partHf", "partHb", "staffR", "partR", "ly", "ly1", "ly2", "lyc", "lyc1", "lyc2"];
   const t: Record<string, number> = { doneS: 0, doneC: 0, doneLy: 0, doneLy1: 0, doneLy2: 0, doneLyc: 0, doneLyc1: 0, doneLyc2: 0, doneLyx: 0 };
   SUMK.forEach((k) => (t[k] = 0));
   let cs = 0, ct = 0, cc = 0;
