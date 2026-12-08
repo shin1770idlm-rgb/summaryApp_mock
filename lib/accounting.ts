@@ -52,3 +52,20 @@ export function creditState(r: CreditRow): "未入力" | "一致" | "差異あ�
 /** 経理部の入力が済んでいないもの（金額も「請求なし」も入っていない） */
 export const pendingMonthly = (r: AccRow) => r.amount === null && !r.none;
 export const pendingCredit = (r: CreditRow) => r.invoice === null && !r.none;
+
+/* ---------- 入力確認（年間） ---------- */
+/** 1か月分の入力（取引先がその月の日計表にないときは null）。daily は掛け払いの日計表の合計 */
+export type YearCell = { amount: number | null; none: boolean; daily?: number } | null;
+export type YearRow = { store: string; storeName: string; kind: "monthly" | "credit"; cat: string; catName: string; vid: number; name: string; cells: YearCell[] };
+/** 開始月から12か月の "YYYY-MM" */
+export function yearMonths(start: string): string[] {
+  const [y, m] = start.split("-").map(Number);
+  return Array.from({ length: 12 }, (_, i) => { const d = new Date(y, m - 1 + i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; });
+}
+/** セルの状態：未入力・請求なし・入力済み（掛け払いは日計表との差異も見る） */
+export function yearCellState(kind: YearRow["kind"], c: YearCell): "none" | "empty" | "nobill" | "ok" | "diff" {
+  if (!c) return "none";
+  if (c.amount === null && !c.none) return "empty";
+  if (kind === "credit") { const d = c.none ? -(c.daily ?? 0) : (c.amount ?? 0) - (c.daily ?? 0); if (d !== 0) return "diff"; }
+  return c.none ? "nobill" : "ok";
+}

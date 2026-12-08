@@ -6,8 +6,8 @@ import { AmountInput, Diff, ERR, rk, thisMonth, useAccounting, yen } from "./Acc
 const STATE = creditState;
 
 /** 経理管理画面（本部のみ）：月次経費の請求金額の入力と取引先の登録、掛け払いの取引先の請求書の照合 */
-export default function AccountingPage() {
-  const [month, setMonth] = useState(thisMonth);
+export default function AccountingPage({ initialMonth }: { initialMonth?: string }) {
+  const [month, setMonth] = useState(() => (initialMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(initialMonth) ? initialMonth : thisMonth()));
   const { phase, setPhase, stores, rows, credit, msg, setMsg, load, save, saveState } = useAccounting(month);
   const [fStore, setFStore] = useState(""), [fCat, setFCat] = useState(""), [q, setQ] = useState(""), [onlyEmpty, setOnlyEmpty] = useState(false);
   const [form, setForm] = useState({ store: "", cat: "", name: "", pm: "", amount: "" });
@@ -61,6 +61,7 @@ export default function AccountingPage() {
 
   const head = <div className="top"><h1>経理管理</h1><div className="topbtns">
     <a className={"btnlink" + (pendingN ? " pend" : "")} href={`/admin/accounting/pending?month=${month}`}>未入力一覧{phase === "ready" ? `（${pendingN}件）` : ""}</a>
+    <a className="btnlink" href="/admin/accounting/annual">入力確認（年間）</a>
     <a className="btnlink" href="/">← 本部（全体管理）へ</a></div></div>;
   if (phase === "loading") return <main>{head}<p className="sub">読み込み中…</p></main>;
   if (phase === "error") return <main>{head}<p className="warn big">サーバーに接続できません。</p></main>;

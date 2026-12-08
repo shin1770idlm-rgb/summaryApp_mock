@@ -75,6 +75,8 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
   /* ----- 画面の状態 ----- */
   const [dlg, setDlg] = useState<{ key: string; d: Date; a: number; b: number; t: string } | null>(null);
   const [last, setLast] = useState({ a: 13, b: 22 });
+  // 一括入力（1人のスタッフに、選んだ日へ同じ勤務時間を入れる）
+  const [bulk, setBulk] = useState<{ key: string; n: string; a: number; b: number; days: number[] } | null>(null);
   const [ask, setAsk] = useState<{ text: string; run: () => void } | null>(null); // 確認（ブラウザの confirm は使わない）
   const [ed, setEd] = useState<{ key: string; n: string; kind: "st" | "pt"; bg: number | null; fs: number | ""; linked?: boolean } | null>(null);
   const [nn, setNn] = useState(""), [nr, setNr] = useState<"pt" | "st">("pt"), [nw, setNw] = useState("1200"), [nbg, setNbg] = useState<number | null>(null), [nemp, setNemp] = useState("");
@@ -149,6 +151,20 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
     });
     if (v.includes("-")) setLast({ a: dlg.a, b: dlg.b });
     setDlg(null);
+  };
+  /** 一括入力を開く（最後に使った勤務時間を初期値にする） */
+  const openBulk = (p: Member) => setBulk({ key: p.key, n: p.n, a: last.a, b: last.b, days: [] });
+  /** 一括入力を反映する：選んだ日に「開始-終了」を入れる（v が "休" なら休み）。その日の入力は上書き */
+  const applyBulk = (v: string) => {
+    if (!bulk || !bulk.days.length) return;
+    const { key, days } = bulk;
+    edit((x) => {
+      const m = x.data[ym];
+      days.forEach((day) => { (m.shifts![day] ??= {})[key] = v; if (v === "休" && m.duty![day]) delete m.duty![day][key]; });
+    });
+    if (v.includes("-")) setLast({ a: bulk.a, b: bulk.b });
+    notify(`${bulk.n}さんの${days.length}日分に「${v === "休" ? "休み" : `${lab(bulk.a)}〜${lab(bulk.b)}`}」を入れました。`);
+    setBulk(null);
   };
   const setDuty = (p: Member, d: Date, v: string) => edit((x) => {
     const row = (x.data[ym].duty![d.getDate()] ??= {});
@@ -401,8 +417,8 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
         </div>
       )}
 
-      <div className="wrapx scroll"><table className="shift">
-        <colgroup><col style={{ width: 124 }} /><col style={{ width: 72 }} />{ds.map((d) => <col key={+d} />)}<col style={{ width: 56 }} />{full && <><col style={{ width: 78 }} /><col style={{ width: 98 }} /></>}</colgroup>
+      <div className="wrapx scroll"><table className={"shift" + (full ? " mg" : "")}>
+        <colgroup><col style={{ width: full ? 250 : 124 }} /><col style={{ width: 72 }} />{ds.map((d) => <col key={+d} />)}<col style={{ width: 56 }} />{full && <><col style={{ width: 78 }} /><col style={{ width: 98 }} /></>}</colgroup>
         <thead>
           <tr>
             <th>{full ? <label className="nm"><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? [] : M.map((p) => p.key))} aria-label="全員を選択" />スタッフ</label> : "スタッフ"}</th>
@@ -421,7 +437,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
             TH += t; TP += pay; AT += ya;
             return (
               <tr key={p.key}>
-                <td className="name" style={nameBg(p)}>
+                <td className="name" style={nameBg(p)}><div className="nrow">
                   <label className="nm">
                     {full && <input type="checkbox" checked={sel.includes(p.key)} onChange={() => setSel((v) => (v.includes(p.key) ? v.filter((x) => x !== p.key) : [...v, p.key]))} aria-label={`${p.n}を選択`} />}
                     <span style={{ fontSize: nameFs(p) }}>{p.n}</span>
@@ -429,10 +445,11 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
                   {full && <div className="nb">
                     <button className="mv" disabled={!i} onClick={() => move(i, i - 1)} aria-label="上へ">▲</button>
                     <button className="mv" disabled={i === M.length - 1} onClick={() => move(i, i + 1)} aria-label="下へ">▼</button>
+                    <button className="mv" onClick={() => openBulk(p)} title="勤務時間と日付を選んで、まとめて入力します">一括</button>
                     <button className="mv" onClick={() => setEd({ key: p.key, n: p.n, kind: p.kind, bg: p.bg ?? null, fs: p.fs ?? "", linked: p.kind === "st" && !!S.staffs.find((q) => q.id === p.id)?.emp })}>編集</button>
                     <button className="mv" onClick={() => del(p)}>削除</button>
                   </div>}
-                </td>
+                </div></td>
                 <td>{full ? (p.kind === "st" ? <span className="h">社員</span> : <input className="num w" type="number" min="0" step="10" value={p.w} onChange={(e) => setWage(p, e.target.value)} />) : <span className="h">{p.kind === "st" ? "社員" : "アルバイト"}</span>}</td>
                 {ds.map((d) => {
                   const v = cell(p, d), dn = dutyName(p, d), u = dutyC(dn), w = hrs(v) > 0;
@@ -516,6 +533,45 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
           <button onClick={() => setEd(null)}>キャンセル</button>
         </div>
       </div></div>}
+
+      {bulk && (() => {
+        const has = (d: number) => bulk.days.includes(d);
+        const toggle = (d: number) => setBulk({ ...bulk, days: has(d) ? bulk.days.filter((x) => x !== d) : [...bulk.days, d].sort((a, b) => a - b) });
+        const pick = (f: (d: Date) => boolean) => setBulk({ ...bulk, days: ds.filter(f).map((d) => d.getDate()) });
+        const byW = (w: number) => { const L = ds.filter((d) => d.getDay() === w).map((d) => d.getDate()); const on = L.every(has); setBulk({ ...bulk, days: on ? bulk.days.filter((x) => !L.includes(x)) : [...new Set([...bulk.days, ...L])].sort((a, b) => a - b) }); };
+        const ok = bulk.b > bulk.a, over = bulk.days.filter((d) => { const v = (S.data[ym]?.shifts?.[d] ?? {})[bulk.key]; return !!v; }).length;
+        return (
+          <div className="back" onClick={() => setBulk(null)}><div className="modal bulk" onClick={(e) => e.stopPropagation()}>
+            <b>一括入力　{bulk.n}</b>
+            <div className="sub">{periodLabel}</div>
+            <div className="row">
+              <label>開始<select value={bulk.a} onChange={(e) => setBulk({ ...bulk, a: +e.target.value })}>{TIMES.map((t) => <option key={t} value={t}>{lab(t)}</option>)}</select></label>
+              <label>終了<select value={bulk.b} onChange={(e) => setBulk({ ...bulk, b: +e.target.value })}>{TIMES.map((t) => <option key={t} value={t}>{lab(t)}</option>)}</select></label>
+            </div>
+            <div className={ok ? "sub" : "warn"}>{ok ? `${bulk.a}-${bulk.b}　勤務 ${bulk.b - bulk.a} 時間` : "終了は開始より後の時間を選んでください"}</div>
+            <div className="bk-quick">
+              <button onClick={() => pick(() => true)}>全日</button>
+              <button onClick={() => pick((d) => d.getDay() >= 1 && d.getDay() <= 5 && !isHoliday(d))}>平日</button>
+              <button onClick={() => pick((d) => d.getDay() === 0 || d.getDay() === 6 || isHoliday(d))}>土日祝</button>
+              <button onClick={() => setBulk({ ...bulk, days: [] })}>選択を解除</button>
+            </div>
+            <div className="bk-wd">{[1, 2, 3, 4, 5, 6, 0].map((w) => <button key={w} className={w === 0 ? "sun" : w === 6 ? "sat" : ""} onClick={() => byW(w)}>{WD[w]}曜</button>)}</div>
+            <div className="bk-days">{ds.map((d) => { const n = d.getDate(), w = d.getDay(), cur = (S.data[ym]?.shifts?.[n] ?? {})[bulk.key]; return (
+              <label key={n} className={"bk-d" + (has(n) ? " on" : "") + (w === 0 || isHoliday(d) ? " sun" : w === 6 ? " sat" : "")}>
+                <input type="checkbox" checked={has(n)} onChange={() => toggle(n)} />
+                <span className="dn">{n}日（{WD[w]}）</span>
+                <span className="cv">{cur || "—"}</span>
+              </label>
+            ); })}</div>
+            <div className="sub">{bulk.days.length}日を選択中{over ? `（うち${over}日はすでに入力があり、上書きします）` : ""}</div>
+            <div className="acts">
+              <button className="primary" disabled={!ok || !bulk.days.length} onClick={() => applyBulk(`${bulk.a}-${bulk.b}`)}>選択した日に反映</button>
+              <button disabled={!bulk.days.length} onClick={() => applyBulk("休")}>選択した日を休みにする</button>
+              <button onClick={() => setBulk(null)}>キャンセル</button>
+            </div>
+          </div></div>
+        );
+      })()}
 
       {dlg && <div className="back" onClick={() => setDlg(null)}><div className="modal" onClick={(e) => e.stopPropagation()}>
         <b>{dlg.t}</b>
