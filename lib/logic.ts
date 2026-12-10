@@ -243,6 +243,8 @@ function core(S: State, ly: Ly | null) {
   const D = S.data[S.month] ?? emptyMonth();
   const nz = (v: unknown) => v !== undefined && v !== null && v !== "";
   const tx = 1 / (1 + S.tax / 100); // 売上は税込で入力し、税抜に換算して使う
+  /** 税込 → 税抜（1円未満は切り捨て）。rate は税率（%）。割り算の誤差で 1円少なくならないよう、整数の比で計算する */
+  const exTax = (v: number, rate: number) => { const x = (v * 100) / (100 + rate); return Math.trunc(x + (x >= 0 ? 1e-7 : -1e-7)); };
   let N = 0;
   for (let d = 1; d <= n; d++) if (!D.closed[d]) N++;
   const odd = N % 2 === 1;
@@ -277,7 +279,7 @@ function core(S: State, ly: Ly | null) {
     r.t8 = g("t8"); r.t10 = g("t10");
     r.hasT = nz(a.t8) || nz(a.t10);
     r.inc = r.cash + g("x1") + g("x2");              // 売上計＋外売り（税込）
-    r.as = r.hasT ? r.t8 / 1.08 + r.t10 / 1.1 : r.inc * tx;
+    r.as = r.hasT ? exTax(r.t8, 8) + exTax(r.t10, 10) : exTax(r.inc, S.tax); // 8%・10%はそれぞれ税抜にして1円未満を切り捨ててから足す
     r.tdiff = r.hasT ? r.t8 + r.t10 - r.inc : 0;    // 税率別の合計と 売上計＋外売り の差
     CAT_KEYS.forEach((c) => (r[c] = vsum(D, a, c)));
     r.out = r.cf + r.cd + r.cs + r.ch + r.co;
@@ -327,8 +329,8 @@ function core(S: State, ly: Ly | null) {
     const p = ly?.rows[d - 1];
     r.hasLy = !!p;
     r.ly = p ? p.as : 0;
-    r.ly1 = p ? (num(p.a.g1) + num(p.a.x1)) * tx : 0;
-    r.ly2 = p ? (num(p.a.g2) + num(p.a.x2)) * tx : 0;
+    r.ly1 = p ? exTax(num(p.a.g1) + num(p.a.x1), S.tax) : 0;
+    r.ly2 = p ? exTax(num(p.a.g2) + num(p.a.x2), S.tax) : 0;
     r.lyc1 = p ? num(p.a.c1) : 0;
     r.lyc2 = p ? num(p.a.c2) : 0;
     r.lyc = r.lyc1 + r.lyc2;
