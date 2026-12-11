@@ -52,9 +52,9 @@ export function dayTableCsv(S: State): string {
   add("売上計(税込)_前半", (r) => x(r, "g1") + x(r, "x1"), t.g1 + t.x1);
   add("売上計(税込)_後半", (r) => x(r, "g2") + x(r, "x2"), t.g2 + t.x2);
   add("外売り(税込)", (r) => x(r, "o"), t.o);
-  add("税込売上合計", (r) => r.inc, t.inc);
-  add("8%売上(税込)", (r) => (r.a.t8 === undefined || r.a.t8 === "" ? "" : x(r, "t8")), t.t8);
-  add("10%売上(税込)", (r) => (r.a.t10 === undefined || r.a.t10 === "" ? "" : x(r, "t10")), t.t10);
+  add("実績売上(税込)", (r) => r.inc, t.inc);
+  add("内訳8%(税込)", (r) => (r.a.t8 === undefined || r.a.t8 === "" ? "" : x(r, "t8")), t.t8);
+  add("内訳10%(税込)", (r) => (r.a.t10 === undefined || r.a.t10 === "" ? "" : x(r, "t10")), t.t10);
   add("実績売上(税抜)", (r) => r.as, t.as);
   add("売上達成率(%)", (r) => pc(ach(r.as, r.tS)), pc(ach(t.as, t.doneS)));
   half("昨年売上(税抜)", "ly1", "ly2", (r, k) => (r.hasLy ? r0(r[k]) : ""), (k) => ly(t[k]));

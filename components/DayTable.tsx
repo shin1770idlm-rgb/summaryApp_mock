@@ -174,7 +174,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
 
   /** 実績売上（税抜）。8%・10%の税込合計が 売上計＋外売り と違うときは「≠」を付けて知らせる */
   const asCell = (v: number, hasT: boolean, diff: number, inc: number) => (hasT && Math.abs(diff) >= 1
-    ? <span className="ng" title={`8%と10%の税込合計（${yen(inc + diff)}円）が、売上計＋外売り（${yen(inc)}円）と ${yen(Math.abs(diff))}円 違います`}>{yen(v)}<small className="tdiff">≠{diff > 0 ? "+" : "−"}{yen(Math.abs(diff))}</small></span>
+    ? <span className="ng" title={`内訳8%と内訳10%の合計（${yen(inc + diff)}円）が、実績売上(税込)（${yen(inc)}円）と ${yen(Math.abs(diff))}円 違います`}>{yen(v)}<small className="tdiff">≠{diff > 0 ? "+" : "−"}{yen(Math.abs(diff))}</small></span>
     : <>{yen(v)}</>);
   const sp: Row = { sp: true };
   const joined = (cats: string[]): Row[] => cats.flatMap((cat, i) => (i ? [sp, ...block(cat)] : block(cat)));
@@ -192,10 +192,10 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
     H("現計(税込)", "g1", "g2"), H("信計(税込)", "x1", "x2"),
     { label: "売上計(税込)", cell: (r) => <>{half(r, "g1", "x1", "前半")}{half(r, "g2", "x2", "後半")}</>, tot: `${yen(t.g1 + t.x1)} / ${yen(t.g2 + t.x2)}` },
     I("外売り(税込)", "o"),
-    C("税込売上合計", (r) => yen(r.inc), yen(t.inc)),
-    I("8%売上(税込)", "t8"),
-    I("10%売上(税込)", "t10"),
-    C("実績売上(税抜)", (r) => asCell(r.as, r.hasT, r.tdiff, r.inc), (Math.abs(t.tdiff) >= 1 ? <span className="ng" title="8%・10%を入力した日の、税込合計と 売上計＋外売り の差の合計">{yen(t.as)}<small className="tdiff">≠{t.tdiff > 0 ? "+" : "−"}{yen(Math.abs(t.tdiff))}</small></span> : yen(t.as))),
+    C("実績売上(税込)", (r) => yen(r.inc), yen(t.inc)),
+    I("内訳8%(税込)", "t8"),
+    I("内訳10%(税込)", "t10"),
+    C("実績売上(税抜)", (r) => asCell(r.as, r.hasT, r.tdiff, r.inc), (Math.abs(t.tdiff) >= 1 ? <span className="ng" title="内訳8%・10%を入力した日の、内訳の合計と 実績売上(税込) の差の合計">{yen(t.as)}<small className="tdiff">≠{t.tdiff > 0 ? "+" : "−"}{yen(Math.abs(t.tdiff))}</small></span> : yen(t.as))),
     C("売上達成率", (r) => okp(ach(r.as, r.tS)), okp(ach(t.as, t.doneS))),
     lyHalf("昨年売上(税抜)", "ly1", "ly2"),
     lyTotal("昨年売上計", (r) => r.ly, t.ly),
