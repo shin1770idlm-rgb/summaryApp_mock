@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Dashboard from "./Dashboard";
 import ExportPanel from "./ExportPanel";
+import AnnualPanel from "./AnnualPanel";
 
 type Store = { id: string; name: string; createdAt: number; hasStaff: boolean };
 type Phase = "loading" | "login" | "ready" | "error";
@@ -36,7 +37,7 @@ export default function AdminPage() {
   const [warn, setWarn] = useState("");
   const [form, setForm] = useState({ name: "", id: "", password: "", staffPassword: "" });
   const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [tab, setTab] = useState<"dash" | "stores" | "export">(() => { try { return new URLSearchParams(location.search).get("tab") === "export" ? "export" : "dash"; } catch { return "dash"; } });
+  const [tab, setTab] = useState<"dash" | "annual" | "stores" | "export">(() => { try { const v = new URLSearchParams(location.search).get("tab"); return v === "export" || v === "annual" ? v : "dash"; } catch { return "dash"; } });
   const [edit, setEdit] = useState<{ id: string; name: string; password: string; staffPassword: string } | null>(null);
   const [editWarn, setEditWarn] = useState("");
   const toLogin = useCallback(() => setPhase("login"), []);
@@ -124,10 +125,11 @@ export default function AdminPage() {
       <div className="top"><h1>本部（全体管理）</h1><div className="topbtns"><a className="btnlink" href="/admin/accounting">経理管理</a><a className="btnlink" href="/admin/tax">税理士提出</a><a className="btnlink" href="/admin/ingredients">食材管理</a><a className="btnlink" href="/admin/employees">社員給与</a><a className="btnlink" href="/admin/audit">操作ログ</a><button onClick={logout}>ログアウト</button></div></div>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === "dash"} className={tab === "dash" ? "on" : ""} onClick={() => setTab("dash")}>ダッシュボード</button>
+        <button role="tab" aria-selected={tab === "annual"} className={tab === "annual" ? "on" : ""} onClick={() => setTab("annual")}>年間一覧</button>
         <button role="tab" aria-selected={tab === "stores"} className={tab === "stores" ? "on" : ""} onClick={() => setTab("stores")}>店舗管理（{stores.length}）</button>
         <button role="tab" aria-selected={tab === "export"} className={tab === "export" ? "on" : ""} onClick={() => setTab("export")}>データ出力（CSV）</button>
       </div>
-      {tab === "dash" ? <Dashboard onUnauthorized={toLogin} /> : tab === "export" ? <ExportPanel stores={stores} onUnauthorized={toLogin} /> : <>
+      {tab === "dash" ? <Dashboard onUnauthorized={toLogin} /> : tab === "annual" ? <AnnualPanel onUnauthorized={toLogin} /> : tab === "export" ? <ExportPanel stores={stores} onUnauthorized={toLogin} /> : <>
       <section>
         <h2>店舗（{stores.length}）</h2>
         {stores.length === 0 && <p className="sub">まだ店舗がありません。下のフォームから追加してください。</p>}

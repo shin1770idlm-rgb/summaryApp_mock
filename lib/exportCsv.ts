@@ -1,132 +1,123 @@
 /**
- * データ出力：日計表の実績を、分析しやすい「1行1件」の CSV にする。
- * Excel でそのまま開けるよう、UTF-8（BOM付き）・改行 CRLF。数値は桁区切りなしの数値で出す
+ * データ出力：日計表を、画面と同じ項目・同じ並び・同じ名前のまま CSV にする（1日1行、最後に月合計の行）。
+ * 1ファイル＝1店舗の1か月。Excel でそのまま開けるよう、UTF-8（BOM付き）・改行 CRLF。
+ * 金額は桁区切りなしの数値、率は % の数値（例：32.5）、時間は時間単位の小数（例：7.5）
  */
-import { CATS, DOW, MONTHLY_CATS, State, Vendor, breakSplit, breakTotal, calc, monthlyTotal, parseBreaks, splitHours } from "./logic";
-import { isHoliday } from "./shift";
-
-export type ExportKind = "daily" | "monthly" | "expense" | "attendance";
-export const EXPORT_KINDS: { key: ExportKind; label: string; desc: string }[] = [
-  { key: "daily", label: "日別の実績", desc: "1日1行。来客・売上（税込・税抜）・目標・原価・人件費・勤務時間・天候など" },
-  { key: "monthly", label: "月別の集計", desc: "1か月1行。売上・目標達成率・客単価・原価率・人件費率・FL率・月次経費・利益など" },
-  { key: "expense", label: "取引先別の経費", desc: "1件1行。日付・分類・取引先・支払方法・金額（月額の経費は月単位で1行）" },
-  { key: "attendance", label: "人別の勤怠", desc: "1人1日1行。開始・終了・勤務時間（前半・後半）・休憩・人件費" },
-];
-
-const r0 = (v: number) => (Number.isFinite(v) ? Math.round(v) : "");
-const r1 = (v: number) => (Number.isFinite(v) ? Math.round(v * 10) / 10 : "");
-const r2 = (v: number) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : "");
-const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : "");
-const num = (v: unknown) => +(v as number) || 0;
-const hhmm = (h: number) => { if (!h && h !== 0) return ""; const m = Math.round(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`; };
+import { CATS, DOW, State, Vendor, ach, breakSplit, breakTotal, calc, parseBreaks, splitHours } from "./logic";
 
 type Cell = string | number | null | undefined;
 const esc = (v: Cell) => { if (v === null || v === undefined) return ""; const s = String(v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 /** 表を CSV の文字列にする（先頭に BOM） */
 export const toCsv = (head: string[], rows: Cell[][]) => "﻿" + [head, ...rows].map((r) => r.map(esc).join(",")).join("\r\n") + "\r\n";
 
-type StoreMonth = { id: string; name: string; S: State; has: boolean }; // S.month が対象の月
-const dateOf = (month: string, d: number) => `${month}-${String(d).padStart(2, "0")}`;
+const r0 = (v: number) => (Number.isFinite(v) ? Math.round(v) : "");
+const h2 = (v: number) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : "");
+const pc = (v: number) => (Number.isFinite(v) ? Math.round(v * 1000) / 10 : ""); // 比率 → %（小数1桁）
+const div = (a: number, b: number) => (b ? a / b : NaN);
+const num = (v: unknown) => +(v as number) || 0;
+const hhmm = (h: unknown) => { if (h === undefined || h === null || h === "") return ""; const m = Math.round(num(h) * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`; };
 
-/* ---------- 日別の実績 ---------- */
-export const DAILY_HEAD = ["店舗ID", "店舗名", "日付", "年", "月", "日", "曜日", "祝日", "店休日", "天候",
-  "来客_前半", "来客_後半", "来客計", "目標来客",
-  "現計_前半(税込)", "現計_後半(税込)", "信計_前半(税込)", "信計_後半(税込)", "外売り(税込)", "税込売上合計", "8%売上(税込)", "10%売上(税込)",
-  "実績売上(税抜)", "目標売上(税抜)", "目標達成率(%)", "客単価(税抜)", "昨年同日売上(税抜)", "昨年比(%)",
-  ...Object.entries(CATS).filter(([k]) => !MONTHLY_CATS.includes(k)).map(([, v]) => v),
-  "現金経費計", "現金売上(税込)", "送金額", "食材飲料原価", "原価率(%)",
-  "社員人件費", "アルバイト人件費", "人件費計", "人件費率(%)", "FL率(%)",
-  "社員勤務時間", "アルバイト勤務時間", "社員休憩時間", "アルバイト休憩時間"];
-export function dailyRows(list: StoreMonth[]): Cell[][] {
-  const out: Cell[][] = [];
-  list.forEach(({ id, name, S }) => {
-    const c = calc(S), [y, m] = S.month.split("-").map(Number);
-    c.rows.forEach((r) => {
-      const dt = new Date(y, m - 1, r.d), a = r.a as Record<string, unknown>, labor = r.staff + r.ab;
-      out.push([id, name, dateOf(S.month, r.d), y, m, r.d, DOW[r.w], isHoliday(dt) ? "祝" : "", r.cl ? "休" : "", (a.w as string) ?? "",
-        num(a.c1), num(a.c2), r.ac, r0(r.tC),
-        num(a.g1), num(a.g2), num(a.x1), num(a.x2), num(a.o), r.inc, r.hasT ? r.t8 : "", r.hasT ? r.t10 : "",
-        r.as, r0(r.tS), pct(r.as, r.tS), r.ac ? r0(r.as / r.ac) : "", r.hasLy ? r0(r.ly) : "", r.hasLy ? pct(r.as, r.ly) : "",
-        ...Object.keys(CATS).filter((k) => !MONTHLY_CATS.includes(k)).map((k) => r[k]),
-        r.out, r.cash, r.remit, r.food, pct(r.food, r.as),
-        r0(r.staff), r0(r.ab), r0(labor), pct(labor, r.as), pct(r.food + labor, r.as),
-        r2(r.staffH), r2(r.partH), r2(r.staffR), r2(r.partR)]);
-    });
+/** 日計表の画面に出る経費の項目（上から順） */
+const DAY_CATS = ["cf", "cd", "cs", "ch", "co", "rf", "rd", "ro"];
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Col = { h: string; d: (r: any) => Cell; t: Cell };
+
+/** 1店舗・1か月の日計表を CSV にする（S.month が対象の月）。給与・人件費も出す */
+export function dayTableCsv(S: State): string {
+  const c = calc(S), t = c.t, mo = S.month, D = S.data[mo];
+  const x = (r: any, k: string) => num(r.a[k]);
+  const cols: Col[] = [];
+  const add = (h: string, d: (r: any) => Cell, tot: Cell = "") => cols.push({ h, d, t: tot });
+  const half = (h: string, k1: string, k2: string, f: (r: any, k: string) => Cell, tf: (k: string) => Cell) => { add(h + "_前半", (r) => f(r, k1), tf(k1)); add(h + "_後半", (r) => f(r, k2), tf(k2)); };
+  const ly = (v: number) => (c.hasLy ? r0(v) : "");
+
+  // 表の上の見出し
+  add("日付", (r) => `${mo}-${String(r.d).padStart(2, "0")}`, "月合計");
+  add("曜日", (r) => DOW[r.w]);
+  add("店休日", (r) => (r.cl ? "休" : ""));
+  add("天候", (r) => (r.a.w as string) ?? "");
+  // 来客
+  add("目標来客", (r) => (r.cl ? "休" : r0(r.tC)), r0(t.tC));
+  half("来客", "c1", "c2", (r, k) => x(r, k), (k) => t[k]);
+  add("実績来客", (r) => r.ac, t.ac);
+  add("来客達成率(%)", (r) => pc(ach(r.ac, r.tC)), pc(ach(t.ac, t.doneC)));
+  half("昨年来客", "lyc1", "lyc2", (r, k) => (r.hasLy ? r0(r[k]) : ""), (k) => ly(t[k]));
+  add("昨年来客計", (r) => (r.hasLy ? r0(r.lyc) : ""), ly(t.lyc));
+  add("昨年来客対比(%)", (r) => pc(ach(r.ac, r.lyc)), pc(ach(t.ac, t.doneLyc)));
+  // 売上
+  add("目標売上(税抜)", (r) => (r.cl ? "休" : r0(r.tS)), r0(t.tS));
+  half("現計(税込)", "g1", "g2", (r, k) => x(r, k), (k) => t[k]);
+  half("信計(税込)", "x1", "x2", (r, k) => x(r, k), (k) => t[k]);
+  add("売上計(税込)_前半", (r) => x(r, "g1") + x(r, "x1"), t.g1 + t.x1);
+  add("売上計(税込)_後半", (r) => x(r, "g2") + x(r, "x2"), t.g2 + t.x2);
+  add("外売り(税込)", (r) => x(r, "o"), t.o);
+  add("税込売上合計", (r) => r.inc, t.inc);
+  add("8%売上(税込)", (r) => (r.a.t8 === undefined || r.a.t8 === "" ? "" : x(r, "t8")), t.t8);
+  add("10%売上(税込)", (r) => (r.a.t10 === undefined || r.a.t10 === "" ? "" : x(r, "t10")), t.t10);
+  add("実績売上(税抜)", (r) => r.as, t.as);
+  add("売上達成率(%)", (r) => pc(ach(r.as, r.tS)), pc(ach(t.as, t.doneS)));
+  half("昨年売上(税抜)", "ly1", "ly2", (r, k) => (r.hasLy ? r0(r[k]) : ""), (k) => ly(t[k]));
+  add("昨年売上計", (r) => (r.hasLy ? r0(r.ly) : ""), ly(t.ly));
+  add("昨年売上対比(%)", (r) => pc(ach(r.as, r.ly)), pc(ach(t.as, t.doneLy)));
+  // 客単価
+  add("客単価(税抜)", (r) => (r.ac && r.as ? r0(r.as / r.ac) : ""), r0(div(t.as, t.ac)));
+  const du = (g: number, cc: number) => r0(div(g * c.tx, cc));
+  add("詳細客単価_前半", (r) => du(x(r, "g1") + x(r, "x1"), x(r, "c1")), du(t.g1 + t.x1, t.c1));
+  add("詳細客単価_後半", (r) => du(x(r, "g2") + x(r, "x2"), x(r, "c2")), du(t.g2 + t.x2, t.c2));
+  add("昨年客単価_前半", (r) => (r.hasLy ? r0(div(r.ly1, r.lyc1)) : ""), c.hasLy ? r0(div(t.ly1, t.lyc1)) : "");
+  add("昨年客単価_後半", (r) => (r.hasLy ? r0(div(r.ly2, r.lyc2)) : ""), c.hasLy ? r0(div(t.ly2, t.lyc2)) : "");
+  add("昨年客単価計", (r) => (r.hasLy ? r0(div(r.ly, r.lyc)) : ""), c.hasLy ? r0(div(t.ly, t.lyc)) : "");
+  // 現金
+  add("現金経費計", (r) => r.out, t.out);
+  add("現金売上(税込)", (r) => r.cash, t.cash);
+  add("送金金額", (r) => r.remit, t.remit);
+  // 経費（取引先ごと → 合計）
+  DAY_CATS.forEach((cat) => {
+    const vv = (D?.vends?.[cat] ?? []) as Vendor[];
+    vv.forEach((v) => { const k = cat + "_" + v.id; add(`${CATS[cat]}_${v.n}`, (r) => (r.a[k] === undefined || r.a[k] === "" ? "" : x(r, k)), c.rows.reduce((q: number, r: any) => q + x(r, k), 0)); });
+    add(`${CATS[cat]}_合計`, (r) => r[cat], t[cat]);
   });
-  return out;
-}
-
-/* ---------- 月別の集計 ---------- */
-export const MONTHLY_HEAD = ["店舗ID", "店舗名", "年月", "年", "月", "暦日数", "営業日数", "入力済みの日数",
-  "来客計", "目標来客", "税込売上合計", "実績売上(税抜)", "目標売上(税抜)", "目標達成率(%)", "客単価(税抜)", "目標客単価", "昨年同月売上(税抜)", "昨年比(%)",
-  "食材飲料原価", "原価率(%)", "目標原価率(%)", "社員人件費", "アルバイト人件費", "人件費計", "人件費率(%)", "目標人件費率(%)", "FL率(%)",
-  ...MONTHLY_CATS.map((k) => CATS[k] + "(月額)"), "経費合計", "利益", "利益率(%)", "社員勤務時間", "アルバイト勤務時間"];
-export function monthlyRows(list: StoreMonth[]): Cell[][] {
-  return list.map(({ id, name, S, has }) => {
-    const c = calc(S), t = c.t, [y, m] = S.month.split("-").map(Number), D = S.data[S.month];
-    const labor = t.staff + t.ab, mon = MONTHLY_CATS.map((k) => monthlyTotal(D, k)), cost = t.cost - MONTHLY_CATS.reduce((q, k) => q + t[k], 0) + mon.reduce((a, b) => a + b, 0);
-    if (!has) return [id, name, S.month, y, m, c.n, c.N, 0, ...Array(MONTHLY_HEAD.length - 8).fill("")];
-    return [id, name, S.month, y, m, c.n, c.N, c.last,
-      t.ac, S.custT, t.inc, t.as, S.salesT, pct(t.as, S.salesT), t.ac ? r0(t.as / t.ac) : "", S.unitT, c.hasLy ? r0(t.ly) : "", c.hasLy ? pct(t.as, t.ly) : "",
-      t.food, pct(t.food, t.as), S.foodT, r0(t.staff), r0(t.ab), r0(labor), pct(labor, t.as), S.laborT, pct(t.food + labor, t.as),
-      ...mon, r0(cost), r0(t.as - cost), pct(t.as - cost, t.as), r2(t.staffH), r2(t.partH)];
-  });
-}
-
-/* ---------- 取引先別の経費 ---------- */
-export const EXPENSE_HEAD = ["店舗ID", "店舗名", "年月", "日付", "曜日", "分類コード", "分類", "区分", "取引先", "支払方法", "金額"];
-export function expenseRows(list: StoreMonth[]): Cell[][] {
-  const out: Cell[][] = [];
-  list.forEach(({ id, name, S }) => {
-    const D = S.data[S.month];
-    if (!D) return;
-    const [y, m] = S.month.split("-").map(Number), n = new Date(y, m, 0).getDate();
-    Object.keys(CATS).forEach((cat) => {
-      const vs = (D.vends?.[cat] ?? []) as Vendor[];
-      const kind = MONTHLY_CATS.includes(cat) ? "月額" : cat.startsWith("c") ? "現金" : "掛け払い";
-      if (MONTHLY_CATS.includes(cat)) {
-        vs.forEach((v) => { const amt = D.monthly?.[cat + "_" + v.id]; if (amt !== undefined && amt !== null && num(amt) !== 0) out.push([id, name, S.month, "", "", cat, CATS[cat], kind, v.n, v.pm ?? "", num(amt)]); });
-        return;
-      }
-      for (let d = 1; d <= n; d++) {
-        const a = D.days[d] ?? {};
-        vs.forEach((v) => { const amt = num(a[cat + "_" + v.id]); if (amt) out.push([id, name, S.month, dateOf(S.month, d), DOW[new Date(y, m - 1, d).getDay()], cat, CATS[cat], kind, v.n, v.pm ?? (kind === "現金" ? "現金" : ""), amt]); });
-      }
-    });
-  });
-  return out;
-}
-
-/* ---------- 人別の勤怠 ---------- */
-export const ATTEND_HEAD = ["店舗ID", "店舗名", "日付", "曜日", "区分", "氏名", "開始", "終了", "勤務時間(休憩除く)", "前半(22時まで)", "後半(22時以降)", "休憩時間", "時給", "人件費"];
-export function attendanceRows(list: StoreMonth[]): Cell[][] {
-  const out: Cell[][] = [];
-  list.forEach(({ id, name, S }) => {
-    const D = S.data[S.month];
-    if (!D) return;
-    const c = calc(S), [y, m] = S.month.split("-").map(Number);
-    c.rows.forEach((r) => {
-      const a = r.a as Record<string, unknown>;
-      const one = (pre: "s" | "p", p: { id: number; n: string; w?: number }, cost: number) => {
-        const ws = num(a[pre + p.id + "st"]), we = num(a[pre + p.id + "en"]);
-        if (!(we > ws) && !a[pre + p.id + "st"]) return;
-        const sh = splitHours(ws, we), brs = parseBreaks(a[pre + p.id + "br"]), bs = breakSplit(brs, ws, we);
-        const f = Math.max(0, sh.f - bs.f), b = Math.max(0, sh.b - bs.b);
-        out.push([id, name, dateOf(S.month, r.d), DOW[r.w], pre === "s" ? "社員" : "アルバイト", p.n, hhmm(ws), hhmm(we), r2(f + b), r2(f), r2(b), r2(breakTotal(brs)), pre === "p" ? p.w ?? "" : "", r0(cost)]);
+  add("当日飲食原価率(%)", (r) => pc(div(r.food, r.as)), pc(div(t.food, t.as)));
+  // 勤怠（社員 → アルバイト）
+  (["st", "pt"] as const).forEach((kind) => {
+    const L = kind === "st" ? S.staffs : S.parts, pre = kind === "st" ? "s" : "p", kn = kind === "st" ? "社員" : "アルバイト";
+    const key = kind === "st" ? "staff" : "ab", hk = kind === "st" ? "staffH" : "partH", hr = kind === "st" ? "staffR" : "partR";
+    L.forEach((m) => {
+      const q = (kind === "st" ? c.st[m.id] : c.pt[m.id]) as { h: number; cost: number; rest: number; ot?: number; d?: number } | undefined;
+      const sk = pre + m.id + "st", ek = pre + m.id + "en", bk = pre + m.id + "br", nm = `${kn}_${m.n}`;
+      const work = (r: any) => {
+        const ws = x(r, sk), we = x(r, ek);
+        if (r.a[sk] === undefined || r.a[sk] === "" || !(we > ws)) return "";
+        const sh = splitHours(ws, we), bs = breakSplit(parseBreaks(r.a[bk]), ws, we);
+        return h2(Math.max(0, sh.f - bs.f) + Math.max(0, sh.b - bs.b));
       };
-      S.staffs.forEach((p) => one("s", p, r.sc[p.id] ?? 0));
-      S.parts.forEach((p) => one("p", p, (r.pcs[p.id]?.f ?? 0) + (r.pcs[p.id]?.b ?? 0)));
+      add(nm + "_開始時間", (r) => hhmm(r.a[sk]));
+      add(nm + "_終了時間", (r) => hhmm(r.a[ek]));
+      add(nm + "_勤務時間", work, h2(q?.h ?? 0));
+      add(nm + "_休憩時間", (r) => { const b = breakTotal(parseBreaks(r.a[bk])); return b ? h2(b) : ""; }, h2(q?.rest ?? 0));
+      if (kind === "st") add(nm + "_給与", (r) => r0(r.sc[m.id] || 0), r0(q?.cost ?? 0));
+      else { add(nm + "_給与_前半", (r) => r0(r.pcs[m.id]?.f || 0)); add(nm + "_給与_後半", (r) => r0(r.pcs[m.id]?.b || 0), r0(q?.cost ?? 0)); }
     });
+    add(kn + "人件費", (r) => r0(r[key]), r0(t[key]));
+    add(kn + "_前半の合計勤務時間", (r) => h2(r[hk + "f"]), h2(t[hk + "f"]));
+    add(kn + "_後半の合計勤務時間", (r) => h2(r[hk + "b"]), h2(t[hk + "b"]));
+    add(kn + "合計勤務時間", (r) => h2(r[hk]), h2(t[hk]));
+    add(kn + "合計休憩時間", (r) => h2(r[hr]), h2(t[hr]));
+    add(kn + "人件費率(%)", (r) => pc(div(r[key], r.as)), pc(div(t[key], t.as)));
   });
-  return out;
-}
+  add("人件費計", (r) => r0(r.staff + r.ab), r0(t.staff + t.ab));
+  add("人件費率(%)", (r) => pc(div(r.staff + r.ab, r.as)), pc(div(t.staff + t.ab, t.as)));
 
-export function buildExport(kind: ExportKind, list: StoreMonth[]): string {
-  if (kind === "daily") return toCsv(DAILY_HEAD, dailyRows(list));
-  if (kind === "monthly") return toCsv(MONTHLY_HEAD, monthlyRows(list));
-  if (kind === "expense") return toCsv(EXPENSE_HEAD, expenseRows(list));
-  return toCsv(ATTEND_HEAD, attendanceRows(list));
+  return toCsv(cols.map((k) => k.h), [...c.rows.map((r: any) => cols.map((k) => k.d(r))), cols.map((k) => k.t)]);
 }
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+/** ファイル名に使えない文字を除く */
+export const safeName = (s: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").trim() || "店舗";
+/** 1店舗・1か月のファイル名（例：南柏店_日計表_2026-11.csv） */
+export const dayTableFile = (store: string, month: string) => `${safeName(store)}_日計表_${month}.csv`;
+
 /** from〜to の "YYYY-MM"（最大36か月） */
 export function monthsBetween(from: string, to: string): string[] {
   const [fy, fm] = from.split("-").map(Number), [ty, tm] = to.split("-").map(Number);

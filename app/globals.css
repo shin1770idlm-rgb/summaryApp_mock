@@ -850,3 +850,15 @@ main.full{max-width:none}
 .exp-k input{width:auto;margin:3px 0 0}
 .exp-k b{display:block;font-size:15px}.exp-k small{display:block;font-size:12px;color:var(--mute);line-height:1.45;margin-top:2px}
 .exp-preset button{font-size:13px;padding:5px 12px}
+/* 年間一覧 */
+.annual h3{margin:16px 0 6px;font-size:15px}
+.antable{min-width:980px}
+.antable td.c{min-width:88px}
+.antable .rt{font-size:10px;font-weight:400;color:var(--mute)}
+.antable td.b{font-weight:700}
+.antable td.ok{color:#15803d}.antable td.ng{color:#b91c1c}
+.antable td.none{color:var(--mute);text-align:center}
+.antable tbody tr,.antable tfoot tr{cursor:pointer}
+.antable tr.on td,.antable tr.on th{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.antable tr.cur td{background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.antable tfoot th{text-align:right}

@@ -1,13 +1,12 @@
 "use client";
 import { useState } from "react";
-import { EXPORT_KINDS, ExportKind, monthsBetween } from "@/lib/exportCsv";
+import { monthsBetween } from "@/lib/exportCsv";
 
 const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
 /** データ出力パネル（本部の全体管理画面のタブ）：日計表の実績を、分析しやすい CSV でダウンロードする */
 export default function ExportPanel({ stores, onUnauthorized }: { stores: { id: string; name: string }[]; onUnauthorized: () => void }) {
   const now = new Date();
-  const [kind, setKind] = useState<ExportKind>("daily");
   const [from, setFrom] = useState(ym(new Date(now.getFullYear(), now.getMonth() - 2, 1)));
   const [to, setTo] = useState(ym(now));
   const [store, setStore] = useState("all");
@@ -29,11 +28,12 @@ export default function ExportPanel({ stores, onUnauthorized }: { stores: { id: 
     if (n > 36) { setMsg("一度に出力できるのは36か月までです。"); return; }
     setBusy(true); setMsg("");
     try {
-      const r = await fetch(`/api/admin/export?kind=${kind}&from=${from}&to=${to}&store=${encodeURIComponent(store)}`, { cache: "no-store", credentials: "same-origin" });
+      const r = await fetch(`/api/admin/export?from=${from}&to=${to}&store=${encodeURIComponent(store)}`, { cache: "no-store", credentials: "same-origin" });
       if (r.status === 401) { onUnauthorized(); return; }
+      if (r.status === 404) { setMsg("選んだ期間・店舗に、入力された日計表がありません。"); return; }
       if (!r.ok) { setMsg("出力できませんでした。"); return; }
       const cd = r.headers.get("Content-Disposition") ?? "", m = /filename\*=UTF-8''([^;]+)/.exec(cd);
-      const name = m ? decodeURIComponent(m[1]) : "export.csv";
+      const name = m ? decodeURIComponent(m[1]) : "nikkei.csv";
       const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
       a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
@@ -43,14 +43,6 @@ export default function ExportPanel({ stores, onUnauthorized }: { stores: { id: 
 
   return (
       <section className="exp">
-        <h2>出力するデータ</h2>
-        <div className="exp-kinds">{EXPORT_KINDS.map((k) => (
-          <label key={k.key} className={"exp-k" + (kind === k.key ? " on" : "")}>
-            <input type="radio" name="kind" checked={kind === k.key} onChange={() => setKind(k.key)} />
-            <span><b>{k.label}</b><small>{k.desc}</small></span>
-          </label>
-        ))}</div>
-
         <h2>期間と店舗</h2>
         <div className="acc-bar">
           <label className="inline">から<input type="month" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
@@ -63,11 +55,11 @@ export default function ExportPanel({ stores, onUnauthorized }: { stores: { id: 
           <button onClick={() => preset("3")}>直近3か月</button><button onClick={() => preset("12")}>直近12か月</button><button onClick={() => preset("fy")}>今年度（4月〜3月）</button>
         </div>
         <div className="tools"><button className="primary" disabled={busy} onClick={download}>{busy ? "作成中…" : "CSVをダウンロード"}</button></div>
-        {msg && <div className={/できません|選んで|まで/.test(msg) ? "warn" : "okmsg"}>{msg}</div>}
+        {msg && <div className={/できません|選んで|まで|ありません/.test(msg) ? "warn" : "okmsg"}>{msg}</div>}
         <p className="note">
-          CSV は「1行1件」の形（日別なら1日1行、勤怠なら1人1日1行）で、店舗ID・日付・年・月・曜日などの列が付いているので、Excel のピボットテーブルや BI ツールでそのまま集計できます。
-          文字コードは UTF-8（BOM付き）で、Excel でダブルクリックして開けます。金額は桁区切りなしの数値、率は % の数値（例：32.5）、時間は時間単位の小数（例：7.5）です。
-          売上・原価・人件費の計算は日計表と同じです（会社設定・社員給与ページの給与・食材管理の単価を使います）。月額の経費（固定費・光熱費・広告費・店舗衛生管理費）は「月別の集計」と「取引先別の経費」に入ります。出力は操作ログに記録します。
+          日計表を、画面と同じ項目・同じ並び・同じ名前のまま CSV にします。1日が1行で、最後の行が月合計です（前半・後半のある項目は「_前半」「_後半」の2列、取引先・社員・アルバイトは1人・1社ごとの列になります）。
+          1ファイルは1店舗の1か月分で、複数の店舗・月を選ぶと zip にまとめてダウンロードします。入力のない月は出力しません。
+          文字コードは UTF-8（BOM付き）で、Excel でダブルクリックして開けます。金額は桁区切りなしの数値、率は % の数値（例：32.5）、時間は時間単位の小数（例：7.5）です。給与・人件費も含みます。出力は操作ログに記録します。
         </p>
       </section>
   );
