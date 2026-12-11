@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { CATS, Calc, DOW, PM_CATS, State, ach, breakTotal, hn, parseBreaks, pct, yen } from "@/lib/logic";
 import NumInput from "./NumInput";
 import { FitText, VendorName } from "./VendorName";
@@ -222,8 +222,8 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
     ...(hideLabor ? [] : [C("人件費率", (r) => rate(r.as ? (r.staff + r.ab) / r.as : NaN, r.as > 0, S.laborT), rate(t.as ? (t.staff + t.ab) / t.as : NaN, t.as > 0, S.laborT), !showPay)]),
   ];
 
-  const head = (label: string, cell: (r: any) => ReactNode, isDate = true) => ( // eslint-disable-line @typescript-eslint/no-explicit-any
-    <tr><th colSpan={3} className={isDate ? "dh" : undefined}>{label}</th>
+  const head = (label: string, cell: (r: any) => ReactNode, isDate = true, cls?: string) => ( // eslint-disable-line @typescript-eslint/no-explicit-any
+    <tr className={cls}><th colSpan={3} className={isDate ? "dh" : undefined}>{label}</th>
       {c.rows.map((r) => <th key={r.d} className={(isDate ? "dh " : "") + wk(r.w)}>{cell(r)}</th>)}
       <th className="tot">{label === "日付" ? "月合計" : ""}</th></tr>
   );
@@ -241,6 +241,25 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
     setW(el.scrollWidth);
     return () => ro.disconnect();
   }, []);
+  /**
+   * Enter で、同じ日の次の入力欄（下の行）へ移る。Shift+Enter で前の入力欄へ。
+   * 日本語入力の変換を確定する Enter では動かない
+   */
+  const onEnter = (e: KeyboardEvent<HTMLTableElement>) => {
+    if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
+    const el = e.target as HTMLElement;
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement)) return;
+    const td = el.closest("td[data-d]") as HTMLElement | null, tbl = tblRef.current;
+    if (!td || !tbl) return;
+    const list = Array.from(tbl.querySelectorAll<HTMLElement>(`td[data-d="${td.dataset.d}"] input, td[data-d="${td.dataset.d}"] select`))
+      .filter((x) => !(x as HTMLInputElement).disabled && !(x as HTMLInputElement).readOnly && (x as HTMLInputElement).type !== "checkbox" && x.offsetParent !== null);
+    const i = list.indexOf(el), next = list[i + (e.shiftKey ? -1 : 1)];
+    e.preventDefault();
+    if (!next) { el.blur(); return; }
+    next.focus();
+    if (next instanceof HTMLInputElement) next.select();
+    next.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
   const sync = (from: "top" | "bot") => () => {
     const a = from === "top" ? topRef.current : botRef.current, b = from === "top" ? botRef.current : topRef.current;
     if (a && b && b.scrollLeft !== a.scrollLeft) b.scrollLeft = a.scrollLeft;
@@ -250,15 +269,15 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
     <div className="tblbox">
       <div className="topscroll" ref={topRef} onScroll={sync("top")}><div style={{ width: w, height: 1 }} /></div>
       <div className="wrap" ref={botRef} onScroll={sync("bot")}>
-        <table ref={tblRef} style={{ tableLayout: "fixed", width: COL_L1 + COL_L2 + COL_DAY * c.rows.length + COL_TOT }}>
+        <table ref={tblRef} onKeyDown={onEnter} style={{ tableLayout: "fixed", width: COL_L1 + COL_L2 + COL_DAY * c.rows.length + COL_TOT }}>
           <colgroup>
             <col style={{ width: COL_L1 }} /><col style={{ width: COL_L2A }} /><col style={{ width: COL_L2B }} />
             {c.rows.map((r) => <col key={r.d} style={{ width: COL_DAY }} />)}
             <col style={{ width: COL_TOT }} />
           </colgroup>
           <thead>
-            {head("日付", (r) => `${mo}/${r.d}`)}
-            {head("曜日", (r) => DOW[r.w])}
+            {head("日付", (r) => `${mo}/${r.d}`, true, "hd1")}
+            {head("曜日", (r) => DOW[r.w], true, "hd2")}
             {head("店休日", (r) => <input type="checkbox" checked={r.cl} onChange={(e) => setClosed(r.d, e.target.checked)} />, false)}
             {head("天候", (r) => (
               <select value={(r.a.w as string) ?? ""} onChange={(e) => setVal(r.d, "w", e.target.value)}>
@@ -281,7 +300,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
                   ) : (
                     <th colSpan={3}>{s.label}</th>
                   )}
-                  {c.rows.map((r) => <td key={r.d} className={wk(r.w)}>{s.cell?.(r)}</td>)}
+                  {c.rows.map((r) => <td key={r.d} data-d={r.d} className={wk(r.w)}>{s.cell?.(r)}</td>)}
                   <td className="tot">{s.tot}</td>
                 </tr>
               ),

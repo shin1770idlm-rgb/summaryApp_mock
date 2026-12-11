@@ -120,7 +120,7 @@ export default function AdminPage() {
   }
   return (
     <main className="wide">
-      <div className="top"><h1>本部（全体管理）</h1><div className="topbtns"><a className="btnlink" href="/admin/accounting">経理管理</a><a className="btnlink" href="/admin/tax">税理士提出</a><a className="btnlink" href="/admin/ingredients">食材管理</a><a className="btnlink" href="/admin/employees">社員給与</a><a className="btnlink" href="/admin/audit">操作ログ</a><button onClick={logout}>ログアウト</button></div></div>
+      <div className="top"><h1>本部（全体管理）</h1><div className="topbtns"><a className="btnlink" href="/admin/accounting">経理管理</a><a className="btnlink" href="/admin/tax">税理士提出</a><a className="btnlink" href="/admin/export">データ出力</a><a className="btnlink" href="/admin/ingredients">食材管理</a><a className="btnlink" href="/admin/employees">社員給与</a><a className="btnlink" href="/admin/audit">操作ログ</a><button onClick={logout}>ログアウト</button></div></div>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === "dash"} className={tab === "dash" ? "on" : ""} onClick={() => setTab("dash")}>ダッシュボード</button>
         <button role="tab" aria-selected={tab === "stores"} className={tab === "stores" ? "on" : ""} onClick={() => setTab("stores")}>店舗管理（{stores.length}）</button>

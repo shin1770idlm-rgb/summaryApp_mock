@@ -834,3 +834,19 @@ main.full{max-width:none}
 @media (max-width:1380px){.sx table.shift.mg{min-width:1350px}}
 .sx .shift td .h,.sx .shift td .tiny{line-height:1.15}
 .sx .shift tbody td.h{font-size:12px;line-height:1.05}.sx .shift tbody td.h small{font-size:10px}
+/* 日計表：日付と曜日の行を上に固定し、表の中で縦にスクロールする（左の項目名の列も固定のまま） */
+.tblbox .wrap{overflow:auto;max-height:calc(100vh - 110px);overscroll-behavior:contain}
+.tblbox thead tr.hd1 th,.tblbox thead tr.hd2 th{position:sticky;z-index:4;background-color:var(--card);box-sizing:border-box}
+.tblbox thead tr.hd1 th{top:0;height:28px}
+.tblbox thead tr.hd2 th{top:28px;height:26px}
+.tblbox thead tr.hd1 th:first-child,.tblbox thead tr.hd2 th:first-child{left:0;z-index:6}
+.tblbox thead tr.hd1 th.sat,.tblbox thead tr.hd1 th.sun,.tblbox thead tr.hd2 th.sat,.tblbox thead tr.hd2 th.sun{background-color:color-mix(in srgb,var(--line) 25%,var(--card))}
+.tblbox thead tr.hd2 th{box-shadow:0 1px 0 var(--line)}
+.tblbox td input:focus,.tblbox td select:focus{outline:2px solid #f2d98d;outline-offset:-1px}
+/* データ出力 */
+.exp-kinds{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:8px;text-align:left;margin-bottom:10px}
+.exp-k{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:10px;cursor:pointer;margin:0}
+.exp-k.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.exp-k input{width:auto;margin:3px 0 0}
+.exp-k b{display:block;font-size:15px}.exp-k small{display:block;font-size:12px;color:var(--mute);line-height:1.45;margin-top:2px}
+.exp-preset button{font-size:13px;padding:5px 12px}
