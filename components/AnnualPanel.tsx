@@ -17,9 +17,9 @@ function Cells({ s }: { s: AnnualSum | AnnualCell }) {
   if (!s || ("n" in s && !s.n)) return <td className="c none" colSpan={8}>日計表なし</td>;
   const p = s.sales - s.cost;
   return <>
-    <td className="c">{yen(s.sales)}</td>
+    <td className="c">{yen(s.sales)}<div className="rt">税込 {yen(s.inc)}</div></td>
     <td className="c">{yen(s.cust)}</td>
-    <td className="c">{s.cust ? yen(s.sales / s.cust) : "–"}</td>
+    <td className="c">{s.cust ? yen(s.sales / s.cust) : "–"}{s.cust ? <div className="rt">税込 {yen(s.inc / s.cust)}</div> : null}</td>
     <td className="c">{yen(s.food)}<div className="rt">{rate(s.food, s.sales)}</div></td>
     <td className="c">{yen(s.shoku)}<div className="rt">{rate(s.shoku, s.sales)}</div></td>
     <td className="c">{yen(s.drink)}<div className="rt">{rate(s.drink, s.sales)}</div></td>
@@ -27,7 +27,7 @@ function Cells({ s }: { s: AnnualSum | AnnualCell }) {
     <td className={"c b " + (s.sales ? (p >= 0 ? "ok" : "ng") : "")}>{rate(p, s.sales)}<div className="rt">{yen(p)}円</div></td>
   </>;
 }
-const HEAD = <><th>売上(税抜)</th><th>来客</th><th>客単価</th><th>総飲食原価<div className="rt">原価率</div></th><th>食材原価<div className="rt">原価率</div></th><th>飲料原価<div className="rt">原価率</div></th><th>人件費<div className="rt">人件費率</div></th><th>利益率<div className="rt">利益</div></th></>;
+const HEAD = <><th>売上(税抜)<div className="rt">税込</div></th><th>来客</th><th>客単価(税抜)<div className="rt">税込</div></th><th>総飲食原価<div className="rt">原価率</div></th><th>食材原価<div className="rt">原価率</div></th><th>飲料原価<div className="rt">原価率</div></th><th>人件費<div className="rt">人件費率</div></th><th>利益率<div className="rt">利益</div></th></>;
 
 /** 年間一覧（本部の全体管理画面のタブ）：全店舗の年間の売上・来客・客単価・原価・人件費・利益率 */
 export default function AnnualPanel({ onUnauthorized }: { onUnauthorized: () => void }) {
@@ -98,7 +98,7 @@ export default function AnnualPanel({ onUnauthorized }: { onUnauthorized: () => 
           </table>
         </div>
         <p className="note">
-          売上は税抜。総飲食原価＝食材原価＋飲料原価（現金・掛け払いの仕入れの合計）、率はいずれも売上に対する割合です。人件費は社員・アルバイトの合計、利益＝売上−経費合計（仕入れ・消耗品・その他・人件費・月額の経費）で、日計表・ダッシュボードと同じ計算です。
+          売上・客単価は税抜で、下の小さい数字が税込です（税込は日計表の 8%・10%売上(税込) を入力した日はその合計、ほかの日は 税込売上合計）。総飲食原価＝食材原価＋飲料原価（現金・掛け払いの仕入れの合計）、率はいずれも売上に対する割合です。人件費は社員・アルバイトの合計、利益＝売上−経費合計（仕入れ・消耗品・その他・人件費・月額の経費）で、日計表・ダッシュボードと同じ計算です。
           月額の経費は、その月の入力済みの日数の割合で日割りしています。日計表のない月は合計に含めません。行をクリックすると、その店舗の月別の内訳を表示します。
         </p>
       </>}
