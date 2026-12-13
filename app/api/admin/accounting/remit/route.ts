@@ -1,6 +1,6 @@
 import { State, calc, ensureMonth, initialState } from "@/lib/logic";
 import { Dep, checkDepItems } from "@/lib/remit";
-import { auditReq } from "@/lib/server/audit";
+import { auditReq, auditView } from "@/lib/server/audit";
 import { configError } from "@/lib/server/guard";
 import { json } from "@/lib/server/http";
 import { pipeline } from "@/lib/server/redis";
@@ -46,6 +46,7 @@ export async function GET(req: Request) {
       }
       return { id: s.id, name: s.name, has: !!cur, days, closed, dep };
     });
+    await auditView(req, "送金一覧", month);
     return json({ month, n, stores: out });
   } catch {
     return json({ error: "redis_error" }, 502);

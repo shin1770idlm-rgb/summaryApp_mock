@@ -11,10 +11,15 @@ export const WINDOW = 15 * 60;
 export type Limit = { key: string; max: number };
 const K = (k: string) => P + "rl:" + k;
 
-/** 接続元の IP アドレス（Vercel などでは x-forwarded-for の先頭） */
+/**
+ * 接続元の IP アドレス（ハッシュにして使う）。
+ * 利用者が自由に書ける x-forwarded-for の先頭は信用しない。Vercel が付ける x-vercel-forwarded-for → x-real-ip →
+ * x-forwarded-for の最後（いちばん近いプロキシが付けた値）の順に使う
+ */
 export function clientIp(req: Request): string {
   const xf = req.headers.get("x-forwarded-for");
-  const ip = (xf ? xf.split(",")[0] : req.headers.get("x-real-ip") || "").trim() || "unknown";
+  const last = xf ? xf.split(",").map((x) => x.trim()).filter(Boolean).pop() : "";
+  const ip = (req.headers.get("x-vercel-forwarded-for")?.split(",")[0] || req.headers.get("x-real-ip") || last || "").trim() || "unknown";
   return createHash("sha256").update(ip).digest("hex").slice(0, 24);
 }
 
@@ -32,6 +37,20 @@ export async function recordFail(limits: Limit[]): Promise<void> {
 /** 成功したら、その人の失敗回数を消す */
 export async function clearFails(keys: string[]): Promise<void> {
   if (keys.length) await pipeline(keys.map((k) => ["DEL", K(k)]));
+}
+/** 失敗回数（期限内） */
+export async function failCount(key: string): Promise<number> {
+  const [n] = await pipeline([["GET", K(key)]]);
+  return Number(n) || 0;
+}
+/**
+ * 全体の失敗が多いときは、止めずに遅らせる（ほかの人がわざと失敗を重ねても、正しい人がログインできなくならないように）。
+ * from 回を超えたら、1回ごとに 1 秒ずつ（最大 maxSec 秒）待ってから受け付ける
+ */
+export async function slowDown(key: string, from: number, maxSec = 5): Promise<void> {
+  const n = await failCount(key).catch(() => 0);
+  if (n <= from) return;
+  await new Promise((r) => setTimeout(r, Math.min(maxSec, n - from) * 1000));
 }
 /** 止めているときの返事（429） */
 export const lockedMsg = (sec: number) => ({ error: "locked", retryAfter: sec, message: `失敗が続いたため、しばらく受け付けません。約${Math.ceil(sec / 60)}分後にもう一度お試しください。` });

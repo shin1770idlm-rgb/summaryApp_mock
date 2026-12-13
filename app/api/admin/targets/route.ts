@@ -1,5 +1,5 @@
 import { checkTargets } from "@/lib/targets";
-import { auditReq } from "@/lib/server/audit";
+import { auditReq, auditView } from "@/lib/server/audit";
 import { configError } from "@/lib/server/guard";
 import { json } from "@/lib/server/http";
 import { pipeline, redis } from "@/lib/server/redis";
@@ -28,7 +28,9 @@ export async function GET(req: Request) {
   const month = new URL(req.url).searchParams.get("month") ?? "";
   if (!MONTH.test(month)) return json({ error: "bad_month" }, 400);
   try {
-    return json({ month, stores: await readTargets(await listStores(), month) });
+    const stores = await readTargets(await listStores(), month);
+    await auditView(req, "目標設定", month);
+    return json({ month, stores });
   } catch {
     return json({ error: "redis_error" }, 502);
   }

@@ -1,3 +1,4 @@
+import { auditView } from "@/lib/server/audit";
 import { configError } from "@/lib/server/guard";
 import { json } from "@/lib/server/http";
 import { readAnnual } from "@/lib/server/annual";
@@ -18,6 +19,7 @@ export async function GET(req: Request) {
   if (!MONTH.test(start)) return json({ error: "bad_month" }, 400);
   try {
     const r = await readAnnual(await listStores(), start);
+    await auditView(req, "年間一覧（全店舗）", start);
     return json({ start, ...r });
   } catch {
     return json({ error: "redis_error" }, 502);

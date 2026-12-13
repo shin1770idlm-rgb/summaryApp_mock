@@ -3,7 +3,7 @@ import { json, readJson } from "@/lib/server/http";
 import { verifyPassword } from "@/lib/server/password";
 import { Role, STORE_TTL, readSession, renew, revoke, sessionCookie, storeGen } from "@/lib/server/session";
 import { getStore } from "@/lib/server/stores";
-import { Limit, clearFails, clientIp, lockedFor, lockedMsg, recordFail } from "@/lib/server/ratelimit";
+import { Limit, clearFails, clientIp, lockedFor, lockedMsg, recordFail, slowDown } from "@/lib/server/ratelimit";
 import { audit } from "@/lib/server/audit";
 
 export const dynamic = "force-dynamic";
@@ -20,8 +20,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
   if (!/^[a-z0-9-]{1,40}$/.test(id)) return json({ error: "invalid" }, 401);
   const ip = clientIp(req);
-  const limits: Limit[] = [{ key: `store:${id}:ip:${ip}`, max: 5 }, { key: `store:${id}:all`, max: 30 }];
-  try { const wait = await lockedFor(limits); if (wait) return json(lockedMsg(wait), 429); } catch { return json({ error: "redis_error" }, 502); }
+  // 同じ接続元は5回で止める。全体は30回を超えたら遅らせ、300回で止める（わざと失敗を重ねて正しい人を締め出す攻撃への対策）
+  const limits: Limit[] = [{ key: `store:${id}:ip:${ip}`, max: 5 }, { key: `store:${id}:all`, max: 300 }];
+  try { const wait = await lockedFor(limits); if (wait) return json(lockedMsg(wait), 429); await slowDown(`store:${id}:all`, 30); } catch { return json({ error: "redis_error" }, 502); }
   const b = await readJson(req);
   const gotId = typeof b?.id === "string" ? b.id.trim() : "";
   const pw = typeof b?.password === "string" ? b.password : "";

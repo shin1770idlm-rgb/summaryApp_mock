@@ -6,7 +6,16 @@
 import { CATS, DOW, State, Vendor, ach, breakSplit, breakTotal, calc, parseBreaks, splitHours } from "./logic";
 
 type Cell = string | number | null | undefined;
-const esc = (v: Cell) => { if (v === null || v === undefined) return ""; const s = String(v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+/**
+ * 1セルを CSV にする。文字（取引先名・スタッフ名など）が = + - @ やタブ・改行で始まるときは、
+ * Excel が式として動かさないよう、先頭に ' を付ける（CSV インジェクション対策。数値はそのまま）
+ */
+const esc = (v: Cell) => {
+  if (v === null || v === undefined) return "";
+  let s = String(v);
+  if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
 /** 表を CSV の文字列にする（先頭に BOM） */
 export const toCsv = (head: string[], rows: Cell[][]) => "﻿" + [head, ...rows].map((r) => r.map(esc).join(",")).join("\r\n") + "\r\n";
 

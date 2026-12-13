@@ -25,3 +25,16 @@ export async function auditReq(req: Request, action: string, detail?: string, st
   const { readSession } = await import("./session");
   await audit(req, actorOf(await readSession(req), storeId), action, detail);
 }
+
+/**
+ * 閲覧の記録（売上・利益などを見た画面）。同じ人が同じ画面を30分以内に何度開いても1回だけ記録する（ログがあふれないように）
+ */
+export async function auditView(req: Request, what: string, detail?: string, storeId?: string): Promise<void> {
+  try {
+    const { readSession } = await import("./session");
+    const s = await readSession(req);
+    const who = s.sid ?? clientIp(req);
+    const [ok] = await pipeline([["SET", `nikkei:v1:auditview:${who}:${what}:${detail ?? ""}`.slice(0, 200), "1", "NX", "EX", 1800]]);
+    if (ok === "OK") await audit(req, actorOf(s, storeId), "閲覧：" + what, detail);
+  } catch { /* 記録できなくても続ける */ }
+}
