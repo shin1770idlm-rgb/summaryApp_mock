@@ -21,63 +21,69 @@ const Val = ({ c, k, unit }: { c: TgCell; k: "sales" | "cust" | "unit"; unit: st
   return <>{Number.isFinite(v) ? yen(v) + unit : "–"}{k === "sales" && c.days < c.n ? <small className="tg-part">{c.days}日まで</small> : null}</>;
 };
 
-/** 目標設定（本部の全体管理画面のタブ）：店舗ごとに、昨年・前月・昨年の前月の実績と増減を見ながら、その月の売上・来客・客単価の目標を入れる */
+/** 目標設定（本部の全体管理画面のタブ）：店舗ごとに、昨年・前月・昨年の前月の実績と増減を見ながら、その月の売上・来客・客単価の目標を「編集」から入れる */
 export default function TargetPanel({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [month, setMonth] = useState(() => { const d = new Date(); return ymOf(new Date(d.getFullYear(), d.getMonth() + 1, 1)); }); // 初めは来月
   const [stores, setStores] = useState<TgStore[] | null>(null);
   const [err, setErr] = useState("");
-  const [draft, setDraft] = useState<Record<string, Draft>>({});
+  const [edit, setEdit] = useState<{ id: string; d: Draft } | null>(null); // 編集画面（開いている店舗と入力中の値）
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [emsg, setEmsg] = useState("");
 
-  const load = (m: string) => {
-    setStores(null); setErr(""); setMsg("");
-    fetch(`/api/admin/targets?month=${m}`, { cache: "no-store", credentials: "same-origin" })
+  useEffect(() => {
+    let off = false;
+    setStores(null); setErr(""); setMsg(""); setEdit(null);
+    fetch(`/api/admin/targets?month=${month}`, { cache: "no-store", credentials: "same-origin" })
       .then(async (r) => {
+        if (off) return;
         if (r.status === 401) { onUnauthorized(); return; }
         if (!r.ok) { setErr("読み込めませんでした。"); return; }
-        const L = ((await r.json()) as { stores: TgStore[] }).stores;
-        setStores(L);
-        setDraft(Object.fromEntries(L.map((s) => [s.id, { s: String(s.cur.s || ""), c: String(s.cur.c || ""), u: String(s.cur.u || "") }])));
+        setStores(((await r.json()) as { stores: TgStore[] }).stores);
       })
-      .catch(() => setErr("サーバーに接続できません。"));
-  };
-  useEffect(() => { load(month); }, [month]); // eslint-disable-line react-hooks/exhaustive-deps
+      .catch(() => !off && setErr("サーバーに接続できません。"));
+    return () => { off = true; };
+  }, [month, onUnauthorized]);
+  // Esc で編集画面を閉じる
+  useEffect(() => {
+    if (!edit) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !busy) setEdit(null); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [edit, busy]);
 
   const list = stores ?? [];
   const sug = useMemo(() => Object.fromEntries(list.map((s) => [s.id, suggest(s)])), [list]);
-  const changed = list.filter((s) => { const d = draft[s.id]; return d && (toN(d.s) !== s.cur.s || toN(d.c) !== s.cur.c || toN(d.u) !== s.cur.u || !s.cur.set); });
-  const dirty = list.filter((s) => { const d = draft[s.id]; return d && (toN(d.s) !== s.cur.s || toN(d.c) !== s.cur.c || toN(d.u) !== s.cur.u); });
-  const invalid = changed.filter((s) => { const d = draft[s.id]; return ![d.s, d.c, d.u].every((v) => Number.isFinite(toN(v))); });
-
+  const open = (s: TgStore) => { setEmsg(""); setMsg(""); setEdit({ id: s.id, d: { s: String(s.cur.s || ""), c: String(s.cur.c || ""), u: String(s.cur.u || "") } }); };
   /** 売上・来客を変えたら、客単価は 売上 ÷ 来客 に合わせる（客単価だけ変えたいときは、そのあと客単価を直す） */
-  const edit = (id: string, k: keyof Draft, v: string) => setDraft((D) => {
-    const d = { ...D[id], [k]: v };
-    if (k !== "u") { const s = toN(d.s), c = toN(d.c); if (s && c) d.u = String(Math.round(s / c)); }
-    return { ...D, [id]: d };
-  });
-  const fill = (ids: string[]) => setDraft((D) => {
-    const n = { ...D };
-    ids.forEach((id) => { const g = sug[id]; if (g && Number.isFinite(g.sales)) n[id] = { s: String(g.sales), c: String(g.cust), u: String(g.unit) }; });
-    return n;
+  const change = (k: keyof Draft, v: string) => setEdit((E) => {
+    if (!E) return E;
+    const d = { ...E.d, [k]: v };
+    if (k !== "u") { const a = toN(d.s), b = toN(d.c); if (a && b) d.u = String(Math.round(a / b)); }
+    return { ...E, d };
   });
 
   async function save() {
-    const targets = Object.fromEntries(changed.map((s) => [s.id, { s: toN(draft[s.id].s), c: toN(draft[s.id].c), u: toN(draft[s.id].u) }]));
-    if (!Object.keys(targets).length || invalid.length) return;
-    setBusy(true); setMsg("");
+    if (!edit) return;
+    const t = { s: toN(edit.d.s), c: toN(edit.d.c), u: toN(edit.d.u) };
+    if (![t.s, t.c, t.u].every(Number.isFinite)) { setEmsg("数字を正しく入力してください（0以上の整数）。"); return; }
+    setBusy(true); setEmsg("");
     try {
-      const r = await fetch("/api/admin/targets", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ month, targets }) });
+      const r = await fetch("/api/admin/targets", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ month, targets: { [edit.id]: t } }) });
       if (r.status === 401) { onUnauthorized(); return; }
-      const j = (await r.json().catch(() => ({}))) as { saved?: string[]; failed?: string[] };
-      if (!r.ok) { setMsg("保存できませんでした。"); return; }
-      const nm = (id: string) => list.find((s) => s.id === id)?.name ?? id;
-      setStores((L) => (L ?? []).map((s) => (j.saved?.includes(s.id) ? { ...s, cur: { ...targets[s.id], set: true } } : s)));
-      setMsg(`${jm(month)}の目標を保存しました（${(j.saved ?? []).map(nm).join("・")}）。${j.failed?.length ? `保存できなかった店舗：${j.failed.map(nm).join("・")}（日計表を一度開いてから、もう一度保存してください）` : ""}`);
-    } catch { setMsg("保存できませんでした。"); } finally { setBusy(false); }
+      const j = (await r.json().catch(() => ({}))) as { saved?: string[] };
+      if (!r.ok || !j.saved?.includes(edit.id)) { setEmsg("保存できませんでした。この店舗の日計表を一度開いてから、もう一度保存してください。"); return; }
+      const nm = list.find((s) => s.id === edit.id)?.name ?? "";
+      setStores((L) => (L ?? []).map((s) => (s.id === edit.id ? { ...s, cur: { ...t, set: true } } : s)));
+      setEdit(null);
+      setMsg(`${nm} の${jm(month)}の目標を保存しました。`);
+    } catch { setEmsg("保存できませんでした。"); } finally { setBusy(false); }
   }
 
   const ly = shiftMonth(month, -12), pm = shiftMonth(month, -1), lypm = shiftMonth(month, -13);
+  const es = edit ? list.find((s) => s.id === edit.id) ?? null : null;
+  const eg = es ? sug[es.id] : null;
+  const ets = edit ? toN(edit.d.s) : NaN, etc = edit ? toN(edit.d.c) : NaN, etu = edit ? toN(edit.d.u) : NaN;
   return (
     <section className="tgp">
       <h2>目標設定（{jm(month)}）</h2>
@@ -88,36 +94,28 @@ export default function TargetPanel({ onUnauthorized }: { onUnauthorized: () => 
       </div>
       <p className="sub">
         {jm(month)}の目標を、昨年同月（{jm(ly)}）と、前月（{jm(pm)}）が昨年の前月（{jm(lypm)}）からどれだけ増減したかを見ながら決めます。
-        「目安」は 昨年同月 × 前月の昨年比 です（前月が途中なら同じ日数どうしで比較）。
+        「目安」は 昨年同月 × 前月の昨年比 です（前月が途中なら同じ日数どうしで比較）。目標は各店舗の「編集」から入力します。
       </p>
       {err && <p className="warn">{err}</p>}
       {!stores && !err && <p className="sub">読み込み中…</p>}
+      {msg && <div className="okmsg">{msg}</div>}
       {stores && <>
-        <div className="tools">
-          <button onClick={() => fill(list.map((s) => s.id))} disabled={!list.length}>全店舗に目安を入れる</button>
-          <button className="primary" onClick={save} disabled={busy || !changed.length || invalid.length > 0}>{busy ? "保存中…" : `目標を保存（${changed.length}店舗）`}</button>
-        </div>
-        {invalid.length > 0 && <p className="warn">数字が正しくない店舗があります：{invalid.map((s) => s.name).join("・")}</p>}
-        {msg && <div className={/できません/.test(msg) ? "warn" : "okmsg"}>{msg}</div>}
         {list.length === 0 && <p className="sub">店舗がありません。</p>}
         <div className="tg-list">
           {list.map((s) => {
-            const g = sug[s.id], d = draft[s.id] ?? { s: "", c: "", u: "" };
-            const ts = toN(d.s), tc = toN(d.c), tu = toN(d.u);
+            const g = sug[s.id];
             const pmLyUnit = s.pm && s.pm.lyCust ? s.pm.lySales / s.pm.lyCust : NaN;
-            const rows: { k: "sales" | "cust" | "unit"; label: string; unit: string; pmLy: number; pmV: number; lyV: number; sg: number; tv: number; dk: keyof Draft; step: number }[] = [
-              { k: "sales", label: "売上（税抜）", unit: "円", pmLy: s.pm?.lySales || NaN, pmV: s.pm?.sales ?? NaN, lyV: s.ly?.sales ?? NaN, sg: g.sales, tv: ts, dk: "s", step: 10000 },
-              { k: "cust", label: "来客", unit: "人", pmLy: s.pm?.lyCust || NaN, pmV: s.pm?.cust ?? NaN, lyV: s.ly?.cust ?? NaN, sg: g.cust, tv: tc, dk: "c", step: 10 },
-              { k: "unit", label: "客単価（税抜）", unit: "円", pmLy: pmLyUnit, pmV: unitOf(s.pm), lyV: unitOf(s.ly), sg: g.unit, tv: tu, dk: "u", step: 10 },
+            const rows: { k: "sales" | "cust" | "unit"; label: string; unit: string; pmLy: number; pmV: number; lyV: number; sg: number; tv: number }[] = [
+              { k: "sales", label: "売上（税抜）", unit: "円", pmLy: s.pm?.lySales || NaN, pmV: s.pm?.sales ?? NaN, lyV: s.ly?.sales ?? NaN, sg: g.sales, tv: s.cur.s },
+              { k: "cust", label: "来客", unit: "人", pmLy: s.pm?.lyCust || NaN, pmV: s.pm?.cust ?? NaN, lyV: s.ly?.cust ?? NaN, sg: g.cust, tv: s.cur.c },
+              { k: "unit", label: "客単価（税抜）", unit: "円", pmLy: pmLyUnit, pmV: unitOf(s.pm), lyV: unitOf(s.ly), sg: g.unit, tv: s.cur.u },
             ];
-            const isDirty = dirty.some((x) => x.id === s.id);
             return (
-              <div key={s.id} className={"tg-card" + (isDirty ? " dirty" : "")}>
+              <div key={s.id} className="tg-card">
                 <div className="tg-head">
                   <b>{s.name}</b>
-                  <span className="sub">{s.cur.set ? `保存済みの目標：売上 ${yen(s.cur.s)}円・来客 ${yen(s.cur.c)}人・客単価 ${yen(s.cur.u)}円` : `この月の目標は未設定（今は店舗の目標 売上 ${yen(s.cur.s)}円・来客 ${yen(s.cur.c)}人・客単価 ${yen(s.cur.u)}円 を使用）`}</span>
-                  {isDirty && <span className="tg-mark">未保存</span>}
-                  <button onClick={() => fill([s.id])} disabled={!Number.isFinite(g.sales)}>目安を入れる</button>
+                  <span className={"tg-st" + (s.cur.set ? " set" : "")}>{s.cur.set ? "目標設定済み" : "未設定（店舗の目標を表示中）"}</span>
+                  <button className="primary" onClick={() => open(s)}>編集</button>
                 </div>
                 <div className="wrap">
                   <table className="yrtable tg-table">
@@ -139,22 +137,54 @@ export default function TargetPanel({ onUnauthorized }: { onUnauthorized: () => 
                         <td className="c"><Delta a={r.pmV} b={r.pmLy} unit={r.unit} />{s.pm && s.pm.days < s.pm.n && Number.isFinite(r.pmLy) ? <small className="tg-part">昨年 {yen(r.pmLy)}{r.unit}（{s.pm.days}日まで）</small> : null}</td>
                         <td className="c"><Val c={s.ly} k={r.k} unit={r.unit} /></td>
                         <td className="c tg-sg">{Number.isFinite(r.sg) ? yen(r.sg) + r.unit : "–"}</td>
-                        <td className="c tg-in"><input inputMode="numeric" value={d[r.dk]} onChange={(e) => edit(s.id, r.dk, e.target.value)} aria-label={`${s.name} ${r.label}の目標`} /><span className="u">{r.unit}</span></td>
+                        <td className={"c tg-in tg-v" + (s.cur.set ? "" : " unset")}>{r.tv ? yen(r.tv) + r.unit : "–"}</td>
                         <td className="c"><Delta a={r.tv} b={r.lyV} unit={r.unit} /></td>
                       </tr>
                     ))}</tbody>
                   </table>
                 </div>
-                {Number.isFinite(ts) && Number.isFinite(tc) && tc > 0 && Number.isFinite(tu) && Math.abs(ts / tc - tu) >= tu * 0.01 && <p className="note tg-note">売上 ÷ 来客 は {yen(ts / tc)}円で、客単価の目標（{yen(tu)}円）と違います。</p>}
               </div>
             );
           })}
         </div>
         <p className="note">
-          保存した目標は、その店舗の{jm(month)}の日計表（月の設定・日割り目標・達成率）、シフト表の目標売上、ダッシュボードに使われます。店舗の日計表の「月の設定」から変えた場合も同じ目標が変わります。
-          売上・来客を入力すると、客単価は 売上 ÷ 来客 に自動で合わせます（そのあと客単価だけ直すこともできます）。保存は操作ログに記録します。
+          保存した目標は、その店舗の{jm(month)}の日計表（月の設定・日割り目標・達成率）、シフト表の目標売上、ダッシュボードに使われます。店舗の日計表の「月の設定」から変えた場合も同じ目標が変わります。保存は操作ログに記録します。
         </p>
       </>}
+
+      {edit && es && eg && (
+        <div className="emp-back" onClick={() => !busy && setEdit(null)}>
+          <div className="emp-modal tg-modal" role="dialog" aria-modal="true" aria-label={`${es.name}の目標を編集`} onClick={(e) => e.stopPropagation()}>
+            <h2>{es.name}：{jm(month)}の目標を編集</h2>
+            <table className="yrtable tg-ref">
+              <thead><tr><th className="l">参考</th><th>昨年同月<div className="rt">{jm(ly)}</div></th><th>前月の昨年比</th><th>目安</th></tr></thead>
+              <tbody>
+                {([["sales", "売上（税抜）", "円", es.ly?.sales ?? NaN, es.pm?.sales ?? NaN, es.pm?.lySales || NaN, eg.sales], ["cust", "来客", "人", es.ly?.cust ?? NaN, es.pm?.cust ?? NaN, es.pm?.lyCust || NaN, eg.cust], ["unit", "客単価（税抜）", "円", unitOf(es.ly), unitOf(es.pm), es.pm && es.pm.lyCust ? es.pm.lySales / es.pm.lyCust : NaN, eg.unit]] as const).map(([k, label, u, lyv, pmv, pmly, sg]) => (
+                  <tr key={k}><td className="nm l">{label}</td><td className="c">{Number.isFinite(lyv) ? yen(lyv) + u : "–"}</td><td className="c"><Delta a={pmv} b={pmly} unit={u} /></td><td className="c">{Number.isFinite(sg) ? yen(sg) + u : "–"}</td></tr>
+                ))}
+              </tbody>
+            </table>
+            {eg.basis && <p className="note">目安：{eg.basis}</p>}
+            <div className="tg-form">
+              {([["s", "売上目標（税抜）", "円", ets, es.ly?.sales ?? NaN], ["c", "来客目標", "人", etc, es.ly?.cust ?? NaN], ["u", "客単価目標（税抜）", "円", etu, unitOf(es.ly)]] as const).map(([k, label, u, v, lyv]) => (
+                <label key={k}>
+                  <span className="lb">{label}</span>
+                  <span className="in"><input inputMode="numeric" value={edit.d[k]} onChange={(e) => change(k, e.target.value)} autoFocus={k === "s"} /><span className="u">{u}</span></span>
+                  <span className="cmp">{Number.isFinite(v) ? <>{yen(v)}{u}　</> : null}昨年同月比 <Delta a={v} b={lyv} unit={u} /></span>
+                </label>
+              ))}
+            </div>
+            {Number.isFinite(ets) && Number.isFinite(etc) && etc > 0 && Number.isFinite(etu) && Math.abs(ets / etc - etu) >= etu * 0.01 && <p className="note">売上 ÷ 来客 は {yen(ets / etc)}円で、客単価の目標（{yen(etu)}円）と違います。</p>}
+            <p className="note">売上・来客を入力すると、客単価は 売上 ÷ 来客 に自動で合わせます（そのあと客単価だけ直すこともできます）。</p>
+            {emsg && <p className="warn">{emsg}</p>}
+            <div className="tools">
+              <button onClick={() => setEdit({ ...edit, d: { s: String(eg.sales), c: String(eg.cust), u: String(eg.unit) } })} disabled={busy || !Number.isFinite(eg.sales)}>目安を入れる</button>
+              <button onClick={() => setEdit(null)} disabled={busy}>キャンセル</button>
+              <button className="primary" onClick={save} disabled={busy}>{busy ? "保存中…" : "保存"}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
