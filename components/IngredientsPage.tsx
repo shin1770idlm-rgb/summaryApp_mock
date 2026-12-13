@@ -204,8 +204,11 @@ export default function IngredientsPage() {
           <div className="igrid">{view.slice(0, limit).map((g) => (
             <div key={g.id} className={"igc" + (g.active ? "" : " off") + (sel.has(g.id) ? " sel" : "")}>
               <div className="r1">
-                <input type="checkbox" className="pick" checked={sel.has(g.id)} onChange={() => toggleSel(g.id)} aria-label={`${g.name}を一括変更の対象に選ぶ`} title="一括変更の対象に選ぶ" />
-                <span className="nm">{g.name}</span>
+                {/* 食材名を押しても選べる（label でチェックボックスとまとめる） */}
+                <label className="pickl" title="一括変更の対象に選ぶ">
+                  <input type="checkbox" className="pick" checked={sel.has(g.id)} onChange={() => toggleSel(g.id)} aria-label={`${g.name}を一括変更の対象に選ぶ`} />
+                  <span className="nm">{g.name}</span>
+                </label>
                 <button onClick={() => setEdit({ id: g.id, f: toForm(g), errs: {} })}>編集</button>
                 <button className={delArmed === g.id ? "danger" : ""} onClick={() => remove(g)} onBlur={() => setDelArmed(null)}>{delArmed === g.id ? "本当に削除" : "削除"}</button>
               </div>

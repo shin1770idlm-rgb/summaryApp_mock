@@ -1023,3 +1023,5 @@ main.full{max-width:none}
 .igc .r1 input.pick{width:17px;height:17px}
 .igc .tags .act{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--mute);margin:0 4px 0 0;white-space:nowrap}
 .igc .tags .act input{width:auto;margin:0}
+.igc .r1 .pickl{display:flex;align-items:center;gap:6px;flex:1;min-width:0;margin:0;cursor:pointer;user-select:none}
+.igc .r1 .pickl:hover .nm{text-decoration:underline;text-decoration-color:var(--line)}
