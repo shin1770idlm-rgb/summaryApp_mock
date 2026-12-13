@@ -47,7 +47,7 @@ export function Kpi({ S, c }: { S: State; c: Calc }) {
   return (
     <div className="kpis">
       <Card className="kpi" title="売上（税抜）" mc={sc} main={`${yen(t.as)}円（${pct(ach(t.as, t.doneS))}）`}>
-        <div className="ss tx">税込 {yen(t.as * (1 + S.tax / 100))}円</div>
+        <div className="ss tx">税込 {yen(t.inc)}円</div>{/* 日計表の「実績売上(税込)」の月合計と同じ */}
         <Line>日割り目標との差額 <span className={sc}>{sign(t.as - t.doneS)}{yen(t.as - t.doneS)}円</span></Line>
         <Line>目標 {yen(S.salesT)}円（{pct(t.as / S.salesT)}）</Line>
         <Line>昨年同日 {yen(t.doneLy || NaN)}円（{pct(ach(t.as, t.doneLy))}）</Line>
@@ -59,7 +59,7 @@ export function Kpi({ S, c }: { S: State; c: Calc }) {
         <Line>前半 {yen(t.c1)}人（{pct(ach(t.c1, t.doneLyc1))}）　後半 {yen(t.c2)}人（{pct(ach(t.c2, t.doneLyc2))}）</Line>
       </Card>
       <Card className="kpi" title="客単価（税抜）" mc={uc} main={`${yen(uA)}円（${pct(ach(uA, uT))}）`}>
-        <div className="ss tx">税込 {yen(uA * (1 + S.tax / 100))}円</div>
+        <div className="ss tx">税込 {yen(t.ac ? t.inc / t.ac : NaN)}円</div>
         <Line>日割り目標との差分 <span className={uc}>{sign(uA - uT)}{yen(uA - uT)}円</span></Line>
         <Line>目標 {yen(S.unitT)}円（{pct(uA / S.unitT)}）</Line>
         <Line>昨年同日 {yen(uLy)}円（{pct(ach(uA, uLy))}）</Line>
