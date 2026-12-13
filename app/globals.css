@@ -867,3 +867,35 @@ main.full{max-width:none}
 .tblbox .wrap::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--mute) 60%,transparent);border-radius:5px}
 .tblbox .wrap::-webkit-scrollbar-track{background:transparent}
 .tblbox .wrap::-webkit-scrollbar-corner{background:transparent}
+/* 年間一覧：グラフ（系列の色は固定の順番。ライト／ダークで別の段階） */
+:root{--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s8:#ec4647}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263}}
+:root[data-theme="dark"]{--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263}
+.annual .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:12px;margin:8px 0 4px;text-align:left}
+.annual .chart{margin:0;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--card);min-width:0}
+.annual .chart figcaption{font-weight:700;font-size:14px;margin-bottom:4px}
+.annual .chart .legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--mute);margin-bottom:2px}
+.annual .chart .legend i,.annual .chart .tip i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.annual .chart .plot{position:relative}
+.annual .chart svg{width:100%;height:auto;display:block;overflow:visible}
+.annual .chart .gl{stroke:var(--line);stroke-width:1}
+.annual .chart .gl.zero{stroke:var(--mute)}
+.annual .chart .ax{font-size:11px;fill:var(--mute)}
+.annual .chart .end{font-size:11px;fill:var(--ink)}
+.annual .chart .cross{stroke:var(--mute);stroke-width:1;stroke-dasharray:3 3}
+.annual .chart .tip{position:absolute;top:4px;z-index:2;pointer-events:none;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.15);white-space:nowrap}
+.annual .chart .tip b{display:block;margin-bottom:2px}
+.annual .chart .tip span{margin-left:12px;float:right;font-variant-numeric:tabular-nums}
+.annual .chart .empty{margin:30px 0;text-align:center}
+.annual .chart.sbars{margin:12px 0 4px;text-align:left;width:100%;box-sizing:border-box}
+.annual .hbars{display:flex;flex-direction:column;gap:4px}
+.annual .hbar{all:unset;box-sizing:border-box;position:relative;display:grid;grid-template-columns:minmax(80px,140px) 1fr 150px;align-items:center;gap:8px;padding:3px 6px;border-radius:6px;cursor:pointer;font-size:13px}
+.annual .hbar:hover,.annual .hbar.on{background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.annual .hbar:focus-visible{outline:2px solid var(--acc)}
+.annual .hbar .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.annual .hbar .track{height:14px;display:block}
+.annual .hbar .fill{display:block;height:100%;border-radius:0 4px 4px 0;min-width:2px}
+.annual .hbar .val{text-align:right;font-variant-numeric:tabular-nums}
+.annual .hbar .val small{display:block;font-size:11px;color:var(--mute)}
+.annual .hbar .tip{top:auto;bottom:calc(100% + 2px);left:30%}
+@media(max-width:600px){.annual .hbar{grid-template-columns:minmax(56px,90px) minmax(60px,1fr) auto;font-size:12px}.annual .chart .plot{overflow-x:auto}.annual .chart svg{min-width:520px}}

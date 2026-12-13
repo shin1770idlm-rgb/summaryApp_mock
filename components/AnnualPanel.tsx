@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AnnualCell, AnnualStore, AnnualSum, sumCells } from "@/lib/annual";
 import { yearMonths } from "@/lib/accounting";
 import { yen } from "@/lib/logic";
+import AnnualCharts from "./AnnualCharts";
 
 const LS = "nikkei:annual-start"; // 開始月（1〜12）をこの端末に覚える
 const startOf = (sm: number, y?: number) => {
@@ -67,6 +68,10 @@ export default function AnnualPanel({ onUnauthorized }: { onUnauthorized: () => 
       {err && <p className="warn">{err}</p>}
       {!stores && !err && <p className="sub">読み込み中…</p>}
       {stores && <>
+        <div className="acc-bar">
+          <label className="inline">グラフの対象<select value={sel} onChange={(e) => setSel(e.target.value)}><option value="all">全店舗</option>{list.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        </div>
+        <AnnualCharts months={months} stores={list} sel={sel} onPick={(id) => setSel(sel === id ? "all" : id)} />
         <h3>店舗別（年間合計）</h3>
         <div className="wrap">
           <table className="yrtable antable">
