@@ -70,7 +70,7 @@ export function dayTableCsv(S: State): string {
   add("昨年客単価計", (r) => (r.hasLy ? r0(div(r.ly, r.lyc)) : ""), c.hasLy ? r0(div(t.ly, t.lyc)) : "");
   // 現金
   add("総飲食原価", (r) => r0(r.food), r0(t.food));
-  add("当日FL(%)", (r) => pc(div(r.food + r.staff + r.ab, r.as)), pc(div(t.food + t.staff + t.ab, t.as)));
+  add("当日FL（人件費含む）(%)", (r) => pc(div(r.food + r.staff + r.ab, r.as)), pc(div(t.food + t.staff + t.ab, t.as)));
   add("現金経費計", (r) => r.out, t.out);
   add("現金売上(税込)", (r) => r.cash, t.cash);
   add("送金金額", (r) => r.remit, t.remit);

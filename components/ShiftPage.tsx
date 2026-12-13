@@ -433,7 +433,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
             <th className="hh">月合計h</th>
             {full && <><th>支給額</th><th>年間給与合計<br /><span className="tiny">{fy}/12〜{fy + 1}/11</span></th></>}
           </tr>
-          {full && <tr><td className="name">目標売上</td><td />{ds.map((d) => <td key={+d} className="sm">{targetsOf(S, ym).salesT ? yenS(sc.tgt(d)) : "—"}</td>)}<td colSpan={5} className="sm">{targetsOf(S, ym).salesT ? yenS(pt) : "—"}</td></tr>}
+          {full && <tr className="tgrow"><td className="name">目標売上</td><td />{ds.map((d) => <td key={+d} className="sm">{targetsOf(S, ym).salesT ? yenS(sc.tgt(d)) : "—"}</td>)}<td colSpan={5} className="sm">{targetsOf(S, ym).salesT ? yenS(pt) : "—"}</td></tr>}
         </thead>
         <tbody>
           {M.length === 0 && <tr><td colSpan={cols} className="sub">スタッフがいません。{full ? "上の「スタッフの追加」から追加してください。" : ""}</td></tr>}

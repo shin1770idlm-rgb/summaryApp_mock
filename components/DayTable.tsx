@@ -206,9 +206,11 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
     { label: "昨年客単価", cell: (r) => <>{lyUnit(r, "ly1", "lyc1", "前半")}{lyUnit(r, "ly2", "lyc2", "後半")}</>,
       tot: c.hasLy ? `${yen(t.lyc1 ? t.ly1 / t.lyc1 : NaN)} / ${yen(t.lyc2 ? t.ly2 / t.lyc2 : NaN)}` : "–" },
     lyTotal("昨年客単価計", (r) => (r.lyc ? r.ly / r.lyc : NaN), t.lyc ? t.ly / t.lyc : NaN),
+    sp,
     C("総飲食原価", (r) => yen(r.food), yen(t.food), true), // 食材＋飲料（現金・掛け払い）
     // 当日FL：(総飲食原価＋人件費) ÷ 実績売上(税抜)。目標は 飲食原価率目標＋人件費率目標
-    ...(hideLabor ? [] : [C("当日FL", (r) => rate(r.as ? (r.food + r.staff + r.ab) / r.as : NaN, r.as > 0, S.foodT + S.laborT), rate(t.as ? (t.food + t.staff + t.ab) / t.as : NaN, t.as > 0, S.foodT + S.laborT))]),
+    ...(hideLabor ? [] : [C("当日FL（人件費含む）", (r) => rate(r.as ? (r.food + r.staff + r.ab) / r.as : NaN, r.as > 0, S.foodT + S.laborT), rate(t.as ? (t.food + t.staff + t.ab) / t.as : NaN, t.as > 0, S.foodT + S.laborT))]),
+    sp,
     C("現金経費計", (r) => yen(r.out), yen(t.out), true),
     C("現金売上(税込)", (r) => yen(r.cash), yen(t.cash)),
     C("送金金額", (r) => yen(r.remit), yen(t.remit)),

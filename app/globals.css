@@ -971,3 +971,6 @@ main.full{max-width:none}
 @media (max-width:1354px){.sx table.shift{min-width:1324px}}
 @media (max-width:1480px){.sx table.shift.mg{min-width:1450px}}
 .yrtable .kk.cash{border-color:var(--acc);color:var(--acc)}
+/* シフト表：日ごとの目標売上（小さめ・1行に収める） */
+.sx .shift tr.tgrow td.sm{font-size:10px;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:clip;font-variant-numeric:tabular-nums;color:var(--mute)}
+.sx .shift tr.tgrow td.name{font-size:12px}
