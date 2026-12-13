@@ -1012,3 +1012,6 @@ main.full{max-width:none}
 .rmt-modal .rmt-in input{width:180px;text-align:right;font-size:18px;font-weight:700;padding:6px 8px}
 .rmt-modal .rmt-in .u{margin-left:4px;color:var(--mute);font-weight:400}
 .rmt-modal .tools{justify-content:flex-start;flex-wrap:wrap}
+/* 目標設定：前年比・昨年同月比はプラスなら緑、マイナスなら赤（▲▼も付ける） */
+.tgp .tg-d.up,.tgp .tg-d.up small,.tg-modal .tg-d.up,.tg-modal .tg-d.up small{color:#15803d}
+.tgp .tg-d.dn,.tgp .tg-d.dn small,.tg-modal .tg-d.dn,.tg-modal .tg-d.dn small{color:#b91c1c}
