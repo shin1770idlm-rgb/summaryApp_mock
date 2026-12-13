@@ -956,10 +956,11 @@ main.full{max-width:none}
 .rmt-table th,.rmt-table td{white-space:nowrap}
 .rmt-table td.c{min-width:96px;font-variant-numeric:tabular-nums}
 .rmt-table thead th{position:sticky;top:0;z-index:2}
-.rmt-table tfoot th{position:sticky;bottom:0;z-index:2;text-align:right;background:var(--card);box-shadow:0 -2px 0 var(--line)}
+.rmt-table tfoot th{text-align:right;background:var(--card)}
+.rmt-table tfoot tr:first-child th{border-top:2px solid var(--line)}
 .rmt-table .dcol{position:sticky;left:0;z-index:1;background:var(--card);width:110px;min-width:110px}
 .rmt-table thead th{background:var(--card)}
-.rmt-table thead .dcol,.rmt-table tfoot .dcol{z-index:3}
+.rmt-table thead .dcol{z-index:3}
 .rmt-table .tot{font-weight:700}
 .rmt-table tr.sun td.dcol{color:#dc2626}.rmt-table tr.sat td.dcol{color:#2563eb}
 .rmt-table tr.cur td{background:color-mix(in srgb,var(--acc) 10%,transparent)}
@@ -974,3 +975,30 @@ main.full{max-width:none}
 /* シフト表：日ごとの目標売上（小さめ・1行に収める） */
 .sx .shift tr.tgrow td.sm{font-size:10px;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:clip;font-variant-numeric:tabular-nums;color:var(--mute)}
 .sx .shift tr.tgrow td.name{font-size:12px}
+/* 送金一覧：入金チェック */
+.rmt-sum{flex-wrap:wrap}
+.rmt-table td.rmt-c{padding:0}
+.rmt-cell{all:unset;box-sizing:border-box;display:block;width:100%;padding:4px 6px;text-align:right;cursor:pointer;line-height:1.3}
+.rmt-cell:hover{background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.rmt-cell:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.rmt-cell .mk{display:inline-block;width:14px;margin-right:4px;font-weight:700;text-align:center}
+.rmt-cell small{display:block;font-size:10px;color:var(--mute)}
+.rmt-table td.st-ok,.rmt-table td.st-match{background:color-mix(in srgb,#16a34a 9%,transparent)}
+.rmt-table td.st-ok .mk,.rmt-table td.st-match .mk{color:#15803d}
+.rmt-table td.st-diff{background:color-mix(in srgb,#dc2626 10%,transparent)}
+.rmt-table td.st-diff .mk,.rmt-table td.st-diff small{color:#b91c1c}
+.rmt-table td.st-stale{background:color-mix(in srgb,#f59e0b 14%,transparent)}
+.rmt-table td.st-stale .mk,.rmt-table td.st-stale small{color:#b45309}
+.rmt-day{font-size:10px;padding:1px 5px;margin-left:6px;vertical-align:1px}
+.rmt-table tfoot tr.rmt-chk th{font-size:11px;font-weight:600}
+.rmt-table tfoot th small{display:block;font-size:10px}
+.rmt-table tfoot th.ok{color:#15803d}.rmt-table tfoot th.ng{color:#b91c1c}
+.rmt-modal{max-width:460px;text-align:left}
+.rmt-modal h2{margin-top:0;font-size:17px}
+.rmt-modal .rmt-amt{display:flex;justify-content:space-between;align-items:baseline;padding:8px 10px;border:1px solid var(--line);border-radius:6px;margin:8px 0}
+.rmt-modal .rmt-amt b{font-size:20px;font-variant-numeric:tabular-nums}
+.rmt-modal .rmt-amt.ok b{color:#15803d}.rmt-modal .rmt-amt.ng b{color:#b91c1c}
+.rmt-modal .rmt-in{display:flex;flex-direction:column;gap:4px;margin:14px 0 4px;font-weight:600}
+.rmt-modal .rmt-in input{width:180px;text-align:right;font-size:18px;font-weight:700;padding:6px 8px}
+.rmt-modal .rmt-in .u{margin-left:4px;color:var(--mute);font-weight:400}
+.rmt-modal .tools{justify-content:flex-start;flex-wrap:wrap}
