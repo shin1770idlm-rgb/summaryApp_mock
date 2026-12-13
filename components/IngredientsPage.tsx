@@ -70,6 +70,9 @@ export default function IngredientsPage() {
   const [delArmed, setDelArmed] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  // 一括変更：チェックした食材の分類・保存方法をまとめて変える（"-" は変更しない）
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [bCat, setBCat] = useState("-"), [bSt, setBSt] = useState("-");
 
   const load = useCallback(async () => {
     try {
@@ -151,6 +154,23 @@ export default function IngredientsPage() {
       && (!qq || `${g.name} ${g.detail} ${g.vendor} ${g.note}`.normalize("NFKC").toLowerCase().includes(qq)));
   }, [list, q, fv, flag, fc, fs]);
   useEffect(() => setLimit(PAGE), [q, fv, flag, fc, fs]);
+  const toggleSel = (id: string) => setSel((S) => { const n = new Set(S); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const allViewSel = view.length > 0 && view.every((g) => sel.has(g.id));
+  async function bulk() {
+    const ids = list.filter((g) => sel.has(g.id)).map((g) => g.id);
+    if (!ids.length || (bCat === "-" && bSt === "-") || busy) return;
+    setBusy(true); setMsg(null);
+    try {
+      const r = await send("/api/admin/ingredients", "PATCH", { ids, ...(bCat !== "-" ? { cat: bCat } : {}), ...(bSt !== "-" ? { storage: bSt } : {}) });
+      if (r.status === 401) { setPhase("login"); return; }
+      const j = (await r.json().catch(() => ({}))) as { n?: number };
+      if (!r.ok) { setMsg({ t: "一括変更できませんでした。", bad: true }); return; }
+      const parts = [bCat !== "-" ? `分類を「${bCat || "未分類"}」` : "", bSt !== "-" ? `保存方法を「${bSt || "未設定"}」` : ""].filter(Boolean).join("、");
+      setMsg({ t: `${j.n ?? ids.length}品目の${parts}に変更しました。` });
+      setSel(new Set()); setBCat("-"); setBSt("-");
+      await load();
+    } finally { setBusy(false); }
+  }
 
   const head = <div className="top"><h1>食材管理</h1><a className="btnlink" href="/">← 本部（全体管理）へ</a></div>;
   if (phase === "loading") return <main>{head}<p className="sub">読み込み中…</p></main>;
@@ -171,16 +191,28 @@ export default function IngredientsPage() {
             <label className="inline">使用フラグ<select value={flag} onChange={(e) => setFlag(e.target.value as "" | "on" | "off")}><option value="on">使用中だけ</option><option value="off">使用していないもの</option><option value="">すべて</option></select></label>
             <span className="sub">{view.length}品目（全 {list.length}品目・使用中 {list.filter((g) => g.active).length}品目）</span>
           </div>
+          <div className="ing-bulk">
+            <label className="inline chk"><input type="checkbox" checked={allViewSel} onChange={() => setSel((S) => { const n = new Set(S); view.forEach((g) => (allViewSel ? n.delete(g.id) : n.add(g.id))); return n; })} />表示中の{view.length}品目をすべて選択</label>
+            <b>選択中：{sel.size}品目</b>
+            {sel.size > 0 && <button onClick={() => setSel(new Set())}>選択を解除</button>}
+            <span className="sep" />
+            <label className="inline">分類<select value={bCat} onChange={(e) => setBCat(e.target.value)}><option value="-">変更しない</option>{cats.map((c) => <option key={c} value={c}>{c}</option>)}<option value="">未分類にする</option></select></label>
+            <label className="inline">保存方法<select value={bSt} onChange={(e) => setBSt(e.target.value)}><option value="-">変更しない</option>{STORAGES.map((c) => <option key={c} value={c}>{c}</option>)}<option value="">未設定にする</option></select></label>
+            <button className="primary" disabled={busy || !sel.size || (bCat === "-" && bSt === "-")} onClick={bulk}>{busy ? "変更中…" : `選択中の${sel.size}品目に一括で反映`}</button>
+          </div>
           {msg && <div className={msg.bad ? "warn" : "okmsg"}>{msg.t}</div>}
           <div className="igrid">{view.slice(0, limit).map((g) => (
-            <div key={g.id} className={"igc" + (g.active ? "" : " off")}>
+            <div key={g.id} className={"igc" + (g.active ? "" : " off") + (sel.has(g.id) ? " sel" : "")}>
               <div className="r1">
-                <input type="checkbox" checked={g.active} onChange={() => toggleActive(g)} aria-label={`${g.name}を使用中にする`} title="使用中" />
+                <input type="checkbox" className="pick" checked={sel.has(g.id)} onChange={() => toggleSel(g.id)} aria-label={`${g.name}を一括変更の対象に選ぶ`} title="一括変更の対象に選ぶ" />
                 <span className="nm">{g.name}</span>
                 <button onClick={() => setEdit({ id: g.id, f: toForm(g), errs: {} })}>編集</button>
                 <button className={delArmed === g.id ? "danger" : ""} onClick={() => remove(g)} onBlur={() => setDelArmed(null)}>{delArmed === g.id ? "本当に削除" : "削除"}</button>
               </div>
-              {(g.cat || g.storage) && <div className="tags">{g.cat && <span className="ingtag">{g.cat}</span>}{g.storage && <span className={"ingtag st-" + g.storage}>{g.storage}</span>}</div>}
+              <div className="tags">
+                <label className="act" title="使用中（使用フラグ）"><input type="checkbox" checked={g.active} onChange={() => toggleActive(g)} aria-label={`${g.name}を使用中にする`} />使用中</label>
+                {g.cat && <span className="ingtag">{g.cat}</span>}{g.storage && <span className={"ingtag st-" + g.storage}>{g.storage}</span>}
+              </div>
               <div className="r2">{g.vendor || "業者なし"}{g.no !== null && g.no !== undefined ? `　No.${g.no}` : ""}{g.detail ? `　${g.detail}` : ""}</div>
               <div className="r3">
                 <span>納品 <b>{yen(g.price)}円</b>／{g.orderUnit || "–"}</span>

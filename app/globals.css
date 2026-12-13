@@ -1015,3 +1015,11 @@ main.full{max-width:none}
 /* 目標設定：前年比・昨年同月比はプラスなら緑、マイナスなら赤（▲▼も付ける） */
 .tgp .tg-d.up,.tgp .tg-d.up small,.tg-modal .tg-d.up,.tg-modal .tg-d.up small{color:#15803d}
 .tgp .tg-d.dn,.tgp .tg-d.dn small,.tg-modal .tg-d.dn,.tg-modal .tg-d.dn small{color:#b91c1c}
+/* 食材管理：一括変更 */
+.ing-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,var(--acc) 5%,transparent);text-align:left}
+.ing-bulk .sep{flex:0 0 1px;height:22px;background:var(--line)}
+.ing-bulk input[type=checkbox]{width:auto;margin:0 4px 0 0}
+.igc.sel{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset;background:color-mix(in srgb,var(--acc) 6%,transparent)}
+.igc .r1 input.pick{width:17px;height:17px}
+.igc .tags .act{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--mute);margin:0 4px 0 0;white-space:nowrap}
+.igc .tags .act input{width:auto;margin:0}

@@ -1,12 +1,45 @@
-import { Ingredient, calcUnitPrice, checkIngredient } from "@/lib/ingredients";
+import { Ingredient, STORAGES, calcUnitPrice, checkIngredient } from "@/lib/ingredients";
+import { auditReq } from "@/lib/server/audit";
 import { configError } from "@/lib/server/guard";
 import { json, readJson } from "@/lib/server/http";
 import { ING, readIngCats, readIngredients } from "@/lib/server/ingredients";
-import { redis } from "@/lib/server/redis";
+import { pipeline, redis } from "@/lib/server/redis";
 import { isAdmin } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+/**
+ * 分類・保存方法の一括変更（本部のみ）：{ ids: [食材ID…], cat?: 分類 | "", storage?: 保存方法 | "" }
+ * cat・storage は送ったものだけ変える（"" で未分類・未設定にする）。分類は食材管理の分類の一覧にあるものだけ
+ */
+export async function PATCH(req: Request) {
+  const e = configError();
+  if (e) return e;
+  if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
+  const b = await readJson(req);
+  const ids = Array.isArray(b?.ids) ? [...new Set((b!.ids as unknown[]).filter((x): x is string => typeof x === "string" && /^[a-z][a-z0-9-]{0,20}$/.test(x)))] : [];
+  const hasCat = typeof b?.cat === "string", hasSt = typeof b?.storage === "string";
+  if (!ids.length || ids.length > 3000 || (!hasCat && !hasSt)) return json({ error: "bad_request" }, 400);
+  try {
+    const cats = await readIngCats();
+    const cat = hasCat ? String(b!.cat) : "", st = hasSt ? String(b!.storage) : "";
+    if (hasCat && cat && !cats.includes(cat)) return json({ error: "bad_cat" }, 400);
+    if (hasSt && st && !STORAGES.includes(st)) return json({ error: "bad_storage" }, 400);
+    const raw = (await redis(["HMGET", ING, ...ids])) as (string | null)[];
+    const cmds: string[][] = [];
+    raw.forEach((v, i) => {
+      if (!v) return;
+      const g = JSON.parse(v) as Ingredient;
+      if (hasCat) g.cat = cat;
+      if (hasSt) g.storage = st;
+      cmds.push(["HSET", ING, ids[i], JSON.stringify(g)]);
+    });
+    if (cmds.length) await pipeline(cmds);
+    await auditReq(req, "食材の一括変更", `${cmds.length}品目：${hasCat ? `分類→${cat || "未分類"}` : ""}${hasCat && hasSt ? "・" : ""}${hasSt ? `保存方法→${st || "未設定"}` : ""}`);
+    return json({ ok: true, n: cmds.length });
+  } catch { return json({ error: "redis_error" }, 502); }
+}
 
 /** 食材の一覧（本部のみ） */
 export async function GET(req: Request) {
