@@ -174,7 +174,16 @@ function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
                   {cfg.fridges.flatMap((f) => tKeys(f).map((k, i) => <th key={k} className="it">{f.name}{TIME_LABEL(cfg.times, i) && <><br />{TIME_LABEL(cfg.times, i)}</>}<br /><small>{f.max}℃以下</small></th>))}
                 </tr>
               </thead>
-              <tbody>{Array.from({ length: n }, (_, i) => i + 1).map((d) => {
+              <tbody>
+                {/* 記入例（画面だけ。印刷には出さない）：2つ目の項目を「否」にした例 */}
+                <tr className="hc-ex noprint" aria-label="記入例">
+                  <td className="d"><span className="ex-tag">記入例</span></td>
+                  {items.map((it, k) => <td key={it.id} className={"mk " + (k === 1 ? "x" : "o")}><span className="hc-mk">{k === 1 ? "×" : "○"}</span></td>)}
+                  {cfg.fridges.flatMap((f) => tKeys(f).map((k, i) => <td key={k} className="tp"><span className="exv">{f.max > 0 ? 4 + i : Math.round(f.max - 3)}</span></td>))}
+                  <td className="nt"><span className="exv">{items[1] ? `${items[1].name}：まな板の使い分けができていなかったため、色分けを再指導` : "冷蔵庫が12℃。扉の閉め忘れのため閉めて、1時間後に8℃を確認"}</span></td>
+                  <td className="by"><span className="exv">山田</span></td>
+                </tr>
+                {Array.from({ length: n }, (_, i) => i + 1).map((d) => {
                 const r = days[d], w = new Date(y, m - 1, d).getDay(), iss = dayIssues(cfg, r);
                 const needNote = iss.bad > 0 && !(r?.note ?? "").trim();
                 const sv = save[d];
@@ -207,7 +216,8 @@ function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
                     <td className="by"><input value={r?.by ?? ""} disabled={locked} maxLength={20} onChange={(e) => setText(d, "by", e.target.value)} aria-label={`${m}/${d} 確認者`} /></td>
                   </tr>
                 );
-              })}</tbody>
+              })}
+              </tbody>
             </table>
           </div>
           <div className="hc-signbox">
