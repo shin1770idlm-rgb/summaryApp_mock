@@ -15,22 +15,29 @@ import { dataBase } from "./stores";
 export async function readAnnual(stores: { id: string; name: string }[], start: string): Promise<{ months: string[]; stores: AnnualStore[] }> {
   const months = yearMonths(start);
   if (!stores.length) return { months, stores: [] };
-  const units = ["settings", ...months.map((m) => "month:" + m)];
+  const [sy, sm] = start.split("-");
+  const pmonths = yearMonths(`${+sy - 1}-${sm}`); // 1年前の12か月（昨年同月）
+  const units = ["settings", ...months.map((m) => "month:" + m), ...pmonths.map((m) => "month:" + m)];
   const [res, ext, ings] = await Promise.all([pipeline(stores.flatMap((s) => units.map((u) => ["GET", dataBase(s.id) + "d:" + u]))), readExt(true), readIngredientRefs()]);
   return {
     months,
     stores: stores.map((s, i) => {
       const get = (j: number) => { const r = res[i * units.length + j] as string | null; return r ? JSON.parse(r) : null; };
       const set = get(0);
+      const cur = months.map((_, k) => get(1 + k)), prv = pmonths.map((_, k) => get(13 + k));
+      // 会社設定・社員給与ページの給与・食材管理の単価で計算。昨年同月のデータも入れて、日計表と同じ「昨年同日」を出す
+      const one = (mo: string, d: unknown, ly: unknown, pk: string) => {
+        if (!d) return null;
+        const S = { ...initialState(), ...(set ?? {}), month: mo, data: { [mo]: d, ...(ly ? { [pk]: ly } : {}) } } as State;
+        ensureMonth(S, mo);
+        if (ly) ensureMonth(S, pk);
+        S.month = mo;
+        return annualCell(applyIngredients(applyExt(S, ext), ings));
+      };
       return {
         id: s.id, name: s.name,
-        cells: months.map((mo, k) => {
-          const cur = get(1 + k);
-          if (!cur) return null;
-          const S = { ...initialState(), ...(set ?? {}), month: mo, data: { [mo]: cur } } as State;
-          ensureMonth(S, mo);
-          return annualCell(applyIngredients(applyExt(S, ext), ings)); // 会社設定・社員給与ページの給与・食材管理の単価で計算
-        }),
+        cells: months.map((mo, k) => one(mo, cur[k], prv[k], pmonths[k])),
+        prev: pmonths.map((mo) => one(mo, prv[pmonths.indexOf(mo)], null, "")),
       };
     }),
   };

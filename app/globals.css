@@ -889,7 +889,7 @@ main.full{max-width:none}
 .annual .chart .empty{margin:30px 0;text-align:center}
 .annual .chart.sbars{margin:12px 0 4px;text-align:left;width:100%;box-sizing:border-box}
 .annual .hbars{display:flex;flex-direction:column;gap:4px}
-.annual .hbar{all:unset;box-sizing:border-box;position:relative;display:grid;grid-template-columns:minmax(80px,140px) 1fr 150px;align-items:center;gap:8px;padding:3px 6px;border-radius:6px;cursor:pointer;font-size:13px}
+.annual .hbar{all:unset;box-sizing:border-box;position:relative;display:grid;grid-template-columns:minmax(80px,140px) 1fr 210px;align-items:center;gap:8px;padding:3px 6px;border-radius:6px;cursor:pointer;font-size:13px}
 .annual .hbar:hover,.annual .hbar.on{background:color-mix(in srgb,var(--acc) 10%,transparent)}
 .annual .hbar:focus-visible{outline:2px solid var(--acc)}
 .annual .hbar .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -907,3 +907,9 @@ main.full{max-width:none}
 .imp .imp-table td.st{text-align:center;white-space:nowrap}
 .imp input[type=file]{width:auto}
 .imp input[type=radio]{width:auto;margin:0 4px 0 0}
+/* 年間一覧：昨年対比 */
+.annual .chart .legend i.dash{background:none;border-top:2px dashed;height:0;width:14px;border-radius:0;vertical-align:3px}
+.annual .chart .tip .ex{margin-top:3px;padding-top:3px;border-top:1px solid var(--line);color:var(--mute)}
+.antable .rt.yo{font-weight:600;color:var(--ink)}
+.antable .rt.yo.dn{color:var(--mute)}
+.antable td.ly{color:var(--mute)}
