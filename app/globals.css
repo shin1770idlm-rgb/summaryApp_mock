@@ -1025,3 +1025,80 @@ main.full{max-width:none}
 .igc .tags .act input{width:auto;margin:0}
 .igc .r1 .pickl{display:flex;align-items:center;gap:6px;flex:1;min-width:0;margin:0;cursor:pointer;user-select:none}
 .igc .r1 .pickl:hover .nm{text-decoration:underline;text-decoration-color:var(--line)}
+/* 月の設定：横スクロールの枠の中で、選択中の入力欄の枠線（outline）が切れないよう、内側に余白をとる */
+.one{padding:4px;margin:-4px}
+/* ===== HACCP ===== */
+.hc .printonly{display:none}
+.hc-signed{font-size:13px;font-weight:700;color:#15803d;border:1px solid #15803d;border-radius:4px;padding:1px 8px}
+.hc-day{text-align:left}
+.hc-dayhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-bottom:6px}
+.hc-dayhead select{width:auto;font-size:15px}
+.hc-day h2.sun{color:#dc2626}.hc-day h2.sat{color:#2563eb}
+.hc-grp{margin:10px 0}
+.hc-grp h3{font-size:14px;margin:6px 0;color:var(--mute)}
+.hc-item{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
+.hc-item.good{border-color:#16a34a;background:color-mix(in srgb,#16a34a 7%,transparent)}
+.hc-item.bad{border-color:#dc2626;background:color-mix(in srgb,#dc2626 8%,transparent)}
+.hc-item .nm{flex:1;min-width:0}
+.hc-item .nm small{display:block;font-size:11px;color:var(--mute);margin-top:1px}
+.hc-item .mk{display:flex;gap:6px;flex-shrink:0}
+.hc-item .mk button{min-width:68px;font-size:15px;padding:6px 10px}
+.hc-item .mk button.on.o{background:#16a34a;border-color:#16a34a;color:#fff}
+.hc-item .mk button.on.x{background:#dc2626;border-color:#dc2626;color:#fff}
+.hc-temps{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.hc-temp{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:0}
+.hc-temp>span:first-child{font-weight:600}
+.hc-temp small{margin-left:6px;font-weight:400;font-size:11px;color:var(--mute)}
+.hc-temp .in{display:flex;align-items:center;gap:4px}
+.hc-temp input{width:110px;font-size:18px;font-weight:700;text-align:right;padding:5px 8px}
+.hc-temp em{font-style:normal;font-size:12px;color:#b91c1c;font-weight:700}
+.hc-temp.bad{border-color:#dc2626;background:color-mix(in srgb,#dc2626 8%,transparent)}
+.hc-temp.good{border-color:#16a34a}
+.hc-foot{display:grid;grid-template-columns:1fr 200px;gap:10px}
+.hc-foot label{display:flex;flex-direction:column;gap:4px;font-size:13px;margin:0}
+.hc-foot textarea{width:100%;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;box-sizing:border-box}
+@media(max-width:640px){.hc-foot{grid-template-columns:1fr}.hc-item{flex-wrap:wrap}.hc-item .mk{width:100%}.hc-item .mk button{flex:1}}
+.hc-table{border-collapse:collapse;width:100%;font-size:12px;table-layout:fixed}
+.hc-table th,.hc-table td{border:1px solid var(--line);padding:3px 4px;text-align:center;vertical-align:middle}
+.hc-table thead th{background:color-mix(in srgb,var(--line) 40%,var(--card));font-size:11px;line-height:1.25}
+.hc-table th.it{font-weight:600;word-break:break-all}
+.hc-table th.it small{font-weight:400;color:var(--mute)}
+.hc-table .d{width:76px;text-align:left;white-space:nowrap}
+.hc-table .nt{width:24%;text-align:left;font-size:11px;overflow-wrap:anywhere}
+.hc-table .by{width:72px;font-size:11px}
+.hc-table td.mk.o{color:#15803d;font-weight:700}
+.hc-table td.mk.x,.hc-table td.tp.x{color:#b91c1c;font-weight:700;background:color-mix(in srgb,#dc2626 8%,transparent)}
+.hc-table tbody tr{cursor:pointer}
+.hc-table tbody tr:hover td{background:color-mix(in srgb,var(--acc) 5%,transparent)}
+.hc-table tr.sel td{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.hc-table tr.sun td.d{color:#dc2626}.hc-table tr.sat td.d{color:#2563eb}
+.hc-signbox{display:flex;gap:12px;align-items:center;margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;text-align:left}
+.hc-cfg{text-align:left}
+.hc-cfg h3{font-size:14px;margin:12px 0 6px}
+.hc-cfg .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.hc-cfg .row select{width:auto}
+.hc-cfg .row input{width:220px}
+.hc-cfg .row input.hint{flex:1;min-width:200px}
+.hc-cfg .row button{font-size:12px;padding:3px 8px}
+.hc-cfg input[type=radio]{width:auto;margin:0 4px 0 0}
+/* 印刷：1か月の記録表だけを横向きで */
+@media print{
+  @page{size:A4 landscape;margin:8mm}
+  .hc .noprint,.hc .snav,.hc .topbtns,.hc .top{display:none!important}
+  .hc .printonly{display:block;font-size:14px;margin:0 0 4px}
+  .hc section{border:0;box-shadow:none;padding:0;margin:0;background:none}
+  .hc .wrap{overflow:visible}
+  .hc-table{font-size:9px}
+  .hc-table th,.hc-table td{padding:1px 2px;border-color:#666}
+  .hc-table tr.sel td,.hc-table tbody tr:hover td{background:none}
+  .hc-table td.mk.x,.hc-table td.tp.x{background:none}
+}
+.hc-table th{white-space:normal!important;overflow-wrap:anywhere}
+.hc-foot .by input{width:100%;box-sizing:border-box;font-size:15px;padding:6px 8px}
+@media print{
+  @page{size:A4 landscape;margin:6mm}
+  .hc-table{font-size:8.5px;line-height:1.15}
+  .hc-table th,.hc-table td{padding:0 2px}
+  .hc-signbox{margin:3px 0 0;padding:2px 6px;font-size:10px}
+  .hc .printonly{font-size:12px;margin:0 0 2px}
+}
