@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Calc, State, ach, pct, yen } from "@/lib/logic";
+import { Calc, State, ach, pct, targetsOf, yen } from "@/lib/logic";
 
 const sign = (v: number) => (v > 0 ? "+" : "");
 /** 良いときは緑(ok)、悪いときは赤(ng)。比較できないときは色なし */
@@ -34,6 +34,7 @@ function CostCard({ label, amt, sales, tg }: { label: string; amt: number; sales
 /** 売上・来客・客単価：独立した領域に大きく表示 */
 export function Kpi({ S, c }: { S: State; c: Calc }) {
   const t = c.t;
+  const T = targetsOf(S); // その月の目標
   const sc = tone(t.doneS > 0, t.as >= t.doneS);
   const cc = tone(t.doneC > 0, t.ac >= t.doneC);
   const uA = t.ac ? t.as / t.ac : NaN;
@@ -49,19 +50,19 @@ export function Kpi({ S, c }: { S: State; c: Calc }) {
       <Card className="kpi" title="売上（税抜）" mc={sc} main={`${yen(t.as)}円（${pct(ach(t.as, t.doneS))}）`}>
         <div className="ss tx">税込 {yen(t.inc)}円</div>{/* 日計表の「実績売上(税込)」の月合計と同じ */}
         <Line>日割り目標との差額 <span className={sc}>{sign(t.as - t.doneS)}{yen(t.as - t.doneS)}円</span></Line>
-        <Line>目標 {yen(S.salesT)}円（{pct(t.as / S.salesT)}）</Line>
+        <Line>目標 {yen(T.salesT)}円（{pct(t.as / T.salesT)}）</Line>
         <Line>昨年同日 {yen(t.doneLy || NaN)}円（{pct(ach(t.as, t.doneLy))}）</Line>
       </Card>
       <Card className="kpi" title="来客" mc={cc} main={`${yen(t.ac)}人（${pct(ach(t.ac, t.doneC))}）`}>
         <Line>日割り目標との差分 <span className={cc}>{sign(t.ac - t.doneC)}{yen(t.ac - t.doneC)}人</span></Line>
-        <Line>目標 {yen(S.custT)}人（{pct(t.ac / S.custT)}）</Line>
+        <Line>目標 {yen(T.custT)}人（{pct(t.ac / T.custT)}）</Line>
         <Line>昨年同日 {yen(t.doneLyc || NaN)}人（{pct(ach(t.ac, t.doneLyc))}）</Line>
         <Line>前半 {yen(t.c1)}人（{pct(ach(t.c1, t.doneLyc1))}）　後半 {yen(t.c2)}人（{pct(ach(t.c2, t.doneLyc2))}）</Line>
       </Card>
       <Card className="kpi" title="客単価（税抜）" mc={uc} main={`${yen(uA)}円（${pct(ach(uA, uT))}）`}>
         <div className="ss tx">税込 {yen(t.ac ? t.inc / t.ac : NaN)}円</div>
         <Line>日割り目標との差分 <span className={uc}>{sign(uA - uT)}{yen(uA - uT)}円</span></Line>
-        <Line>目標 {yen(S.unitT)}円（{pct(uA / S.unitT)}）</Line>
+        <Line>目標 {yen(T.unitT)}円（{pct(uA / T.unitT)}）</Line>
         <Line>昨年同日 {yen(uLy)}円（{pct(ach(uA, uLy))}）</Line>
         <Line>前半 {yen(u1)}円（{pct(ach(u1, ul1))}）　後半 {yen(u2)}円（{pct(ach(u2, ul2))}）</Line>
       </Card>

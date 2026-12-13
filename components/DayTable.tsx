@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { CATS, Calc, DOW, PM_CATS, State, ach, breakTotal, hn, parseBreaks, pct, yen } from "@/lib/logic";
+import { CATS, Calc, DOW, PM_CATS, State, ach, breakTotal, hn, parseBreaks, pct, targetsOf, yen } from "@/lib/logic";
 import NumInput from "./NumInput";
 import { FitText, VendorName } from "./VendorName";
 
@@ -155,7 +155,8 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
   };
 
   /** 客単価：目標（客単価目標・税抜）以上なら緑、下回れば赤 */
-  const uc = (v: number) => (Number.isFinite(v) ? (v >= S.unitT ? "ok" : "ng") : "");
+  const uT = targetsOf(S).unitT;
+  const uc = (v: number) => (Number.isFinite(v) ? (v >= uT ? "ok" : "ng") : "");
   const uval = (v: number) => <span className={uc(v)}>{yen(v)}</span>;
   const unit = (r: any, a: string, b: string, cc: string) => { // eslint-disable-line @typescript-eslint/no-explicit-any
     const v = x(r, cc) ? ((x(r, a) + x(r, b)) * c.tx) / x(r, cc) : NaN;

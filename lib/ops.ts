@@ -2,7 +2,7 @@
  * 店舗運営の計算（シフトの日計表への反映、棚卸、本部ダッシュボード）。画面に依存しない。
  * 日計表の計算（logic.ts）と同じデータ（State）を使う。
  */
-import { Calc, Item, MonthData, State, calc } from "./logic";
+import { Calc, Item, MonthData, State, calc, targetsOf } from "./logic";
 
 const num = (v: unknown) => +(v as number) || 0;
 export const daysIn = (month: string) => { const [y, m] = month.split("-").map(Number); return new Date(y, m, 0).getDate(); };
@@ -102,9 +102,10 @@ export function storeKpi(S: State) {
   const labor = t.staff + t.ab;
   const r = (a: number) => (t.as ? a / t.as : NaN);
   const ac = actualCost(S, c);
+  const T = targetsOf(S); // その月の目標
   return {
-    sales: t.as, target: S.salesT, doneTarget: t.doneS, cust: t.ac, custT: S.custT,
-    unit: t.ac ? t.as / t.ac : NaN, unitT: S.unitT,
+    sales: t.as, target: T.salesT, doneTarget: t.doneS, cust: t.ac, custT: T.custT,
+    unit: t.ac ? t.as / t.ac : NaN, unitT: T.unitT,
     food: t.food, foodRate: r(t.food), foodT: S.foodT,
     labor, laborRate: r(labor), laborT: S.laborT,
     flRate: r(t.food + labor), cost: t.cost, profit: t.as - t.cost, profitRate: r(t.as - t.cost),

@@ -37,8 +37,23 @@ export type State = {
   items: Item[];
   duties: { name: string; c: number }[]; // シフトのポジション（c は色の番号 0〜9）
   order?: string[];                      // シフト表の並び順（"s1", "p2" …）
+  mt?: Record<string, MonthTarget>;      // 月ごとの目標（"YYYY-MM" → 売上・来客・客単価）。ない月は salesT・custT・unitT を使う
   data: Record<string, MonthData>;
 };
+/** 月ごとの目標：s 売上（税抜・円）、c 来客（人）、u 客単価（税抜・円） */
+export type MonthTarget = { s: number; c: number; u: number };
+/** その月の目標（月ごとの目標がなければ、店舗の目標＝salesT・custT・unitT） */
+export function targetsOf(S: State, month = S.month) {
+  const t = S.mt?.[month];
+  return { salesT: t ? t.s : S.salesT, custT: t ? t.c : S.custT, unitT: t ? t.u : S.unitT, set: !!t };
+}
+/** その月の目標を入れた State（計算用） */
+export const forMonth = (S: State): State => { const t = targetsOf(S); return t.set ? { ...S, salesT: t.salesT, custT: t.custT, unitT: t.unitT } : S; };
+/** その月の目標の一部を変える（まだ月ごとの目標がなければ、今の目標を写してから変える） */
+export function setMonthTarget(d: State, month: string, patch: Partial<MonthTarget>) {
+  const cur = targetsOf(d, month);
+  d.mt = { ...(d.mt ?? {}), [month]: { s: cur.salesT, c: cur.custT, u: cur.unitT, ...patch } };
+}
 export const DOW = ["日", "月", "火", "水", "木", "金", "土"];
 export const CATS: Record<string, string> = {
   cf: "食材（現金）", cd: "飲料（現金）", cs: "消耗品（現金）", ch: "店舗衛生（現金）", co: "その他（現金）",
@@ -366,6 +381,6 @@ export function calc(S: State) {
   const pk = `${+y - 1}-${mm}`;
   const pm = S.data[pk];
   const ly = pm ? { rows: core({ ...S, month: pk }, null).rows, monthly: monthlyTotal(pm) } : null;
-  return core(S, ly);
+  return core(forMonth(S), ly); // 目標はその月の目標（月ごとの目標があればそれ）
 }
 export type Calc = ReturnType<typeof calc>;

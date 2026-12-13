@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyExt } from "@/lib/company";
-import { State, calc, ensureMonth } from "@/lib/logic";
+import { State, calc, ensureMonth, setMonthTarget, targetsOf } from "@/lib/logic";
 import { notify } from "@/lib/notify";
 import { applyShifts } from "@/lib/ops";
 import {
@@ -330,8 +330,8 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
         <div className="sx-top">
           <section className="fin">
             <h2>{P.y}年{P.m + 1}月の人件費</h2>
-            <label className="r">目標売上（月間・円・税抜）<input type="number" min="0" step="10000" value={S.salesT || ""}
-              onChange={(e) => edit((x) => { x.salesT = Math.max(0, +e.target.value || 0); }, "fin:sales")} /></label>
+            <label className="r">目標売上（月間・円・税抜）<input type="number" min="0" step="10000" value={targetsOf(S, ym).salesT || ""}
+              onChange={(e) => edit((x) => setMonthTarget(x, ym, { s: Math.max(0, +e.target.value || 0) }), "fin:sales")} /></label>
             <label className="r">社員の人件費（月間・円）<input type="number" min="0" step="10000" value={empInput ?? (sc.empM || "")}
               onChange={(e) => edit((x) => { if (e.target.value === "") delete x.data[ym].shiftEmp; else x.data[ym].shiftEmp = Math.max(0, +e.target.value || 0); }, "fin:emp")} /></label>
             <div className="sub">目標売上は日計表の「月間売上目標」と共通です。社員の人件費は、空にすると日計表の社員給与の合計（{yenS(c.totSal)}）を使います。</div>
@@ -427,7 +427,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
             <th>勤務h</th>
             {full && <><th>支給額</th><th>年間給与合計<br /><span className="tiny">{fy}/12〜{fy + 1}/11</span></th></>}
           </tr>
-          {full && <tr><td className="name">目標売上</td><td />{ds.map((d) => <td key={+d} className="sm">{S.salesT ? yenS(sc.tgt(d)) : "—"}</td>)}<td colSpan={3} className="sm">{S.salesT ? yenS(pt) : "—"}</td></tr>}
+          {full && <tr><td className="name">目標売上</td><td />{ds.map((d) => <td key={+d} className="sm">{targetsOf(S, ym).salesT ? yenS(sc.tgt(d)) : "—"}</td>)}<td colSpan={3} className="sm">{targetsOf(S, ym).salesT ? yenS(pt) : "—"}</td></tr>}
         </thead>
         <tbody>
           {M.length === 0 && <tr><td colSpan={cols} className="sub">スタッフがいません。{full ? "上の「スタッフの追加」から追加してください。" : ""}</td></tr>}

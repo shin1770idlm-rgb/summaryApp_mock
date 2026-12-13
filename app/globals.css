@@ -913,3 +913,24 @@ main.full{max-width:none}
 .antable .rt.yo{font-weight:600;color:var(--ink)}
 .antable .rt.yo.dn{color:var(--mute)}
 .antable td.ly{color:var(--mute)}
+/* 目標設定 */
+.tgp .tg-list{display:flex;flex-direction:column;gap:14px;margin-top:10px;text-align:left}
+.tgp .tg-card{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--card)}
+.tgp .tg-card.dirty{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.tgp .tg-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-bottom:6px}
+.tgp .tg-head b{font-size:16px}
+.tgp .tg-head .sub{font-size:12px;margin:0}
+.tgp .tg-head button{margin-left:auto;font-size:13px;padding:4px 10px}
+.tgp .tg-mark{font-size:11px;font-weight:700;color:var(--acc);border:1px solid var(--acc);border-radius:4px;padding:0 5px}
+.tgp .tg-table{min-width:980px}
+.tgp .tg-table td.c{min-width:96px;vertical-align:middle}
+.tgp .tg-table th.tg-in,.tgp .tg-table td.tg-in{background:color-mix(in srgb,var(--acc) 7%,transparent)}
+.tgp .tg-table td.tg-in{white-space:nowrap}
+.tgp .tg-table td.tg-in input{width:110px;text-align:right;font-weight:700;padding:4px 6px}
+.tgp .tg-table td.tg-in .u{margin-left:3px;font-size:12px;color:var(--mute)}
+.tgp .tg-table td.tg-sg{color:var(--mute)}
+.tgp .tg-d{font-weight:700;font-variant-numeric:tabular-nums}
+.tgp .tg-d.dn{color:var(--mute)}
+.tgp .tg-d small,.tgp .tg-part{display:block;font-size:10px;font-weight:400;color:var(--mute)}
+.tgp .tg-note{margin:4px 0 0}
+.tgp .mute{color:var(--mute)}

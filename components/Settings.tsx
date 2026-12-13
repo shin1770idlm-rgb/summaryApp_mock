@@ -1,4 +1,4 @@
-import { State } from "@/lib/logic";
+import { MonthTarget, State, setMonthTarget, targetsOf } from "@/lib/logic";
 import Fold from "./Fold";
 import NumInput from "./NumInput";
 
@@ -15,12 +15,20 @@ export default function Settings({ S, update }: { S: State; update: Update }) {
       <NumInput value={S[k] as number} onChange={(v) => update((d) => { (d as unknown as Record<string, number>)[k] = +v || 0; })} />
     </label>
   );
+  // 売上・来客・客単価の目標は、この月の目標（本部の「目標設定」と同じ値）
+  const T = targetsOf(S);
+  const mfield = (k: keyof MonthTarget, v: number, label: string) => (
+    <label key={k}>
+      {label}
+      <NumInput value={v} onChange={(x) => update((d) => setMonthTarget(d, d.month, { [k]: +x || 0 }))} />
+    </label>
+  );
   return (
     <Fold title="月の設定">
       <div className="one">
-        {field("salesT", "月間売上目標（円・税抜）")}
-        {field("custT", "月間来客目標（人）")}
-        {field("unitT", "客単価目標（円・税抜）")}
+        {mfield("s", T.salesT, `${Number(S.month.slice(5))}月の売上目標（円・税抜）`)}
+        {mfield("c", T.custT, `${Number(S.month.slice(5))}月の来客目標（人）`)}
+        {mfield("u", T.unitT, `${Number(S.month.slice(5))}月の客単価目標（円・税抜）`)}
         {field("foodT", "飲食原価率目標（%）")}
         {field("shokuT", "食材原価率目標（%）")}
         {field("drinkT", "飲料原価率目標（%）")}
