@@ -1,6 +1,6 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { DEFAULT_CFG, Fridge, GROUP_LABEL, HaccpCfg, HaccpDay, HaccpItem, HaccpSign, Mark, TIME_LABEL, dayIssues, tempOk } from "@/lib/haccp";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DEFAULT_CFG, Fridge, GROUP_LABEL, HaccpCfg, HaccpDay, HaccpItem, HaccpSign, Mark, TIME_LABEL, dayIssues } from "@/lib/haccp";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
 
 const DOW = ["日", "月", "火", "水", "木", "金", "土"];
@@ -14,10 +14,9 @@ export default function HaccpPage({ id }: { id: string }) {
   return <StoreShell id={id} title="HACCP">{({ name, role }) => <Haccp id={id} name={name} role={role} />}</StoreShell>;
 }
 
-type Draft = { c: Record<string, Mark>; t: Record<string, string>; note: string; by: string };
-const toDraft = (d: HaccpDay | undefined, by: string): Draft => ({
-  c: { ...(d?.c ?? {}) }, t: Object.fromEntries(Object.entries(d?.t ?? {}).map(([k, v]) => [k, String(v)])), note: d?.note ?? "", by: d?.by ?? by,
-});
+type Save = "saving" | "saved" | "error";
+/** 温度の文字（全角・マイナス記号も可）を数にする。空や数字でなければ NaN */
+const tNum = (s: string) => { const x = Number(String(s).replace(/[−ー－]/g, "-").replace(/[０-９．]/g, (c) => (c === "．" ? "." : String.fromCharCode(c.charCodeAt(0) - 0xfee0)))); return s.trim() !== "" && Number.isFinite(x) ? x : NaN; };
 
 function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
   const mgr = canManage(role);
@@ -27,21 +26,23 @@ function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
   const [days, setDays] = useState<Record<number, HaccpDay>>({});
   const [sign, setSign] = useState<HaccpSign | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "error" | "login">("loading");
-  const [day, setDay] = useState(today.getDate());
-  const [draft, setDraft] = useState<Draft>({ c: {}, t: {}, note: "", by: "" });
-  const [dirty, setDirty] = useState(false);
   const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [signBy, setSignBy] = useState(""), [signNote, setSignNote] = useState("");
   const [ed, setEd] = useState<HaccpCfg | null>(null); // 設定の編集中
+  const [me, setMe] = useState(""); // 入力する人の名前（確認者に自動で入る。この端末に覚える）
+  const [save, setSave] = useState<Record<number, Save>>({}); // 日ごとの保存の状態
+  const [tIn, setTIn] = useState<Record<string, string>>({}); // 入力中の温度（"日:キー" → 文字）
+  const daysRef = useRef(days); daysRef.current = days;
+  const timers = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
 
   const [y, m] = month.split("-").map(Number);
   const n = new Date(y, m, 0).getDate();
   const isCur = month === ymOf(today);
-  const defBy = () => { try { return localStorage.getItem(BY_LS) ?? ""; } catch { return ""; } };
+  useEffect(() => { try { setMe(localStorage.getItem(BY_LS) ?? ""); } catch { /* 無視 */ } }, []);
 
   const load = useCallback(async () => {
-    setPhase("loading"); setMsg(null);
+    setPhase("loading"); setMsg(null); setSave({}); setTIn({});
     try {
       const r = await fetch(`/api/stores/${id}/haccp?month=${month}`, { cache: "no-store", credentials: "same-origin" });
       if (r.status === 401) { setPhase("login"); return; }
@@ -51,30 +52,54 @@ function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
     } catch { setPhase("error"); }
   }, [id, month]);
   useEffect(() => { void load(); }, [load]);
-  // 月を変えたら、今月なら今日、それ以外は1日を開く
-  useEffect(() => { setDay(isCur ? today.getDate() : 1); }, [month]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setDraft(toDraft(days[day], defBy())); setDirty(false); }, [day, days]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const locked = !!sign && !mgr; // 責任者が確認した月は、スタッフは直せない
-  const set = (fn: (d: Draft) => Draft) => { setDraft((d) => fn(d)); setDirty(true); setMsg(null); };
-  const tNum = (s: string) => { const x = Number(String(s).replace(/[−ー]/g, "-").replace(/[０-９．]/g, (c) => (c === "．" ? "." : String.fromCharCode(c.charCodeAt(0) - 0xfee0)))); return s.trim() !== "" && Number.isFinite(x) ? x : NaN; };
-  const badT = Object.entries(draft.t).filter(([, v]) => v.trim() !== "" && !Number.isFinite(tNum(v)));
 
-  async function saveDay() {
-    if (badT.length) { setMsg({ t: "温度は数字で入力してください（例：4.5、-18）。", bad: true }); return; }
-    setBusy(true); setMsg(null);
-    const t: Record<string, number> = {};
-    Object.entries(draft.t).forEach(([k, v]) => { const x = tNum(v); if (Number.isFinite(x)) t[k] = x; });
+  /** 1日分を保存（自動保存：変えてから少し待って送る。続けて変えたらまとめて1回） */
+  const saveNow = useCallback(async (d: number) => {
+    const rec = daysRef.current[d];
+    if (!rec) return;
+    setSave((S) => ({ ...S, [d]: "saving" }));
     try {
-      const r = await fetch(`/api/stores/${id}/haccp`, { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "day", month, day, rec: { c: draft.c, t, note: draft.note, by: draft.by } }) });
+      const r = await fetch(`/api/stores/${id}/haccp`, { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "day", month, day: d, rec: { c: rec.c ?? {}, t: rec.t ?? {}, note: rec.note ?? "", by: rec.by ?? "" } }) });
       if (r.status === 401) { setPhase("login"); return; }
-      const j = (await r.json().catch(() => ({}))) as { rec?: HaccpDay; error?: string };
-      if (!r.ok || !j.rec) { setMsg({ t: j.error === "signed" ? "この月は責任者が確認済みのため、店長・本部しか直せません。" : "保存できませんでした。", bad: true }); return; }
-      setDays((D) => ({ ...D, [day]: j.rec! })); setDirty(false);
-      try { if (draft.by) localStorage.setItem(BY_LS, draft.by); } catch { /* 無視 */ }
-      setMsg({ t: `${m}/${day} の記録を保存しました。` });
-    } catch { setMsg({ t: "保存できませんでした。", bad: true }); } finally { setBusy(false); }
-  }
+      const j = (await r.json().catch(() => ({}))) as { error?: string };
+      if (!r.ok) {
+        setSave((S) => ({ ...S, [d]: "error" }));
+        setMsg({ t: j.error === "signed" ? "この月は責任者が確認済みのため、店長・本部しか直せません。" : `${m}/${d} を保存できませんでした。もう一度入力するか、ページを読み直してください。`, bad: true });
+        return;
+      }
+      setSave((S) => ({ ...S, [d]: "saved" }));
+    } catch { setSave((S) => ({ ...S, [d]: "error" })); setMsg({ t: `${m}/${d} を保存できませんでした（通信エラー）。`, bad: true }); }
+  }, [id, month, m]);
+  const schedule = (d: number, wait = 700) => { clearTimeout(timers.current[d]); timers.current[d] = setTimeout(() => { void saveNow(d); }, wait); };
+  // ページを離れる前に、まだ送っていない記録を送る
+  useEffect(() => () => { Object.entries(timers.current).forEach(([d, t]) => { clearTimeout(t); void saveNow(Number(d)); }); }, [saveNow]);
+
+  /** その日の記録を変える（確認者が空なら、入力者の名前を入れる）→ 自動保存 */
+  const patch = (d: number, fn: (r: HaccpDay) => HaccpDay, wait?: number) => {
+    if (locked) return;
+    setMsg(null);
+    setDays((D) => { const r = fn({ ...(D[d] ?? {}) }); if (!r.by && me.trim()) r.by = me.trim(); return { ...D, [d]: r }; });
+    schedule(d, wait);
+  };
+  /** ○ → × → 空 の順に切り替える */
+  const cycle = (d: number, itId: string) => patch(d, (r) => {
+    const c = { ...(r.c ?? {}) }, v = c[itId];
+    if (!v) c[itId] = "o"; else if (v === "o") c[itId] = "x"; else delete c[itId];
+    return { ...r, c };
+  });
+  /** その日の項目をすべて ○ にする（× の項目はそのあと押して直す） */
+  const allGood = (d: number) => patch(d, (r) => ({ ...r, c: Object.fromEntries(cfg.items.map((it) => [it.id, "o" as Mark])) }), 200);
+  const setTemp = (d: number, k: string, v: string) => {
+    setTIn((T) => ({ ...T, [`${d}:${k}`]: v }));
+    const x = tNum(v);
+    if (v.trim() !== "" && !Number.isFinite(x)) return; // 数字になるまで保存しない
+    patch(d, (r) => { const t = { ...(r.t ?? {}) }; if (Number.isFinite(x)) t[k] = Math.round(x * 10) / 10; else delete t[k]; return { ...r, t }; }, 900);
+  };
+  const setText = (d: number, k: "note" | "by", v: string) => patch(d, (r) => ({ ...r, [k]: v }), 1200);
+  const rememberMe = (v: string) => { setMe(v); try { localStorage.setItem(BY_LS, v); } catch { /* 無視 */ } };
+
   async function putSign(kind: "sign" | "unsign") {
     if (kind === "sign" && !signBy.trim()) { setMsg({ t: "責任者の名前を入力してください。", bad: true }); return; }
     setBusy(true);
@@ -105,11 +130,12 @@ function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
   if (phase === "login") return <main>{nav}<p className="warn">ログインの有効期限が切れました。店舗ページでログインし直してください。</p></main>;
 
   const groups: HaccpItem["group"][] = ["general", "important"];
+  const items = groups.flatMap((gk) => cfg.items.filter((it) => it.group === gk));
   const tKeys = (f: Fridge) => Array.from({ length: cfg.times }, (_, k) => `${f.id}_${k}`);
-  const wd = new Date(y, m - 1, day).getDay();
+  const saving = Object.values(save).includes("saving");
 
   return (
-    <main className="wide hc">
+    <main className="wide full hc">
       {nav}
       <div className="top"><h1>{name}　HACCP 記録</h1><div className="topbtns"><button onClick={() => window.print()}>印刷（1か月の記録表）</button></div></div>
       <section className="noprint">
@@ -117,105 +143,68 @@ function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
           <button onClick={() => setMonth(shift(month, -1))}>◀ 前の月</button>
           <label className="inline">月<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></label>
           <button onClick={() => setMonth(shift(month, 1))}>次の月 ▶</button>
+          <label className="inline">入力者<input value={me} maxLength={20} onChange={(e) => rememberMe(e.target.value)} placeholder="自分の名前" style={{ width: 120 }} /></label>
           {phase === "ready" && <span className="sub">記録 {stat.rec}／{n}日　{stat.bad ? <b className="ng">否・温度の逸脱 {stat.bad}件</b> : <span className="ok">否・逸脱なし</span>}</span>}
+          <span className={"hc-save" + (saving ? " on" : "")}>{saving ? "保存中…" : Object.keys(save).length ? "✓ 自動で保存しました" : ""}</span>
           {sign && <span className="hc-signed">✓ 責任者確認済み（{sign.by}・{fmtAt(sign.at)}）</span>}
         </div>
         {phase === "loading" && <p className="sub">読み込み中…</p>}
         {phase === "error" && <p className="warn">読み込めませんでした。</p>}
+        {locked && <p className="warn">この月は責任者が確認済みのため、記録を直せるのは店長・本部だけです。</p>}
+        {msg && <div className={msg.bad ? "warn" : "okmsg"}>{msg.t}</div>}
+        {phase === "ready" && <p className="note hc-how">表のマスを押すと ○（良）→ ×（否）→ 空 の順に変わります。日付の「全部○」で、その日の項目をまとめて ○ にできます（否の項目だけ押して × に）。温度・特記事項・確認者はマスに直接入力します。入力すると自動で保存します（保存ボタンはありません）。確認者が空の日は、上の「入力者」の名前が入ります。</p>}
       </section>
 
       {phase === "ready" && <>
-        {/* ----- 1日分の入力 ----- */}
-        <section className="hc-day noprint">
-          <div className="hc-dayhead">
-            <button onClick={() => setDay(Math.max(1, day - 1))} disabled={day <= 1} aria-label="前の日">◀</button>
-            <select value={day} onChange={(e) => setDay(Number(e.target.value))} aria-label="日付">
-              {Array.from({ length: n }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{m}/{d}（{DOW[new Date(y, m - 1, d).getDay()]}）{days[d] ? "　記録あり" : ""}</option>)}
-            </select>
-            <button onClick={() => setDay(Math.min(n, day + 1))} disabled={day >= n} aria-label="次の日">▶</button>
-            {isCur && day !== today.getDate() && <button onClick={() => setDay(today.getDate())}>今日</button>}
-            <span className="sub">{days[day]?.at ? `最終保存 ${fmtAt(days[day].at)}` : "未記録"}</span>
-          </div>
-          <h2 className={wd === 0 ? "sun" : wd === 6 ? "sat" : ""}>{m}月{day}日（{DOW[wd]}）の記録</h2>
-          {locked && <p className="warn">この月は責任者が確認済みのため、記録を直せるのは店長・本部だけです。</p>}
-          {groups.map((gk) => {
-            const L = cfg.items.filter((it) => it.group === gk);
-            if (!L.length) return null;
-            return (
-              <div key={gk} className="hc-grp">
-                <h3>{GROUP_LABEL[gk]}</h3>
-                {L.map((it) => {
-                  const v = draft.c[it.id];
-                  const pick = (x: Mark) => set((d) => { const c = { ...d.c }; if (c[it.id] === x) delete c[it.id]; else c[it.id] = x; return { ...d, c }; });
-                  return (
-                    <div key={it.id} className={"hc-item" + (v === "x" ? " bad" : v === "o" ? " good" : "")}>
-                      <div className="nm"><b>{it.name}</b>{it.hint && <small>{it.hint}</small>}</div>
-                      <div className="mk" role="group" aria-label={it.name}>
-                        <button className={v === "o" ? "on o" : ""} onClick={() => pick("o")} disabled={locked} aria-pressed={v === "o"}>○ 良</button>
-                        <button className={v === "x" ? "on x" : ""} onClick={() => pick("x")} disabled={locked} aria-pressed={v === "x"}>× 否</button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
-          {cfg.fridges.length > 0 && (
-            <div className="hc-grp">
-              <h3>冷蔵・冷凍庫の温度</h3>
-              <div className="hc-temps">
-                {cfg.fridges.map((f) => tKeys(f).map((k, i) => {
-                  const x = tNum(draft.t[k] ?? ""), ok = Number.isFinite(x) ? x <= f.max : null;
-                  return (
-                    <label key={k} className={"hc-temp" + (ok === false ? " bad" : ok ? " good" : "")}>
-                      <span>{f.name}{TIME_LABEL(cfg.times, i) && `（${TIME_LABEL(cfg.times, i)}）`}<small>{f.max}℃以下</small></span>
-                      <span className="in"><input inputMode="decimal" value={draft.t[k] ?? ""} disabled={locked} onChange={(e) => set((d) => ({ ...d, t: { ...d.t, [k]: e.target.value } }))} placeholder="例：4" /><span className="u">℃</span></span>
-                      {ok === false && <em>基準を超えています</em>}
-                    </label>
-                  );
-                }))}
-              </div>
-            </div>
-          )}
-          <div className="hc-grp hc-foot">
-            <label>特記事項（「否」や温度の逸脱があったときの内容と対応など）
-              <textarea rows={2} value={draft.note} disabled={locked} maxLength={300} onChange={(e) => set((d) => ({ ...d, note: e.target.value }))} placeholder="例：冷蔵庫が12℃だったため、扉の開閉を見直し1時間後に再確認（8℃）" />
-            </label>
-            <label className="by">確認者<input value={draft.by} disabled={locked} maxLength={20} onChange={(e) => set((d) => ({ ...d, by: e.target.value }))} placeholder="名前" /></label>
-          </div>
-          {(Object.values(draft.c).includes("x") || cfg.fridges.some((f) => tKeys(f).some((k) => tNum(draft.t[k] ?? "") > f.max))) && !draft.note.trim() && <p className="warn">「否」または温度の逸脱があります。特記事項に内容と対応を書いてください。</p>}
-          {msg && <div className={msg.bad ? "warn" : "okmsg"}>{msg.t}</div>}
-          <div className="tools"><button className="primary" disabled={busy || locked || !dirty} onClick={saveDay}>{busy ? "保存中…" : dirty ? "この日の記録を保存" : "保存済み"}</button></div>
-        </section>
-
-        {/* ----- 1か月の記録表（印刷にも使う） ----- */}
+        {/* ----- 1か月の記録表：ここで直接入力する（印刷にも使う） ----- */}
         <section className="hc-month">
           <h2 className="printonly">{name}　HACCP 記録表（{y}年{m}月）</h2>
-          <h2 className="noprint">{y}年{m}月の記録表</h2>
-          <div className="wrap">
+          <div className="wrap hc-wrap">
             <table className="hc-table">
               <thead>
                 <tr>
                   <th rowSpan={2} className="d">日付</th>
                   {groups.map((gk) => { const k = cfg.items.filter((it) => it.group === gk).length; return k ? <th key={gk} colSpan={k}>{GROUP_LABEL[gk]}</th> : null; })}
                   {cfg.fridges.length > 0 && <th colSpan={cfg.fridges.length * cfg.times}>温度（℃）</th>}
-                  <th rowSpan={2} className="nt">特記事項</th>
+                  <th rowSpan={2} className="nt">特記事項（否・逸脱の内容と対応）</th>
                   <th rowSpan={2} className="by">確認者</th>
                 </tr>
                 <tr>
-                  {groups.flatMap((gk) => cfg.items.filter((it) => it.group === gk).map((it) => <th key={it.id} className="it" title={it.hint}>{it.name}</th>))}
+                  {items.map((it) => <th key={it.id} className="it" title={it.hint}>{it.name}</th>)}
                   {cfg.fridges.flatMap((f) => tKeys(f).map((k, i) => <th key={k} className="it">{f.name}{TIME_LABEL(cfg.times, i) && <><br />{TIME_LABEL(cfg.times, i)}</>}<br /><small>{f.max}℃以下</small></th>))}
                 </tr>
               </thead>
               <tbody>{Array.from({ length: n }, (_, i) => i + 1).map((d) => {
-                const r = days[d], w = new Date(y, m - 1, d).getDay();
+                const r = days[d], w = new Date(y, m - 1, d).getDay(), iss = dayIssues(cfg, r);
+                const needNote = iss.bad > 0 && !(r?.note ?? "").trim();
+                const sv = save[d];
                 return (
-                  <tr key={d} className={(d === day ? "sel " : "") + (w === 0 ? "sun" : w === 6 ? "sat" : "")} onClick={() => { setDay(d); }} title="クリックでこの日を上で入力">
-                    <td className="d">{m}/{d}（{DOW[w]}）</td>
-                    {groups.flatMap((gk) => cfg.items.filter((it) => it.group === gk).map((it) => { const v = r?.c?.[it.id]; return <td key={it.id} className={"mk " + (v ?? "")}>{v === "o" ? "○" : v === "x" ? "×" : ""}</td>; }))}
-                    {cfg.fridges.flatMap((f) => tKeys(f).map((k) => { const v = r?.t?.[k], ok = tempOk(f, v); return <td key={k} className={"tp" + (ok === false ? " x" : "")}>{v ?? ""}</td>; }))}
-                    <td className="nt">{r?.note ?? ""}</td>
-                    <td className="by">{r?.by ?? ""}</td>
+                  <tr key={d} className={(isCur && d === today.getDate() ? "today " : "") + (w === 0 ? "sun" : w === 6 ? "sat" : "")}>
+                    <td className="d">
+                      <span className="dl">{m}/{d}（{DOW[w]}）</span>
+                      {!locked && <button className="hc-all noprint" onClick={() => allGood(d)} title="この日の項目をすべて ○ にする">全部○</button>}
+                      {sv && <span className={"hc-sv noprint " + sv} aria-label={sv === "saving" ? "保存中" : sv === "saved" ? "保存済み" : "保存できませんでした"}>{sv === "saving" ? "…" : sv === "saved" ? "✓" : "!"}</span>}
+                    </td>
+                    {items.map((it) => {
+                      const v = r?.c?.[it.id];
+                      return (
+                        <td key={it.id} className={"mk " + (v ?? "")}>
+                          <button className="hc-mk" disabled={locked} onClick={() => cycle(d, it.id)} aria-label={`${m}/${d} ${it.name}：${v === "o" ? "良" : v === "x" ? "否" : "未記録"}`}>{v === "o" ? "○" : v === "x" ? "×" : ""}</button>
+                        </td>
+                      );
+                    })}
+                    {cfg.fridges.flatMap((f) => tKeys(f).map((k) => {
+                      const raw = tIn[`${d}:${k}`] ?? (r?.t?.[k] !== undefined ? String(r.t[k]) : ""), x = tNum(raw), ok = Number.isFinite(x) ? x <= f.max : null;
+                      return (
+                        <td key={k} className={"tp" + (ok === false ? " x" : "") + (raw.trim() && !Number.isFinite(x) ? " err" : "")}>
+                          <input inputMode="decimal" value={raw} disabled={locked} onChange={(e) => setTemp(d, k, e.target.value)} aria-label={`${m}/${d} ${f.name}の温度`} />
+                        </td>
+                      );
+                    }))}
+                    <td className={"nt" + (needNote ? " need" : "")}>
+                      <input value={r?.note ?? ""} disabled={locked} maxLength={300} onChange={(e) => setText(d, "note", e.target.value)} placeholder={needNote ? "否・逸脱の内容と対応を書いてください" : ""} title={r?.note ?? ""} aria-label={`${m}/${d} 特記事項`} />
+                    </td>
+                    <td className="by"><input value={r?.by ?? ""} disabled={locked} maxLength={20} onChange={(e) => setText(d, "by", e.target.value)} aria-label={`${m}/${d} 確認者`} /></td>
                   </tr>
                 );
               })}</tbody>
@@ -225,7 +214,7 @@ function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
             <b>責任者の確認（月末）</b>
             {sign ? <span>{sign.by}（{new Date(sign.at).toLocaleDateString("ja-JP")}）{sign.note ? `：${sign.note}` : ""}</span> : <span className="mute">未確認</span>}
           </div>
-          <p className="note noprint">○＝良、×＝否。温度は基準（◯℃以下）を超えると赤で表示します。行を押すと、その日を上で入力・修正できます。月末に責任者（店長・本部）が記録を確認し、「責任者の確認」をしてください。確認後は、スタッフは記録を直せません。印刷すると、この記録表を横向きで出せます（保健所の確認などに）。</p>
+          <p className="note noprint">○＝良、×＝否。温度は基準（◯℃以下）を超えると赤、特記事項が必要な日は特記事項の欄が赤枠になります。項目名にマウスを乗せると確認のしかたが出ます。月末に責任者（店長・本部）が記録を確認し、「責任者の確認」をしてください。確認後は、スタッフは記録を直せません。印刷すると、この記録表を横向きで出せます（保健所の確認などに）。</p>
         </section>
 
         {mgr && (
