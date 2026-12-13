@@ -899,3 +899,11 @@ main.full{max-width:none}
 .annual .hbar .val small{display:block;font-size:11px;color:var(--mute)}
 .annual .hbar .tip{top:auto;bottom:calc(100% + 2px);left:30%}
 @media(max-width:600px){.annual .hbar{grid-template-columns:minmax(56px,90px) minmax(60px,1fr) auto;font-size:12px}.annual .chart .plot{overflow-x:auto}.annual .chart svg{min-width:520px}}
+/* CSV取り込み */
+.imp .imp-warn{text-align:left;margin:6px 0;padding-left:20px;font-size:13px}
+.imp .imp-table{min-width:760px}
+.imp .imp-table tr.skip td{color:var(--mute)}
+.imp .imp-table tr.has td.st{color:#b45309;font-weight:600}
+.imp .imp-table td.st{text-align:center;white-space:nowrap}
+.imp input[type=file]{width:auto}
+.imp input[type=radio]{width:auto;margin:0 4px 0 0}
