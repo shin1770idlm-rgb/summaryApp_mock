@@ -114,10 +114,10 @@ export default function AnnualCharts({ months, stores, sel, onPick }: { months: 
   return (
     <>
     <div className="charts">
-      <LineChart title={`月別の売上（税抜）${target ? "：" + target.name : stores.length > SERIES ? "：全店舗合計" : "：店舗別"}`} labels={labels} series={sales} fmt={(v) => yen(v) + "円"} axisFmt={man} />
+      <LineChart title={`月別の売上（税抜）${target ? (stores.length > 1 ? "：" + target.name : "")  : stores.length > SERIES ? "：全店舗合計" : "：店舗別"}`} labels={labels} series={sales} fmt={(v) => yen(v) + "円"} axisFmt={man} />
       <LineChart title={`月別の原価率・人件費率・利益率（${who}）`} labels={labels} series={rates} fmt={(v) => v.toFixed(1) + "%"} axisFmt={(v) => v + "%"} />
     </div>
-    <StoreBars rows={bars} sel={sel} onPick={onPick} />
+    {stores.length > 1 && <StoreBars rows={bars} sel={sel} onPick={onPick} />}
     </>
   );
 }

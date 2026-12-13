@@ -31,21 +31,22 @@ function Cells({ s }: { s: AnnualSum | AnnualCell }) {
 const HEAD = <><th>売上(税抜)<div className="rt">税込</div></th><th>来客</th><th>客単価(税抜)<div className="rt">税込</div></th><th>総飲食原価<div className="rt">原価率</div></th><th>食材原価<div className="rt">原価率</div></th><th>飲料原価<div className="rt">原価率</div></th><th>人件費<div className="rt">人件費率</div></th><th>利益率<div className="rt">利益</div></th></>;
 
 /** 年間一覧（本部の全体管理画面のタブ）：全店舗の年間の売上・来客・客単価・原価・人件費・利益率 */
-export default function AnnualPanel({ onUnauthorized }: { onUnauthorized: () => void }) {
+export default function AnnualPanel({ onUnauthorized, storeId }: { onUnauthorized: () => void; storeId?: string }) {
+  const one = !!storeId; // 店舗の年間一覧（その店舗だけ）
   const [sm, setSm] = useState(4);
   const [start, setStart] = useState(() => startOf(4));
   const [stores, setStores] = useState<AnnualStore[] | null>(null);
   const [err, setErr] = useState("");
-  const [sel, setSel] = useState("all"); // 月別の内訳を出す店舗
+  const [sel, setSel] = useState(storeId ?? "all"); // 月別の内訳を出す店舗
   useEffect(() => { try { const v = Number(localStorage.getItem(LS)); if (v >= 1 && v <= 12) { setSm(v); setStart(startOf(v)); } } catch { /* 初期値のまま */ } }, []);
   useEffect(() => {
     let off = false;
     setStores(null); setErr("");
-    fetch(`/api/admin/annual?start=${start}`, { cache: "no-store", credentials: "same-origin" })
-      .then(async (r) => { if (off) return; if (r.status === 401) { onUnauthorized(); return; } if (!r.ok) { setErr("読み込めませんでした。"); return; } setStores(((await r.json()) as { stores: AnnualStore[] }).stores); })
+    fetch(storeId ? `/api/stores/${encodeURIComponent(storeId)}/annual?start=${start}` : `/api/admin/annual?start=${start}`, { cache: "no-store", credentials: "same-origin" })
+      .then(async (r) => { if (off) return; if (r.status === 401) { onUnauthorized(); return; } if (r.status === 403) { setErr("年間一覧は店長・本部だけが見られます。"); return; } if (!r.ok) { setErr("読み込めませんでした。"); return; } setStores(((await r.json()) as { stores: AnnualStore[] }).stores); })
       .catch(() => !off && setErr("サーバーに接続できません。"));
     return () => { off = true; };
-  }, [start, onUnauthorized]);
+  }, [start, onUnauthorized, storeId]);
 
   const months = useMemo(() => yearMonths(start), [start]);
   const sy = Number(start.slice(0, 4));
@@ -68,10 +69,11 @@ export default function AnnualPanel({ onUnauthorized }: { onUnauthorized: () => 
       {err && <p className="warn">{err}</p>}
       {!stores && !err && <p className="sub">読み込み中…</p>}
       {stores && <>
-        <div className="acc-bar">
+        {!one && <div className="acc-bar">
           <label className="inline">グラフの対象<select value={sel} onChange={(e) => setSel(e.target.value)}><option value="all">全店舗</option>{list.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-        </div>
+        </div>}
         <AnnualCharts months={months} stores={list} sel={sel} onPick={(id) => setSel(sel === id ? "all" : id)} />
+        {!one && <>
         <h3>店舗別（年間合計）</h3>
         <div className="wrap">
           <table className="yrtable antable">
@@ -91,6 +93,8 @@ export default function AnnualPanel({ onUnauthorized }: { onUnauthorized: () => 
         <div className="acc-bar">
           <label className="inline">店舗<select value={sel} onChange={(e) => setSel(e.target.value)}><option value="all">全店舗合計</option>{list.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         </div>
+        </>}
+        {one && <h3>月別の一覧</h3>}
         <div className="wrap">
           <table className="yrtable antable">
             <thead><tr><th className="l">月</th>{HEAD}</tr></thead>
@@ -99,12 +103,12 @@ export default function AnnualPanel({ onUnauthorized }: { onUnauthorized: () => 
                 <tr key={m} className={m === cur ? "cur" : undefined}><td className="nm l">{m.slice(0, 4)}年{Number(m.slice(5))}月</td><Cells s={byMonth[i]} /></tr>
               ))}
             </tbody>
-            <tfoot><tr><th className="l">合計</th><Cells s={sumCells(target ? target.cells : list.flatMap((s) => s.cells))} /></tr></tfoot>
+            <tfoot><tr><th className="l">年間合計</th><Cells s={sumCells(target ? target.cells : list.flatMap((s) => s.cells))} /></tr></tfoot>
           </table>
         </div>
         <p className="note">
           売上・客単価は税抜で、下の小さい数字が税込です（税込は日計表の 内訳8%・内訳10%(税込) を入力した日はその合計、ほかの日は 実績売上(税込)）。総飲食原価＝食材原価＋飲料原価（現金・掛け払いの仕入れの合計）、率はいずれも売上に対する割合です。人件費は社員・アルバイトの合計、利益＝売上−経費合計（仕入れ・消耗品・その他・人件費・月額の経費）で、日計表・ダッシュボードと同じ計算です。
-          月額の経費は、その月の入力済みの日数の割合で日割りしています。日計表のない月は合計に含めません。行をクリックすると、その店舗の月別の内訳を表示します。
+          月額の経費は、その月の入力済みの日数の割合で日割りしています。日計表のない月は合計に含めません。{!one && "行をクリックすると、その店舗の月別の内訳を表示します。"}
         </p>
       </>}
     </section>
