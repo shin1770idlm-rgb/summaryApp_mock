@@ -1,4 +1,4 @@
-import { ACC_CATS, CREDIT_CATS, MONTH_RE, YearRow, vendorMonthTotal, yearMonths } from "@/lib/accounting";
+import { ACC_CATS, CASH_CATS, CREDIT_CATS, MONTH_RE, YearRow, vendorMonthTotal, yearMonths } from "@/lib/accounting";
 import type { MonthData } from "@/lib/logic";
 import { configError } from "@/lib/server/guard";
 import { json } from "@/lib/server/http";
@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 
 /**
  * 入力確認（本部のみ）：?start=YYYY-MM から12か月分、全店舗の取引先ごとの経理の入力。
- * 月次の経費は請求金額、掛け払いは請求書の金額と日計表の合計。取引先は店舗・分類・取引先IDでまとめる
+ * 月次の経費は請求金額、掛け払いは請求書の金額と日計表の合計、現金経費は日計表に入力された月の合計。取引先は店舗・分類・取引先IDでまとめる
  */
 export async function GET(req: Request) {
   const e = configError();
@@ -41,12 +41,17 @@ export async function GET(req: Request) {
           const a = m.monthly?.[key + "_" + v.id], has = a !== undefined && a !== null;
           row("monthly", key, name, v.id, v.n).cells[mi] = { amount: has ? +a : null, none: !has && !!m.noBill?.[key + "_" + v.id] };
         }));
+        CASH_CATS.forEach(({ key, name }) => (m.vends?.[key] ?? []).forEach((v) => {
+          row("cash", key, name, v.id, v.n).cells[mi] = { amount: vendorMonthTotal(m, key, v.id).sum, none: false };
+        }));
         CREDIT_CATS.forEach(({ key, name }) => (m.vends?.[key] ?? []).forEach((v) => {
           const inv = m.invoices?.[key + "_" + v.id];
           row("credit", key, name, v.id, v.n).cells[mi] = { amount: inv === undefined || inv === null ? null : +inv, none: !!m.noBill?.[key + "_" + v.id], daily: vendorMonthTotal(m, key, v.id).sum };
         }));
       });
-      rows.push(...map.values());
+      // 並び：現金経費 → 掛け払い → 月次の経費（それぞれ分類の順、取引先は日計表の並び）
+      const ord = [...CASH_CATS, ...CREDIT_CATS, ...ACC_CATS].map((c) => c.key);
+      rows.push(...[...map.values()].sort((a, b) => ord.indexOf(a.cat) - ord.indexOf(b.cat)));
     });
     return json({ start, months, stores: stores.map((s) => ({ id: s.id, name: s.name })), rows });
   } catch { return json({ error: "redis_error" }, 502); }

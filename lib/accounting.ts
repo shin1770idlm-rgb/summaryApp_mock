@@ -25,6 +25,8 @@ export function parseAmount(v: unknown): number | null {
 
 /** 掛け払いの分類（請求書と照合する） */
 export const CREDIT_CATS = ["rf", "rd", "ro"].map((k) => ({ key: k, name: CATS[k] }));
+/** 現金で払う経費の分類（日計表に日ごとに入力する） */
+export const CASH_CATS = ["cf", "cd", "cs", "ch", "co"].map((k) => ({ key: k, name: CATS[k] }));
 export type CreditRow = {
   store: string; storeName: string; cat: string; catName: string;
   vid: number; name: string; pm: string;
@@ -55,8 +57,9 @@ export const pendingCredit = (r: CreditRow) => r.invoice === null && !r.none;
 
 /* ---------- 入力確認（年間） ---------- */
 /** 1か月分の入力（取引先がその月の日計表にないときは null）。daily は掛け払いの日計表の合計 */
+/** cash（現金経費）は、日計表に入力された、その月の取引先ごとの合計（amount）。入力する欄がないので「未入力」はない */
 export type YearCell = { amount: number | null; none: boolean; daily?: number } | null;
-export type YearRow = { store: string; storeName: string; kind: "monthly" | "credit"; cat: string; catName: string; vid: number; name: string; cells: YearCell[] };
+export type YearRow = { store: string; storeName: string; kind: "monthly" | "credit" | "cash"; cat: string; catName: string; vid: number; name: string; cells: YearCell[] };
 /** 開始月から12か月の "YYYY-MM" */
 export function yearMonths(start: string): string[] {
   const [y, m] = start.split("-").map(Number);
@@ -65,6 +68,7 @@ export function yearMonths(start: string): string[] {
 /** セルの状態：未入力・請求なし・入力済み（掛け払いは日計表との差異も見る） */
 export function yearCellState(kind: YearRow["kind"], c: YearCell): "none" | "empty" | "nobill" | "ok" | "diff" {
   if (!c) return "none";
+  if (kind === "cash") return "ok";
   if (c.amount === null && !c.none) return "empty";
   if (kind === "credit") { const d = c.none ? -(c.daily ?? 0) : (c.amount ?? 0) - (c.daily ?? 0); if (d !== 0) return "diff"; }
   return c.none ? "nobill" : "ok";

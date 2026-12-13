@@ -21,7 +21,7 @@ export default function AccountingYearPage() {
   const [phase, setPhase] = useState<Phase>("loading");
   const [rows, setRows] = useState<YearRow[]>([]);
   const [stores, setStores] = useState<{ id: string; name: string }[]>([]);
-  const [fStore, setFStore] = useState(""), [fKind, setFKind] = useState<"" | "monthly" | "credit">(""), [onlyEmpty, setOnlyEmpty] = useState(false);
+  const [fStore, setFStore] = useState(""), [fKind, setFKind] = useState<"" | "monthly" | "credit" | "cash">(""), [onlyEmpty, setOnlyEmpty] = useState(false);
 
   const load = useCallback(async () => {
     setPhase("loading");
@@ -59,7 +59,7 @@ export default function AccountingYearPage() {
           <label className="inline">何月スタート<select value={sm} onChange={(e) => pickMonth(Number(e.target.value))}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}月</option>)}</select></label>
           <span className="yrnav"><button onClick={() => shift(-1)} aria-label="前の12か月">◀</button><b>{label}</b><button onClick={() => shift(1)} aria-label="次の12か月">▶</button></span>
           <label className="inline">店舗<select value={fStore} onChange={(e) => setFStore(e.target.value)}><option value="">すべての店舗</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-          <label className="inline">種類<select value={fKind} onChange={(e) => setFKind(e.target.value as "" | "monthly" | "credit")}><option value="">すべて</option><option value="monthly">月次の経費</option><option value="credit">掛け払い</option></select></label>
+          <label className="inline">種類<select value={fKind} onChange={(e) => setFKind(e.target.value as "" | "monthly" | "credit" | "cash")}><option value="">すべて</option><option value="monthly">月次の経費</option><option value="credit">掛け払い</option><option value="cash">現金経費</option></select></label>
           <label className="inline chk"><input type="checkbox" checked={onlyEmpty} onChange={(e) => setOnlyEmpty(e.target.checked)} />未入力がある取引先だけ</label>
         </div>
         {phase === "loading" ? <p className="sub">読み込み中…</p> : (<>
@@ -72,7 +72,7 @@ export default function AccountingYearPage() {
                   <th>合計</th></tr></thead>
                 <tbody>{view.map((r, ri) => (
                   <tr key={r.store + r.cat + r.vid} className={ri > 0 && view[ri - 1].store !== r.store ? "gap" : ""}>
-                    <td className="l">{r.storeName}</td><td className="l">{r.catName}{r.kind === "credit" && <span className="kk">掛</span>}</td><td className="l nm">{r.name}</td>
+                    <td className="l">{r.storeName}</td><td className="l">{r.catName}{r.kind === "credit" && <span className="kk">掛</span>}{r.kind === "cash" && <span className="kk cash">現金</span>}</td><td className="l nm">{r.name}</td>
                     {r.cells.map((c, i) => {
                       const st = yearCellState(r.kind, c), future = months[i] > cur;
                       const tip = c && r.kind === "credit" ? `日計表 ${yen(c.daily ?? 0)}円／請求書 ${c.none ? "請求なし" : c.amount === null ? "未入力" : yen(c.amount) + "円"}` : undefined;
@@ -90,7 +90,7 @@ export default function AccountingYearPage() {
               </table>
             </div>
           )}
-          <p className="note">金額は、月次の経費は請求金額、掛け払い（「掛」）は請求書の金額です。「未入力」は金額も「請求なし」も入っていない月（今月まで）、空欄はその月の日計表にその取引先がない月です。掛け払いで日計表の合計と請求書の金額が違う月は「差異」として色を付けます（マウスを合わせると内訳が出ます）。月の見出しを押すと、その月の経理管理を開いて入力できます。</p>
+          <p className="note">金額は、月次の経費は請求金額、掛け払い（「掛」）は請求書の金額、現金経費（「現金」）は日計表に入力された支払先ごとの月の合計です（現金経費は入力確認の対象外のため「未入力」にはなりません）。「未入力」は金額も「請求なし」も入っていない月（今月まで）、空欄はその月の日計表にその取引先がない月です。掛け払いで日計表の合計と請求書の金額が違う月は「差異」として色を付けます（マウスを合わせると内訳が出ます）。月の見出しを押すと、その月の経理管理を開いて入力できます。</p>
         </>)}
       </section>
     </main>
