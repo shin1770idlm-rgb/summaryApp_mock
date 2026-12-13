@@ -20,6 +20,8 @@ function keys(): Buffer[] {
   return out;
 }
 export const dataKeyReady = () => keys().length > 0;
+/** 環境変数 DATA_KEY（32文字以上）で暗号化しているか（false なら SESSION_SECRET から作った鍵） */
+export const dataKeyFromEnv = () => !!process.env.DATA_KEY && process.env.DATA_KEY.length >= 32;
 
 export function encrypt(text: string): string {
   const k = keys()[0];

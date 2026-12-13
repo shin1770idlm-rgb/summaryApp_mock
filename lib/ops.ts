@@ -36,6 +36,30 @@ export function applyShifts(m: MonthData, days: number[]): number {
   return k;
 }
 
+/**
+ * 1日分のシフトを、日計表の勤務時間（開始・終了）にそのまま写す（日計表の「シフト反映」ボタン）。
+ * 入力済みの人も、シフトの時間で上書きする。シフトがない人・「休」の人と、休憩はそのまま。
+ * keys：今の社員・アルバイトの key（"s1" "p2" …）。一覧にいない人のシフトは写さない
+ */
+export function dayShiftPlan(m: MonthData | undefined, day: number, keys: string[]) {
+  const row = m?.shifts?.[day] ?? {}, a = m?.days?.[day] ?? {};
+  const set: { key: string; st: number; en: number }[] = [];
+  let over = 0, same = 0;
+  keys.forEach((key) => {
+    const sh = parseShift(row[key]);
+    if (!sh) return;
+    const cs = num(a[key + "st"]), ce = num(a[key + "en"]);
+    if (cs === sh.st && ce === sh.en) { same++; return; }
+    if (cs || ce) over++;
+    set.push({ key, st: sh.st, en: sh.en });
+  });
+  return { set, over, same };
+}
+export function applyDayShift(m: MonthData, day: number, set: { key: string; st: number; en: number }[]) {
+  const a = (m.days[day] ??= {});
+  set.forEach(({ key, st, en }) => { a[key + "st"] = st; a[key + "en"] = en; });
+}
+
 /* ================= 棚卸 ================= */
 
 export const ITEM_CATS = ["食材", "飲料", "消耗品"];

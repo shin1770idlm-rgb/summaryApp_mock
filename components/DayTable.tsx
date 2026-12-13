@@ -26,6 +26,8 @@ type Props = {
   onBreak: (kind: "st" | "pt", id: number, day: number) => void;
   moveVendor: (cat: string, id: number, dir: -1 | 1) => void;
   movePerson: (kind: "st" | "pt", id: number, dir: -1 | 1) => void;
+  onShift?: (day: number) => void; // その日のシフトを勤務時間に反映する
+  shiftDays?: Set<number>;         // シフトが入っている日
 };
 
 /** 縦書き風に、1文字ずつ縦に積む（フォントに依存せず、どの環境でも同じ見た目になる）。括弧は縦書き用の字形にする */
@@ -38,7 +40,7 @@ const COL_L1 = 24, COL_L2A = 78, COL_L2B = 46, COL_L2 = COL_L2A + COL_L2B, COL_D
 const wk = (w: number) => (w === 0 ? "sun" : w === 6 ? "sat" : "");
 const okp = (v: number) => (Number.isFinite(v) ? <span className={v >= 1 ? "ok" : "ng"}>{pct(v)}</span> : "–");
 
-export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, onVendor, onPerson, onBreak, moveVendor, movePerson }: Props) {
+export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, onVendor, onPerson, onBreak, moveVendor, movePerson, onShift, shiftDays }: Props) {
   const t = c.t, mo = +S.month.split("-")[1], month = S.data[S.month];
   const x = (r: any, k: string) => +r.a[k] || 0; // eslint-disable-line @typescript-eslint/no-explicit-any
   const sumKey = (k: string) => c.rows.reduce((s, r) => s + (+r.a[k] || 0), 0);
@@ -99,7 +101,13 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
     const L = kind === "st" ? S.staffs : S.parts, pre = kind === "st" ? "s" : "p";
     const key = kind === "st" ? "staff" : "ab", hk = kind === "st" ? "staffH" : "partH", hr = kind === "st" ? "staffR" : "partR", nm = kind === "st" ? "社員人件費" : "アルバイト人件費";
     const out: Row[] = [
-      { label: null, l2: "氏名", cell: () => "", tot: "" },
+      // 社員勤怠の一番上：その日のシフトを、社員・アルバイト全員の勤務時間にそのまま反映するボタン
+      kind === "st" && onShift
+        ? { label: null, l2: "氏名", cell: (r) => {
+            const has = !!shiftDays?.has(r.d);
+            return <button className="shbtn" disabled={!has} title={has ? `${mo}/${r.d} のシフトを、社員・アルバイトの開始・終了時間に反映します` : "この日のシフトはありません"} onClick={() => onShift(r.d)}>シフト反映</button>;
+          }, tot: "" }
+        : { label: null, l2: "氏名", cell: () => "", tot: "" },
       ...L.flatMap((m): Row[] => {
         const q = (kind === "st" ? c.st[m.id] : c.pt[m.id]) as { h: number; cost: number; rest: number; ot?: number; d?: number };
         const sk = pre + m.id + "st", ek = pre + m.id + "en", bkKey = pre + m.id + "br";

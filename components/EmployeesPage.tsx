@@ -1,5 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { findSimilar } from "@/lib/dupcheck";
+import SimilarWarn from "./SimilarWarn";
 import { COMPANY_FIELDS, Company } from "@/lib/company";
 import { ALLOWANCE_SUGGEST, AllowanceType, EmpAllowance, allowanceTotal, empAllowances, grossPay, Employee, GENDERS, POSITIONS, ageOf, ageOn, tenure, tenureLabel, todayJst } from "@/lib/employees";
 
@@ -95,6 +97,7 @@ export default function EmployeesPage() {
   const [tForm, setTForm] = useState({ name: "", amount: "" });
   const [tEdit, setTEdit] = useState<{ id: string; name: string; amount: string } | null>(null);
   const [tMsg, setTMsg] = useState<{ t: string; bad?: boolean } | null>(null);
+  const [sim, setSim] = useState<string[] | null>(null), [tSim, setTSim] = useState<string[] | null>(null); // 似た名前の注意（社員・手当）
   const [tDel, setTDel] = useState<string | null>(null);
   const [amtDraft, setAmtDraft] = useState<Record<string, string>>({}); // 支給額の入力中の値（"社員ID:手当ID"）
   const [busy, setBusy] = useState(false);
@@ -115,8 +118,14 @@ export default function EmployeesPage() {
   async function send(url: string, method: string, body?: unknown) {
     return fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   }
-  async function add() {
+  /** 追加。似た名前の社員がいれば、まず注意を出す（force：「このまま追加」を押したとき） */
+  async function add(force = false) {
     if (busy) return;
+    if (!force) {
+      const s = findSimilar(form.name, list, (e) => e.name, (e) => `${e.name}（入社 ${e.hired || "–"}${e.position && e.position !== "なし" ? "・" + e.position : ""}）`);
+      if (s.length) { setSim(s); return; }
+    }
+    setSim(null);
     setBusy(true); setMsg(""); setErrs({});
     try {
       const r = await send("/api/admin/employees", "POST", toBody(form));
@@ -147,10 +156,12 @@ export default function EmployeesPage() {
     if (!r.ok || !j.types) { setTMsg({ t: j.message ?? "保存できませんでした。", bad: true }); return false; }
     setTypes(j.types); if (done) setTMsg({ t: done }); return true;
   }
-  async function addType() {
+  async function addType(force = false) {
     const name = tForm.name.trim(), amount = amt(tForm.amount);
     if (!name) { setTMsg({ t: "手当の名前を入力してください。", bad: true }); return; }
     if (!Number.isInteger(amount) || amount < 0) { setTMsg({ t: "標準の月額を0以上の整数で入力してください。", bad: true }); return; }
+    if (!force) { const s = findSimilar(name, types, (t) => t.name, (t) => `${t.name}（月 ${yen(t.amount)}円）`); if (s.length) { setTSim(s); return; } } // 似た名前の手当があれば、まず注意を出す
+    setTSim(null);
     if (await saveTypes([...types, { name, amount }], `「${name}」を追加しました。下の「手当の支給」で社員に付けてください。`)) setTForm({ name: "", amount: "" });
   }
   async function saveTypeEdit() {
@@ -284,10 +295,11 @@ export default function EmployeesPage() {
           ); })}</div>
         )}
         <div className="tools atadd">
-          <input type="text" list="allow-names" maxLength={20} placeholder="手当の名前（例：役職手当）" aria-label="新しい手当の名前" value={tForm.name} onChange={(e) => { setTForm({ ...tForm, name: e.target.value }); setTMsg(null); }} />
-          <input type="text" inputMode="numeric" className="amt" placeholder="標準の月額" aria-label="標準の月額" value={tForm.amount} onChange={(e) => { setTForm({ ...tForm, amount: e.target.value }); setTMsg(null); }} onKeyDown={(e) => { if (e.key === "Enter") void addType(); }} />円
-          <button className="primary" onClick={addType}>手当を追加</button>
+          <input type="text" list="allow-names" maxLength={20} placeholder="手当の名前（例：役職手当）" aria-label="新しい手当の名前" value={tForm.name} onChange={(e) => { setTForm({ ...tForm, name: e.target.value }); setTMsg(null); setTSim(null); }} />
+          <input type="text" inputMode="numeric" className="amt" placeholder="標準の月額" aria-label="標準の月額" value={tForm.amount} onChange={(e) => { setTForm({ ...tForm, amount: e.target.value }); setTMsg(null); }} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && !tSim) void addType(); }} />円
+          <button className="primary" disabled={!!tSim} onClick={() => void addType()}>手当を追加</button>
         </div>
+        <SimilarWarn what="手当" names={tSim} onGo={() => void addType(true)} onCancel={() => setTSim(null)} />
         {tMsg && <div className={tMsg.bad ? "warn" : "okmsg"}>{tMsg.t}</div>}
 
         {types.length > 0 && list.length > 0 && (<>
@@ -317,8 +329,9 @@ export default function EmployeesPage() {
 
       <section>
         <h2>社員を追加</h2>
-        <Fields f={form} set={(f) => { setForm(f); setMsg(""); }} errs={errs} />
-        <div className="tools"><button className="primary" disabled={busy} onClick={add}>追加</button></div>
+        <Fields f={form} set={(f) => { if (f.name !== form.name) setSim(null); setForm(f); setMsg(""); }} errs={errs} />
+        <SimilarWarn what="社員" names={sim} onGo={() => void add(true)} onCancel={() => setSim(null)} />
+        <div className="tools"><button className="primary" disabled={busy || !!sim} onClick={() => void add()}>追加</button></div>
         <p className="note">勤続年数は入社日から、年齢は生年月日から、今日の時点で自動で計算します。ここで登録した社員は、各店舗の日計表の「社員勤怠」の＋から選んで追加でき、給与はこの基本給を使います（手当は日計表の人件費には入りません）。手当は「手当」で用意し、「手当の支給」で社員に付けます。住所・年齢・性別などの個人情報は、本部としてログインした人だけが見られます。</p>
       </section>
 

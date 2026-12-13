@@ -82,6 +82,7 @@ export default function StorePage({ id }: { id: string }) {
     ["shift", "シフト表", "シフト表・希望の提出と反映・人件費率・JPG出力"],
     ["inventory", "棚卸", "品目ごとの棚卸・棚卸金額・実際の原価率"],
     ["haccp", "HACCP", "衛生管理の記録（日々の確認・冷蔵冷凍庫の温度・重要管理）を月ごとに入力・印刷"],
+    ["vendors", canManage(role) ? "業者・パスワード" : "業者一覧", canManage(role) ? "本部が登録した業者の連絡先と、店舗で使うサービスのID・パスワードの管理（ロック付き）" : "本部が登録した業者の担当者・電話番号・備考"],
     ...(canManage(role) ? [["fl", "FL確認", "日計表のコストと請求金額のそれぞれでFL比率を確認"], ["annual", "年間一覧", "1年分の売上・来客・客単価・原価・人件費・利益率をグラフと月別の表で確認"]] as [string, string, string][] : []),
   ];
   return (

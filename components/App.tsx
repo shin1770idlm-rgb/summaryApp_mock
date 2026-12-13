@@ -12,6 +12,7 @@ import Settings from "./Settings";
 import Summary, { Kpi } from "./Summary";
 import { Role, StoreNav, canManage } from "./StoreShell";
 import { notify } from "@/lib/notify";
+import { applyDayShift, dayShiftPlan, parseShift } from "@/lib/ops";
 
 type PersonTarget = { kind: "st" | "pt"; id: number | null };
 
@@ -32,6 +33,19 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
       const days = d.data[d.month].days;
       (days[day] ??= {})[key] = key === "w" ? value : value === "" ? "" : +value;
     });
+  /** 日計表の「シフト反映」：その日のシフトを、社員・アルバイトの開始・終了にそのまま写す（入力済みでも上書き。休憩はそのまま） */
+  const keys = [...S.staffs.map((p) => "s" + p.id), ...S.parts.map((p) => "p" + p.id)];
+  const month = S.data[S.month];
+  const shiftDays = useMemo(() => new Set(Object.entries(month?.shifts ?? {})
+    .filter(([, row]) => keys.some((k) => parseShift(row[k]))).map(([d]) => +d)), [month, keys.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onShift = (day: number) => {
+    const md = `${+S.month.split("-")[1]}/${day}`;
+    const plan = dayShiftPlan(month, day, keys);
+    if (!plan.set.length) { notify(plan.same ? `${md} の勤務時間は、すでにシフトと同じです。` : `${md} に反映するシフトはありません。`); return; }
+    if (plan.over && !window.confirm(`${md} の勤務時間に、シフトを反映します。\n入力済みの ${plan.over}人 の開始・終了時間は、シフトの時間で上書きされます（休憩時間はそのままです）。よろしいですか？`)) return;
+    update((d) => applyDayShift(d.data[d.month], day, plan.set));
+    notify(`${md} のシフトを、${plan.set.length}人の勤務時間に反映しました。`);
+  };
   const setClosed = (day: number, closed: boolean) =>
     update((d) => { const m = d.data[d.month]; if (closed) m.closed[day] = true; else delete m.closed[day]; });
   const moveVendor = (cat: string, id: number, dir: -1 | 1) =>
@@ -90,7 +104,7 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
       <section>
         <h2>日計表</h2>
         <DayTable S={S} c={c} showPay={full && showPay} hideLabor={!full} setVal={setVal} setClosed={setClosed} onVendor={onVendor} onPerson={onPerson} onBreak={(kind, id, day) => setBrk({ kind, id, day })}
-          moveVendor={moveVendor} movePerson={movePerson} />
+          moveVendor={moveVendor} movePerson={movePerson} onShift={onShift} shiftDays={shiftDays} />
       </section>
 
       {vendor && <VendorDialog key={`${vendor.cat}-${vendor.id}`} S={S} cat={vendor.cat} id={vendor.id} update={update} onClose={() => setVendor(null)} />}

@@ -1,5 +1,6 @@
 import { ACC_CATS, MONTH_RE, PAY, needsPm, parseAmount } from "@/lib/accounting";
-import { similar } from "@/lib/logic";
+import { CATS, CAT_KEYS } from "@/lib/logic";
+import { findSimilar } from "@/lib/dupcheck";
 import { configError } from "@/lib/server/guard";
 import { json, readJson } from "@/lib/server/http";
 import { EditError, editMonth } from "@/lib/server/monthEdit";
@@ -11,7 +12,8 @@ export const runtime = "nodejs";
 
 /**
  * 取引先の登録（本部のみ）：店舗の日計表の「月次の経費」の、指定した月・分類に取引先を加える。
- * 似た名称の取引先があるときは、confirm=true で送り直すまで登録しない（日計表の取引先登録と同じ確認）
+ * 似た名称の取引先があるときは、confirm=true で送り直すまで登録しない（日計表の取引先登録と同じ確認）。
+ * 似た名称は、その店舗・その月の、すべての分類の取引先（日々の経費・掛け払いも含む）から探し、分類名を添えて返す
  */
 export async function POST(req: Request) {
   const e = configError();
@@ -36,7 +38,8 @@ export async function POST(req: Request) {
     const vid = await editMonth(store, month, (m) => {
       const L = m.vends[cat];
       if (L.some((v) => v.n === name)) throw new EditError("exists");
-      const sim = L.filter((v) => similar(v.n, name)).map((v) => v.n);
+      const all = CAT_KEYS.flatMap((c) => (m.vends[c] ?? []).map((v) => ({ c, n: v.n })));
+      const sim = findSimilar(name, all, (x) => x.n, (x) => `${x.n}（${CATS[x.c]}）`);
       if (sim.length && b?.confirm !== true) throw Object.assign(new EditError("similar"), { names: sim });
       const id = Math.max(0, ...L.map((v) => v.id)) + 1;
       L.push({ id, n: name, ...(needsPm(cat) ? { pm } : {}) });

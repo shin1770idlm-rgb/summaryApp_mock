@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DEFAULT_ING_CATS, Ingredient, STORAGES, UNIT_SUGGEST, calcUnitPrice } from "@/lib/ingredients";
+import { findSimilar } from "@/lib/dupcheck";
+import SimilarWarn from "./SimilarWarn";
 
 type Phase = "loading" | "login" | "ready" | "error";
 type Form = { active: boolean; vendor: string; name: string; cat: string; storage: string; detail: string; orderUnit: string; price: string; perPack: string; gramsPerPack: string; gramsPerPiece: string; useUnit: string; note: string };
@@ -62,6 +64,7 @@ export default function IngredientsPage() {
   const [cats, setCats] = useState<string[]>(DEFAULT_ING_CATS);
   const [fc, setFc] = useState("*"), [fs, setFs] = useState("*");
   const [newCat, setNewCat] = useState(""), [catErr, setCatErr] = useState(""), [catDel, setCatDel] = useState<string | null>(null);
+  const [sim, setSim] = useState<string[] | null>(null), [catSim, setCatSim] = useState<string[] | null>(null); // 似た名前の注意（食材・分類）
   const [q, setQ] = useState(""), [fv, setFv] = useState(""), [flag, setFlag] = useState<"" | "on" | "off">("on");
   const [limit, setLimit] = useState(PAGE);
   const [form, setForm] = useState<Form>(EMPTY);
@@ -89,8 +92,14 @@ export default function IngredientsPage() {
     fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   const body = (f: Form) => ({ ...f, price: n(f.price), perPack: n(f.perPack), gramsPerPack: n(f.gramsPerPack), gramsPerPiece: n(f.gramsPerPiece) });
 
-  async function add() {
+  /** 追加。似た名前の食材があれば、まず注意を出す（force：「このまま追加」を押したとき） */
+  async function add(force = false) {
     if (busy) return;
+    if (!force) {
+      const s = findSimilar(form.name, list, (g) => g.name, (g) => `${g.name}${g.detail ? "・" + g.detail : ""}（${g.vendor || "業者なし"}${g.active ? "" : "・使用していない"}）`);
+      if (s.length) { setSim(s); return; }
+    }
+    setSim(null);
     setBusy(true); setErrs({}); setMsg(null);
     try {
       const r = await send("/api/admin/ingredients", "POST", body(form));
@@ -132,12 +141,13 @@ export default function IngredientsPage() {
     if (r.status === 401) { setPhase("login"); return; }
     if (!r.ok) { setCats(prev); setCatErr("保存できませんでした。"); }
   }
-  function addCat() {
+  function addCat(force = false) {
     const c = newCat.trim();
     if (!c) return;
     if (c.length > 20) { setCatErr("分類の名前は20文字までにしてください。"); return; }
     if (cats.includes(c)) { setCatErr(`「${c}」はもうあります。`); return; }
-    setNewCat(""); void saveCats([...cats, c]);
+    if (!force) { const s = findSimilar(c, cats, (x) => x, (x) => `${x}（${catCount[x] ?? 0}品目）`); if (s.length) { setCatSim(s); return; } } // 似た名前の分類があれば、まず注意を出す
+    setCatSim(null); setNewCat(""); void saveCats([...cats, c]);
   }
   function delCat(c: string) {
     if (catDel !== c) { setCatDel(c); return; }
@@ -233,8 +243,9 @@ export default function IngredientsPage() {
 
       <section>
         <h2>食材を追加</h2>
-        <Fields f={form} set={(f) => { setForm(f); setMsg(null); }} errs={errs} vendors={vendors} cats={cats} />
-        <div className="tools"><button className="primary" disabled={busy} onClick={add}>追加</button></div>
+        <Fields f={form} set={(f) => { if (f.name !== form.name) setSim(null); setForm(f); setMsg(null); }} errs={errs} vendors={vendors} cats={cats} />
+        <SimilarWarn what="食材" names={sim} onGo={() => void add(true)} onCancel={() => setSim(null)} />
+        <div className="tools"><button className="primary" disabled={busy || !!sim} onClick={() => void add()}>追加</button></div>
       </section>
 
       <section>
@@ -248,10 +259,11 @@ export default function IngredientsPage() {
           </div>
         ))}</div>
         <div className="tools catadd">
-          <input type="text" value={newCat} maxLength={20} placeholder="新しい分類の名前" aria-label="新しい分類の名前" onChange={(e) => { setNewCat(e.target.value); setCatErr(""); }} onKeyDown={(e) => { if (e.key === "Enter") addCat(); }} />
-          <button className="primary" onClick={addCat}>分類を追加</button>
+          <input type="text" value={newCat} maxLength={20} placeholder="新しい分類の名前" aria-label="新しい分類の名前" onChange={(e) => { setNewCat(e.target.value); setCatErr(""); setCatSim(null); }} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) addCat(); }} />
+          <button className="primary" disabled={!!catSim} onClick={() => addCat()}>分類を追加</button>
         </div>
         {catErr && <div className="warn">{catErr}</div>}
+        <SimilarWarn what="分類" names={catSim} onGo={() => addCat(true)} onCancel={() => setCatSim(null)} />
         <p className="note">分類は会社共通で、食材の追加・編集のときに選べます。分類を削除しても、その分類の食材の分類はそのまま残ります（編集画面では「削除された分類」と表示されます）。</p>
       </section>
 

@@ -1,0 +1,162 @@
+"use client";
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { VENDOR_LIMITS, VendorRec, telHref } from "@/lib/vendors";
+import { AlertBar } from "./NumInput";
+import VaultPanel from "./VaultPanel";
+
+type Phase = "loading" | "login" | "ready" | "error";
+type Form = { name: string; contact: string; phone: string; note: string };
+const EMPTY: Form = { name: "", contact: "", phone: "", note: "" };
+const toForm = (v: VendorRec): Form => ({ name: v.name, contact: v.contact, phone: v.phone, note: v.note });
+const norm = (s: string) => s.normalize("NFKC").toLowerCase();
+
+/** 業者の入力欄（追加と編集で共通） */
+function Fields({ f, set, errs, onEnter, idp }: { f: Form; set: (f: Form) => void; errs: Record<string, string>; onEnter: () => void; idp: string }) {
+  const E = ({ k }: { k: string }) => (errs[k] ? <span className="ferr">{errs[k]}</span> : null);
+  const key = (e: KeyboardEvent) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) onEnter(); };
+  return (
+    <div className="vd-form">
+      <label><span>業者名<span className="vd-req">必須</span></span>
+        <input id={idp + "-name"} type="text" maxLength={VENDOR_LIMITS.name} value={f.name} onChange={(e) => set({ ...f, name: e.target.value })} onKeyDown={key} placeholder="例：肉の山本" /><E k="name" />
+      </label>
+      <label>担当者
+        <input type="text" maxLength={VENDOR_LIMITS.contact} value={f.contact} onChange={(e) => set({ ...f, contact: e.target.value })} onKeyDown={key} placeholder="例：山本 様（営業）" /><E k="contact" />
+      </label>
+      <label>電話番号
+        <input type="tel" inputMode="tel" maxLength={VENDOR_LIMITS.phone} value={f.phone} onChange={(e) => set({ ...f, phone: e.target.value })} onKeyDown={key} placeholder="例：04-7100-1234" /><E k="phone" />
+      </label>
+      <label className="wide">備考
+        <textarea rows={2} maxLength={VENDOR_LIMITS.note} value={f.note} onChange={(e) => set({ ...f, note: e.target.value })} placeholder="締め日・支払い条件・発注方法・定休日など" /><E k="note" />
+      </label>
+    </div>
+  );
+}
+
+/** 業者一覧（本部のみ）：会社共通の業者の、業者名・担当者・電話番号・備考 */
+export default function VendorsPage() {
+  const [phase, setPhase] = useState<Phase>("loading");
+  const [list, setList] = useState<VendorRec[]>([]);
+  const [suggest, setSuggest] = useState<string[]>([]);
+  const [q, setQ] = useState("");
+  const [form, setForm] = useState<Form>(EMPTY);
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const [edit, setEdit] = useState<{ id: string; f: Form; errs: Record<string, string> } | null>(null);
+  const [delArmed, setDelArmed] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [showSug, setShowSug] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch("/api/admin/vendors", { cache: "no-store", credentials: "same-origin" });
+      if (r.status === 401) { setPhase("login"); return; }
+      if (!r.ok) { setPhase("error"); return; }
+      const j = (await r.json()) as { vendors: VendorRec[]; suggest?: string[] };
+      setList(j.vendors); setSuggest(j.suggest ?? []); setPhase("ready");
+    } catch { setPhase("error"); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const send = (url: string, method: string, body?: unknown) =>
+    fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+
+  async function add() {
+    if (busy) return;
+    setBusy(true); setErrs({}); setMsg(null);
+    try {
+      const r = await send("/api/admin/vendors", "POST", form);
+      if (r.status === 401) { setPhase("login"); return; }
+      const j = (await r.json().catch(() => ({}))) as { errors?: Record<string, string>; vendor?: VendorRec };
+      if (!r.ok) { setErrs(j.errors ?? {}); if (!j.errors) setMsg({ t: "追加できませんでした。", bad: true }); return; }
+      setMsg({ t: `「${j.vendor?.name}」を追加しました。` }); setForm(EMPTY); await load();
+    } finally { setBusy(false); }
+  }
+  async function saveEdit() {
+    if (!edit || busy) return;
+    setBusy(true);
+    try {
+      const r = await send(`/api/admin/vendors/${edit.id}`, "PUT", edit.f);
+      if (r.status === 401) { setPhase("login"); return; }
+      const j = (await r.json().catch(() => ({}))) as { errors?: Record<string, string> };
+      if (!r.ok) { setEdit({ ...edit, errs: j.errors ?? { name: "保存できませんでした。" } }); return; }
+      setMsg({ t: `「${edit.f.name.trim()}」を保存しました。` }); setEdit(null); await load();
+    } finally { setBusy(false); }
+  }
+  async function remove(v: VendorRec) {
+    if (delArmed !== v.id) { setDelArmed(v.id); return; }
+    setDelArmed(null);
+    const r = await send(`/api/admin/vendors/${v.id}`, "DELETE");
+    if (r.status === 401) { setPhase("login"); return; }
+    setMsg(r.ok ? { t: `「${v.name}」を削除しました。` } : { t: "削除できませんでした。", bad: true });
+    await load();
+  }
+  const pick = (name: string) => { setForm({ ...EMPTY, name }); setErrs({}); setTimeout(() => document.getElementById("vd-add-name")?.focus(), 0); document.getElementById("vd-add")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+
+  const view = useMemo(() => {
+    const qq = norm(q.trim());
+    const qd = qq.replace(/[^0-9]/g, "");
+    return list.filter((v) => !qq || norm(`${v.name} ${v.contact} ${v.note}`).includes(qq) || (qd.length >= 2 && v.phone.replace(/[^0-9]/g, "").includes(qd)));
+  }, [list, q]);
+
+  const head = <div className="top"><h1>業者・パスワード</h1><a className="btnlink" href="/">← 本部（全体管理）へ</a></div>;
+  if (phase === "loading") return <main>{head}<p className="sub">読み込み中…</p></main>;
+  if (phase === "error") return <main>{head}<p className="warn big">サーバーに接続できません。</p></main>;
+  if (phase === "login") return <main><h1>業者一覧</h1><p className="sub">このページは本部だけが使えます。本部（全体管理）で管理者コードを入れてログインしてください。</p><p><a className="btnlink primary" href="/">本部（全体管理）へ</a></p></main>;
+
+  return (
+    <main className="wide vd">
+      <AlertBar />
+      {head}
+      {msg && <p className={msg.bad ? "warn" : "okmsg"}>{msg.t}</p>}
+      <section>
+        <h2>業者（{list.length}件）</h2>
+        {list.length === 0 ? <p className="sub">業者がまだ登録されていません。下の「業者を追加」から登録してください。</p> : <>
+          <div className="acc-bar">
+            <label className="inline">検索<input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="業者名・担当者・電話番号・備考" /></label>
+            <span className="sub">{q ? `${view.length}件（全 ${list.length}件）` : `${list.length}件`}</span>
+          </div>
+          <div className="wrap">
+            <table className="dtable vd-table">
+              <thead><tr><th>業者名</th><th>担当者</th><th>電話番号</th><th>備考</th><th /></tr></thead>
+              <tbody>
+                {view.map((v) => edit?.id === v.id ? (
+                  <tr key={v.id} className="vd-editing"><td colSpan={5}>
+                    <Fields idp={"vd-e-" + v.id} f={edit.f} set={(f) => setEdit({ ...edit, f })} errs={edit.errs} onEnter={saveEdit} />
+                    <div className="vd-btns"><button onClick={() => setEdit(null)}>キャンセル</button><button className="primary" disabled={busy} onClick={saveEdit}>保存</button></div>
+                  </td></tr>
+                ) : (
+                  <tr key={v.id}>
+                    <td className="vd-name">{v.name}</td>
+                    <td>{v.contact || <span className="mute">–</span>}</td>
+                    <td className="vd-tel">{v.phone ? <a href={telHref(v.phone)}>{v.phone}</a> : <span className="mute">–</span>}</td>
+                    <td className="vd-note">{v.note || <span className="mute">–</span>}</td>
+                    <td className="vd-ops">
+                      <button onClick={() => { setEdit({ id: v.id, f: toForm(v), errs: {} }); setDelArmed(null); }}>編集</button>
+                      <button className={delArmed === v.id ? "danger" : ""} onClick={() => remove(v)} onBlur={() => setDelArmed(null)}>{delArmed === v.id ? "本当に削除" : "削除"}</button>
+                    </td>
+                  </tr>
+                ))}
+                {!view.length && <tr><td colSpan={5} className="sub">「{q}」に当てはまる業者はありません。</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>}
+      </section>
+
+      <section id="vd-add">
+        <h2>業者を追加</h2>
+        <Fields idp="vd-add" f={form} set={(f) => { setForm(f); setErrs({}); }} errs={errs} onEnter={add} />
+        <div className="vd-btns"><button className="primary" disabled={busy} onClick={add}>追加</button></div>
+        {suggest.length > 0 && (
+          <div className="vd-sug">
+            <button className="linkish" onClick={() => setShowSug((x) => !x)}>{showSug ? "▼" : "▶"} 食材管理にあって、まだ登録していない業者（{suggest.length}件）</button>
+            {showSug && <div className="vd-chips">{suggest.map((n) => <button key={n} onClick={() => pick(n)} title="この業者名で追加の欄に入れる">＋ {n}</button>)}</div>}
+          </div>
+        )}
+        <p className="note">業者名は、全角・半角や「株式会社」の有無の違いを同じとみなし、同じ業者は2つ登録できません。電話番号は全角で入れても半角にそろえます。電話番号を押すと、スマートフォンでは電話をかけられます。</p>
+      </section>
+
+      <VaultPanel base="/api/admin/vault" hq />
+    </main>
+  );
+}

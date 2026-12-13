@@ -3,14 +3,19 @@ import { pipeline, redis } from "./redis";
 
 export const P = "nikkei:v1:";
 /** pass: 店長用パスワード、staffPass: スタッフ用パスワード（未設定ならスタッフはログインできない） */
-export type StoreRec = { id: string; name: string; pass: string; staffPass?: string; createdAt: number };
-export type StorePublic = { id: string; name: string; createdAt: number; hasStaff: boolean };
+/** type: 店舗の区分（direct＝直営店／fc＝フランチャイズ。未設定は undefined） */
+export type StoreType = "direct" | "fc";
+export const STORE_TYPES: StoreType[] = ["direct", "fc"];
+export type StoreRec = { id: string; name: string; pass: string; staffPass?: string; createdAt: number; type?: StoreType };
+export type StorePublic = { id: string; name: string; createdAt: number; hasStaff: boolean; type: StoreType | "" };
 
 export const ID_RE = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;          // 店舗ID（URLにも使う）
 export const storeKey = (id: string) => `${P}store:${id}`;
 export const dataBase = (id: string) => `${P}s:${id}:`;             // 店舗ごとの日計表データの接頭辞
 
-export const toPublic = (r: StoreRec): StorePublic => ({ id: r.id, name: r.name, createdAt: r.createdAt, hasStaff: !!r.staffPass });
+export const toPublic = (r: StoreRec): StorePublic => ({ id: r.id, name: r.name, createdAt: r.createdAt, hasStaff: !!r.staffPass, type: r.type ?? "" });
+/** 区分の値を確かめる（direct・fc。それ以外は null） */
+export const parseStoreType = (v: unknown): StoreType | null => (v === "direct" || v === "fc" ? v : null);
 
 export async function getStore(id: string): Promise<StoreRec | null> {
   const r = (await redis(["GET", storeKey(id)])) as string | null;
@@ -32,8 +37,8 @@ export async function createStore(rec: StoreRec): Promise<boolean> {
   return true;
 }
 
-/** 店舗の記録を書き換える（店舗名・パスワード）。店舗がなければ false */
-export async function updateStore(id: string, patch: Partial<Pick<StoreRec, "name" | "pass" | "staffPass">>): Promise<boolean> {
+/** 店舗の記録を書き換える（店舗名・パスワード・区分）。店舗がなければ false */
+export async function updateStore(id: string, patch: Partial<Pick<StoreRec, "name" | "pass" | "staffPass" | "type">>): Promise<boolean> {
   const cur = await getStore(id);
   if (!cur) return false;
   const next: StoreRec = { ...cur, ...patch };
@@ -42,13 +47,13 @@ export async function updateStore(id: string, patch: Partial<Pick<StoreRec, "nam
   return true;
 }
 
-/** 店舗と、その店舗のデータ（日計表・シフト・棚卸・シフト希望）をすべて消す */
+/** 店舗と、その店舗のデータ（日計表・シフト・棚卸・シフト希望・パスワード管理）をすべて消す */
 export async function deleteStore(id: string) {
   const base = dataBase(id);
   const months = (await redis(["SMEMBERS", base + "months"])) as string[];
   const units = ["settings", ...months.map((m) => "month:" + m)];
   const reqKeys = (await redis(["SMEMBERS", base + "reqkeys"])) as string[]; // シフト希望
-  const cmds: (string | number)[][] = [["DEL", storeKey(id)], ["SREM", P + "stores", id], ["DEL", base + "months"], ["DEL", base + "reqkeys"]];
+  const cmds: (string | number)[][] = [["DEL", storeKey(id)], ["SREM", P + "stores", id], ["DEL", base + "months"], ["DEL", base + "reqkeys"], ["DEL", base + "vault"], ["DEL", base + "vault:seq"]]; // パスワード管理も消す
   reqKeys.forEach((k) => cmds.push(["DEL", base + "req:" + k]));
   units.forEach((u) => { cmds.push(["DEL", base + "d:" + u]); cmds.push(["DEL", base + "r:" + u]); });
   await pipeline(cmds);

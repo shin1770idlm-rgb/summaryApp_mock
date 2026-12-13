@@ -5,8 +5,9 @@ import ExportPanel from "./ExportPanel";
 import AnnualPanel from "./AnnualPanel";
 import ImportPanel from "./ImportPanel";
 import TargetPanel from "./TargetPanel";
+import StoreSettingsPanel, { TYPE_LABEL, type StoreType } from "./StoreSettingsPanel";
 
-type Store = { id: string; name: string; createdAt: number; hasStaff: boolean };
+type Store = { id: string; name: string; createdAt: number; hasStaff: boolean; type: StoreType | "" };
 type Phase = "loading" | "login" | "ready" | "error";
 
 const SETUP: Record<string, string> = {
@@ -23,6 +24,7 @@ const ADD_ERR: Record<string, string> = {
   same_password: "店長用とスタッフ用は、別のパスワードにしてください。",
   exists: "その店舗IDは、すでに使われています。",
   too_many: "店舗は100店舗まで登録できます。",
+  bad_type: "区分は「直営店」か「フランチャイズ」を選んでください。",
 };
 
 async function post(url: string, body?: unknown) {
@@ -37,9 +39,9 @@ export default function AdminPage() {
   const [code, setCode] = useState("");
   const [who, setWho] = useState(() => { try { return localStorage.getItem("nikkei:admin-name") || ""; } catch { return ""; } }); // 担当者名（操作ログ用）
   const [warn, setWarn] = useState("");
-  const [form, setForm] = useState({ name: "", id: "", password: "", staffPassword: "" });
+  const [form, setForm] = useState({ name: "", id: "", password: "", staffPassword: "", type: "" });
   const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [tab, setTab] = useState<"dash" | "annual" | "target" | "stores" | "export" | "import">(() => { try { const v = new URLSearchParams(location.search).get("tab"); return v === "export" || v === "annual" || v === "import" || v === "target" ? v : "dash"; } catch { return "dash"; } });
+  const [tab, setTab] = useState<"dash" | "annual" | "target" | "stores" | "settings" | "export" | "import">(() => { try { const v = new URLSearchParams(location.search).get("tab"); return v === "export" || v === "annual" || v === "import" || v === "target" || v === "settings" || v === "stores" ? v : "dash"; } catch { return "dash"; } });
   const [edit, setEdit] = useState<{ id: string; name: string; password: string; staffPassword: string } | null>(null);
   const [editWarn, setEditWarn] = useState("");
   const toLogin = useCallback(() => setPhase("login"), []);
@@ -73,7 +75,7 @@ export default function AdminPage() {
   async function add() {
     setWarn("");
     const r = await post("/api/admin/stores", form);
-    if (r.ok) { setForm({ name: "", id: "", password: "", staffPassword: "" }); await load(); return; }
+    if (r.ok) { setForm({ name: "", id: "", password: "", staffPassword: "", type: "" }); await load(); return; }
     if (r.status === 401) { setPhase("login"); return; }
     const j = (await r.json().catch(() => ({}))) as { error?: string };
     setWarn(ADD_ERR[j.error ?? ""] ?? "追加できませんでした。");
@@ -124,23 +126,24 @@ export default function AdminPage() {
   }
   return (
     <main className="wide">
-      <div className="top"><h1>本部（全体管理）</h1><div className="topbtns"><a className="btnlink" href="/admin/accounting">経理管理</a><a className="btnlink" href="/admin/tax">税理士提出</a><a className="btnlink" href="/admin/ingredients">食材管理</a><a className="btnlink" href="/admin/employees">社員給与</a><a className="btnlink" href="/admin/audit">操作ログ</a><button onClick={logout}>ログアウト</button></div></div>
+      <div className="top"><h1>本部（全体管理）</h1><div className="topbtns"><a className="btnlink" href="/admin/accounting">経理管理</a><a className="btnlink" href="/admin/tax">税理士提出</a><a className="btnlink" href="/admin/ingredients">食材管理</a><a className="btnlink" href="/admin/vendors">業者・パスワード</a><a className="btnlink" href="/admin/employees">社員給与</a><a className="btnlink" href="/admin/audit">操作ログ</a><button onClick={logout}>ログアウト</button></div></div>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === "dash"} className={tab === "dash" ? "on" : ""} onClick={() => setTab("dash")}>ダッシュボード</button>
         <button role="tab" aria-selected={tab === "annual"} className={tab === "annual" ? "on" : ""} onClick={() => setTab("annual")}>年間一覧</button>
         <button role="tab" aria-selected={tab === "target"} className={tab === "target" ? "on" : ""} onClick={() => setTab("target")}>目標設定</button>
         <button role="tab" aria-selected={tab === "stores"} className={tab === "stores" ? "on" : ""} onClick={() => setTab("stores")}>店舗管理（{stores.length}）</button>
+        <button role="tab" aria-selected={tab === "settings"} className={tab === "settings" ? "on" : ""} onClick={() => setTab("settings")}>全店舗設定</button>
         <button role="tab" aria-selected={tab === "export"} className={tab === "export" ? "on" : ""} onClick={() => setTab("export")}>データ出力（CSV）</button>
         <button role="tab" aria-selected={tab === "import"} className={tab === "import" ? "on" : ""} onClick={() => setTab("import")}>CSV取り込み</button>
       </div>
-      {tab === "dash" ? <Dashboard onUnauthorized={toLogin} /> : tab === "annual" ? <AnnualPanel onUnauthorized={toLogin} /> : tab === "target" ? <TargetPanel onUnauthorized={toLogin} /> : tab === "import" ? <ImportPanel stores={stores} onUnauthorized={toLogin} /> : tab === "export" ? <ExportPanel stores={stores} onUnauthorized={toLogin} /> : <>
+      {tab === "dash" ? <Dashboard onUnauthorized={toLogin} /> : tab === "annual" ? <AnnualPanel onUnauthorized={toLogin} /> : tab === "target" ? <TargetPanel onUnauthorized={toLogin} /> : tab === "import" ? <ImportPanel stores={stores} onUnauthorized={toLogin} /> : tab === "export" ? <ExportPanel stores={stores} onUnauthorized={toLogin} /> : tab === "settings" ? <StoreSettingsPanel stores={stores} onUnauthorized={toLogin} onChanged={() => void load()} /> : <>
       <section>
         <h2>店舗（{stores.length}）</h2>
         {stores.length === 0 && <p className="sub">まだ店舗がありません。下のフォームから追加してください。</p>}
         <div className="stores">
           {stores.map((s) => (
             <div className="store-card" key={s.id}>
-              <div className="store-name">{s.name}</div>
+              <div className="store-name">{s.name}<span className={"ss-badge " + (s.type || "none")}>{s.type ? TYPE_LABEL[s.type] : "区分未設定"}</span></div>
               {edit?.id === s.id ? (
                 <div className="edit-box">
                   <label>店舗名<input type="text" maxLength={40} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
@@ -169,6 +172,9 @@ export default function AdminPage() {
           <label>店舗名<input type="text" maxLength={40} value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); setWarn(""); }} /></label>
           <label>店舗ID（英小文字・数字・ハイフン）<input type="text" value={form.id} onChange={(e) => { setForm({ ...form, id: e.target.value.toLowerCase() }); setWarn(""); }} /></label>
           <label>店長用パスワード（6文字以上）<input type="password" autoComplete="new-password" value={form.password} onChange={(e) => { setForm({ ...form, password: e.target.value }); setWarn(""); }} /></label>
+          <label>区分<select value={form.type} onChange={(e) => { setForm({ ...form, type: e.target.value }); setWarn(""); }}>
+            <option value="">未設定（あとで全店舗設定から選べます）</option><option value="direct">直営店</option><option value="fc">フランチャイズ</option>
+          </select></label>
           <label>スタッフ用パスワード（任意）<input type="password" autoComplete="new-password" value={form.staffPassword} onChange={(e) => { setForm({ ...form, staffPassword: e.target.value }); setWarn(""); }} onKeyDown={(e) => e.key === "Enter" && add()} /></label>
           <button className="primary" onClick={add}>追加</button>
         </div>

@@ -1,4 +1,5 @@
 "use client";
+import SimilarWarn from "./SimilarWarn";
 import { useMemo, useState } from "react";
 import { ACC_CATS, CREDIT_CATS, PAY, creditDiff, creditState, needsPm, pendingCredit, pendingMonthly } from "@/lib/accounting";
 import { AmountInput, Diff, ERR, rk, thisMonth, useAccounting, yen } from "./AccParts";
@@ -160,17 +161,13 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
       <section>
         <h2>取引先の登録（{y}年{+mo}月）</h2>
         <div className="emp-form">
-          <label>該当店舗<select value={form.store} onChange={(e) => setForm({ ...form, store: e.target.value })}><option value="">選んでください</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>{errs.store && <span className="ferr">{errs.store}</span>}</label>
-          <label>分類<select value={form.cat} onChange={(e) => setForm({ ...form, cat: e.target.value })}><option value="">選んでください</option>{ACC_CATS.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}</select>{errs.cat && <span className="ferr">{errs.cat}</span>}</label>
+          <label>該当店舗<select value={form.store} onChange={(e) => { setForm({ ...form, store: e.target.value }); setSimilarNames(null); }}><option value="">選んでください</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>{errs.store && <span className="ferr">{errs.store}</span>}</label>
+          <label>分類<select value={form.cat} onChange={(e) => { setForm({ ...form, cat: e.target.value }); setSimilarNames(null); }}><option value="">選んでください</option>{ACC_CATS.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}</select>{errs.cat && <span className="ferr">{errs.cat}</span>}</label>
           <label>取引先名<input type="text" maxLength={40} value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); setSimilarNames(null); }} />{errs.name && <span className="ferr">{errs.name}</span>}</label>
           {(!form.cat || needsPm(form.cat)) && <label>支払い方法<select value={form.pm} onChange={(e) => setForm({ ...form, pm: e.target.value })}><option value="">選んでください</option>{PAY.map((p) => <option key={p}>{p}</option>)}</select>{errs.pm && <span className="ferr">{errs.pm}</span>}</label>}
           <label>請求金額（任意・円）<input type="text" inputMode="numeric" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="あとで入力できます" />{errs.amount && <span className="ferr">{errs.amount}</span>}</label>
         </div>
-        {similarNames && (
-          <div className="warn">似た名称の取引先があります：「{similarNames.join("」「")}」。このまま登録しますか？
-            <button className="primary" onClick={() => addVendor(true)}>このまま登録</button><button onClick={() => setSimilarNames(null)}>やめる</button>
-          </div>
-        )}
+        <SimilarWarn what="取引先（この店舗・この月）" names={similarNames} act="登録" onGo={() => void addVendor(true)} onCancel={() => setSimilarNames(null)} />
         <div className="tools"><button className="primary" disabled={busy || !!similarNames} onClick={() => addVendor(false)}>登録して日計表に反映</button></div>
         <p className="note">登録した取引先は、選んだ店舗の日計表の「月次の経費（月額）」の、選んだ分類に加わります（対象月：{y}年{+mo}月）。名前の変更・並べ替え・削除は、各店舗の日計表で行います。</p>
       </section>

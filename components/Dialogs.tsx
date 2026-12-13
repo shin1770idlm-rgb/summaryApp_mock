@@ -3,7 +3,8 @@ import { ReactNode, useState } from "react";
 import NumInput from "./NumInput";
 import type { EmpRef } from "@/lib/company";
 import { removeMember } from "@/lib/shift";
-import { Brk, CATS, CLASSES, CLS_CATS, PAY, PM_CATS, State, breakTotal, encodeBreaks, hashPw, parseBreaks, similar } from "@/lib/logic";
+import { Brk, CATS, CAT_KEYS, CLASSES, CLS_CATS, PAY, PM_CATS, State, breakTotal, encodeBreaks, hashPw, parseBreaks } from "@/lib/logic";
+import { findSimilar } from "@/lib/dupcheck";
 
 type Update = (fn: (d: State) => void) => void;
 
@@ -34,10 +35,12 @@ export function VendorDialog({ S, cat, id, update, onClose }: { S: State; cat: s
     const n = name.trim();
     if (!n) return;
     if (withPm && !pm) { setWarn("支払い方法を選択してください。"); return; }
-    const sim = list.filter((v) => v.id !== id && similar(v.n, n));
+    // 似た名称は、この月のすべての分類の取引先から探す（ほかの分類のものは分類名を添える）
+    const all = CAT_KEYS.flatMap((c) => (S.data[S.month].vends[c] ?? []).filter((v) => !(c === cat && v.id === id)).map((v) => ({ c, n: v.n })));
+    const sim = findSimilar(n, all, (x) => x.n, (x) => (x.c === cat ? x.n : `${x.n}（${CATS[x.c]}）`));
     if (sim.length && !armed) {
       setArmed(true);
-      setWarn(`似た名称の取引先があります：「${sim.map((v) => v.n).join("」「")}」。このまま${act}しますか？`);
+      setWarn(`似た名称の取引先があります：「${sim.join("」「")}」。重複していないか確認してください。このまま${act}しますか？（もう一度「${act}」を押すと${act}します）`);
       return;
     }
     update((d) => {
