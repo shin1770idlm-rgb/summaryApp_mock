@@ -862,3 +862,8 @@ main.full{max-width:none}
 .antable tr.on td,.antable tr.on th{background:color-mix(in srgb,var(--acc) 14%,transparent)}
 .antable tr.cur td{background:color-mix(in srgb,var(--acc) 8%,transparent)}
 .antable tfoot th{text-align:right}
+/* 日計表：下の横スクロールバーを出さない（横の移動は上のスクロールバー・Shift＋ホイール・トラックパッドで。縦のスクロールバーは残す） */
+.tblbox .wrap::-webkit-scrollbar{height:0;width:10px}
+.tblbox .wrap::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--mute) 60%,transparent);border-radius:5px}
+.tblbox .wrap::-webkit-scrollbar-track{background:transparent}
+.tblbox .wrap::-webkit-scrollbar-corner{background:transparent}
