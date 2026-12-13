@@ -141,7 +141,7 @@ function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
   return (
     <main className="wide full hc">
       {nav}
-      <div className="top"><h1>{name}　HACCP 記録</h1><div className="topbtns"><button onClick={() => window.print()}>印刷（この月の記録表）</button></div></div>
+      <div className="top"><h1>{name}　HACCP 記録</h1><div className="topbtns"><a className="btnlink" href={`/stores/${id}/haccp/print?from=${month}-01&to=${month}-${String(n).padStart(2, "0")}`} target="_blank" rel="noopener">PDF出力（この月の記録表）</a></div></div>
       <section className="noprint">
         <div className="acc-bar">
           <button onClick={() => setMonth(shift(month, -1))}>◀ 前の月</button>
@@ -157,8 +157,9 @@ function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
           <label className="inline">期間<input type="date" value={pf} onChange={(e) => setPf(e.target.value)} /></label>〜
           <input type="date" value={pt} onChange={(e) => setPt(e.target.value)} aria-label="終了日" />
           {validRange(pf, pt)
-            ? <a className="btnlink primary" href={`/stores/${id}/haccp/print?from=${pf}&to=${pt}`} target="_blank" rel="noopener">PDFを作成（印刷画面を開く）</a>
+            ? <a className="btnlink primary" href={`/stores/${id}/haccp/print?from=${pf}&to=${pt}`} target="_blank" rel="noopener">PDFを作成</a>
             : <span className="warn">期間を正しく選んでください（開始日〜終了日、最大1年）</span>}
+          <span className="sub">押すと新しいタブで開きます。印刷の画面で送信先を「PDFに保存」にして保存してください。</span>
         </div>
         {phase === "loading" && <p className="sub">読み込み中…</p>}
         {phase === "error" && <p className="warn">読み込めませんでした。</p>}
@@ -168,7 +169,7 @@ function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
       </section>
 
       {phase === "ready" && <>
-        {/* ----- 1か月の記録表：ここで直接入力する（印刷にも使う） ----- */}
+        {/* ----- 1か月の記録表：ここで直接入力する（PDF は HaccpPrintPage で作る） ----- */}
         <section className="hc-month">
           <h2 className="printonly">{name}　HACCP 記録表（{y}年{m}月）</h2>
           <div className="wrap hc-wrap">
@@ -236,7 +237,7 @@ function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
             <b>責任者の確認（月末）</b>
             {sign ? <span>{sign.by}（{new Date(sign.at).toLocaleDateString("ja-JP")}）{sign.note ? `：${sign.note}` : ""}</span> : <span className="mute">未確認</span>}
           </div>
-          <p className="note noprint">○＝良、×＝否。温度は基準（◯℃以下）を超えると赤、特記事項が必要な日は特記事項の欄が赤枠になります。項目名にマウスを乗せると確認のしかたが出ます。月末に責任者（店長・本部）が記録を確認し、「責任者の確認」をしてください。確認後は、スタッフは記録を直せません。印刷すると、この記録表を横向きで出せます（保健所の確認などに）。</p>
+          <p className="note noprint">○＝良、×＝否。温度は基準（◯℃以下）を超えると赤、特記事項が必要な日は特記事項の欄が赤枠になります。項目名にマウスを乗せると確認のしかたが出ます。月末に責任者（店長・本部）が記録を確認し、「責任者の確認」をしてください。確認後は、スタッフは記録を直せません。記録表は「PDF出力」で、期間を選んで PDF にできます（保健所の確認などに）。</p>
         </section>
 
         {mgr && (

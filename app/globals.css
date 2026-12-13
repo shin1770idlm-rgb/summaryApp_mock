@@ -1166,3 +1166,4 @@ main.full{max-width:none}
   .hcp-page:last-of-type{break-after:auto}
   .hcp-page h2{font-size:12px;margin:0 0 2px}
 }
+.hc-pdf .sub{font-size:12px;flex-basis:100%;text-align:center;margin:0}
