@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_CFG, Fridge, GROUP_LABEL, HaccpCfg, HaccpDay, HaccpItem, HaccpSign, Mark, TIME_LABEL, dayIssues } from "@/lib/haccp";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
+import { validRange } from "./HaccpPrintPage";
 
 const DOW = ["日", "月", "火", "水", "木", "金", "土"];
 const ymOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -30,6 +31,7 @@ function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
   const [busy, setBusy] = useState(false);
   const [signBy, setSignBy] = useState(""), [signNote, setSignNote] = useState("");
   const [ed, setEd] = useState<HaccpCfg | null>(null); // 設定の編集中
+  const [pf, setPf] = useState(""), [pt, setPt] = useState(""); // PDF 出力の期間（YYYY-MM-DD）
   const [me, setMe] = useState(""); // 入力する人の名前（確認者に自動で入る。この端末に覚える）
   const [save, setSave] = useState<Record<number, Save>>({}); // 日ごとの保存の状態
   const [tIn, setTIn] = useState<Record<string, string>>({}); // 入力中の温度（"日:キー" → 文字）
@@ -40,6 +42,8 @@ function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
   const n = new Date(y, m, 0).getDate();
   const isCur = month === ymOf(today);
   useEffect(() => { try { setMe(localStorage.getItem(BY_LS) ?? ""); } catch { /* 無視 */ } }, []);
+  // PDF の期間は、表示中の月の1日〜末日を初めに入れる
+  useEffect(() => { setPf(`${month}-01`); setPt(`${month}-${String(new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate()).padStart(2, "0")}`); }, [month]);
 
   const load = useCallback(async () => {
     setPhase("loading"); setMsg(null); setSave({}); setTIn({});
@@ -137,7 +141,7 @@ function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
   return (
     <main className="wide full hc">
       {nav}
-      <div className="top"><h1>{name}　HACCP 記録</h1><div className="topbtns"><button onClick={() => window.print()}>印刷（1か月の記録表）</button></div></div>
+      <div className="top"><h1>{name}　HACCP 記録</h1><div className="topbtns"><button onClick={() => window.print()}>印刷（この月の記録表）</button></div></div>
       <section className="noprint">
         <div className="acc-bar">
           <button onClick={() => setMonth(shift(month, -1))}>◀ 前の月</button>
@@ -147,6 +151,14 @@ function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
           {phase === "ready" && <span className="sub">記録 {stat.rec}／{n}日　{stat.bad ? <b className="ng">否・温度の逸脱 {stat.bad}件</b> : <span className="ok">否・逸脱なし</span>}</span>}
           <span className={"hc-save" + (saving ? " on" : "")}>{saving ? "保存中…" : Object.keys(save).length ? "✓ 自動で保存しました" : ""}</span>
           {sign && <span className="hc-signed">✓ 責任者確認済み（{sign.by}・{fmtAt(sign.at)}）</span>}
+        </div>
+        <div className="acc-bar hc-pdf">
+          <b>PDF出力</b>
+          <label className="inline">期間<input type="date" value={pf} onChange={(e) => setPf(e.target.value)} /></label>〜
+          <input type="date" value={pt} onChange={(e) => setPt(e.target.value)} aria-label="終了日" />
+          {validRange(pf, pt)
+            ? <a className="btnlink primary" href={`/stores/${id}/haccp/print?from=${pf}&to=${pt}`} target="_blank" rel="noopener">PDFを作成（印刷画面を開く）</a>
+            : <span className="warn">期間を正しく選んでください（開始日〜終了日、最大1年）</span>}
         </div>
         {phase === "loading" && <p className="sub">読み込み中…</p>}
         {phase === "error" && <p className="warn">読み込めませんでした。</p>}

@@ -1150,3 +1150,19 @@ main.full{max-width:none}
 .hc-table tr.hc-ex td.tp .exv{text-align:center;font-weight:700}
 .hc-table tr.hc-ex .ex-tag{display:inline-block;font-style:normal;font-weight:700;font-size:11px;color:#fff;background:var(--mute);border-radius:3px;padding:1px 6px}
 .hc-table tr.hc-ex td.d{background:var(--card)}
+/* HACCP：PDF 出力 */
+.hc-pdf{border-top:1px dashed var(--line);padding-top:8px;margin-top:4px}
+.hc-pdf input[type=date]{width:auto}
+.hcp{padding:10px 16px}
+.hcp .stp-bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px}
+.hcp-page{margin:0 0 18px}
+.hcp-page h2{font-size:15px;margin:0 0 6px;text-align:left}
+.hcp .hc-table td{padding:3px 4px}
+.hcp .hc-table td.mk.o{color:#15803d;font-weight:700}
+.hcp-foot{font-size:9px;text-align:right}
+@media print{
+  .hcp{padding:0}
+  .hcp-page{break-after:page;margin:0}
+  .hcp-page:last-of-type{break-after:auto}
+  .hcp-page h2{font-size:12px;margin:0 0 2px}
+}
