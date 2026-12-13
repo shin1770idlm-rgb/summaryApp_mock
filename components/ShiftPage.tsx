@@ -92,23 +92,6 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
       .then((r) => (r.ok ? r.json() : null)).then((j) => setReq(j?.requests ?? {})).catch(() => {});
   }, [id, key]);
   useEffect(() => { loadReq(); }, [loadReq]);
-  /* ----- シフト希望の暗証番号（店長・本部）：スタッフごとに設定し、提出のときの本人確認に使う ----- */
-  const [pinSet, setPinSet] = useState<string[] | null>(null);
-  const [pinIn, setPinIn] = useState<Record<string, string>>({});
-  const [pinMsg, setPinMsg] = useState<{ t: string; bad?: boolean } | null>(null);
-  const loadPins = useCallback(() => {
-    if (!full) return;
-    fetch(`/api/stores/${id}/pins`, { cache: "no-store", credentials: "same-origin" })
-      .then((r) => (r.ok ? r.json() : null)).then((j) => setPinSet(j?.set ?? [])).catch(() => {});
-  }, [id, full]);
-  useEffect(() => { loadPins(); }, [loadPins]);
-  const savePin = async (key: string, n: string, pin: string) => {
-    if (pin !== "" && !/^\d{4,8}$/.test(pin)) { setPinMsg({ t: "暗証番号は4〜8桁の数字にしてください。", bad: true }); return; }
-    const r = await fetch(`/api/stores/${id}/pins`, { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ staffKey: key, pin }) });
-    if (!r.ok) { setPinMsg({ t: "保存できませんでした。", bad: true }); return; }
-    setPinIn((o) => ({ ...o, [key]: "" })); setPinMsg({ t: pin ? `${n}さんの暗証番号を設定しました。本人に伝えてください。` : `${n}さんの暗証番号を解除しました。` }); loadPins();
-  };
-
   const c = useMemo(() => calc(S), [S]);
   const M = useMemo(() => members(S), [S]);
   const ds = range(P.y, P.m, P.h);
@@ -509,24 +492,6 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
           <button onClick={loadReq}>最新の状態に更新</button>
         </div>
       </section>}
-
-      {full && (
-        <section className="fin pins">
-          <h2>シフト希望の暗証番号</h2>
-          <div className="sub">スタッフがシフト希望を出すときの本人確認に使います（他人の名前での提出を防ぎます）。4〜8桁の数字を設定し、本人に伝えてください。設定していないスタッフは提出できません。暗証番号は保存すると見られなくなるため、忘れたときは設定し直してください。</div>
-          <div className="pingrid">{M.map((p) => { const on = pinSet?.includes(p.key); return (
-            <div key={p.key} className="pinrow">
-              <span className="nm">{p.n}</span>
-              <span className={on ? "ok" : "warn"}>{pinSet === null ? "…" : on ? "設定済み" : "未設定"}</span>
-              <input type="password" inputMode="numeric" autoComplete="new-password" maxLength={8} placeholder={on ? "新しい番号" : "4〜8桁"} aria-label={`${p.n}さんの暗証番号`}
-                value={pinIn[p.key] ?? ""} onChange={(e) => setPinIn({ ...pinIn, [p.key]: e.target.value.replace(/\D/g, "") })} />
-              <button onClick={() => savePin(p.key, p.n, pinIn[p.key] ?? "")} disabled={!(pinIn[p.key] ?? "")}>設定</button>
-              {on && <button onClick={() => savePin(p.key, p.n, "")}>解除</button>}
-            </div>
-          ); })}</div>
-          {pinMsg && <div className={pinMsg.bad ? "warn" : "okmsg"}>{pinMsg.t}</div>}
-        </section>
-      )}
 
       {ed && <div className="back" onClick={() => setEd(null)}><div className="modal" onClick={(e) => e.stopPropagation()}>
         <b>スタッフの編集</b>

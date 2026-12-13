@@ -14,8 +14,15 @@ function Delta({ a, b, unit }: { a: number; b: number; unit: string }) {
   const x = diff(a, b), up = x.d >= 0;
   return <span className={"tg-d " + (up ? "up" : "dn")}>{up ? "▲" : "▼"} {Math.abs(x.r).toFixed(1)}%<small>{up ? "+" : "−"}{yen(Math.abs(x.d))}{unit}</small></span>;
 }
+/** 前の年との比較（同じ日数どうし）：c の実績と、c の1年前の同じ日数までの実績 */
+const Yoy = ({ c, k, unit }: { c: TgCell | undefined; k: "sales" | "cust" | "unit"; unit: string }) => {
+  if (!c) return null;
+  const a = k === "unit" ? unitOf(c) : c[k], b = k === "unit" ? (c.lyCust ? c.lySales / c.lyCust : NaN) : k === "sales" ? c.lySales || NaN : c.lyCust || NaN;
+  if (!Number.isFinite(b)) return null;
+  return <div className="tg-yoy"><span className="lb">前年比</span><Delta a={a} b={b} unit={unit} /></div>;
+};
 /** 実績のセル（途中の月は「◯日まで」） */
-const Val = ({ c, k, unit }: { c: TgCell; k: "sales" | "cust" | "unit"; unit: string }) => {
+const Val = ({ c, k, unit }: { c: TgCell | undefined; k: "sales" | "cust" | "unit"; unit: string }) => {
   if (!c) return <span className="mute">データなし</span>;
   const v = k === "unit" ? unitOf(c) : c[k];
   return <>{Number.isFinite(v) ? yen(v) + unit : "–"}{k === "sales" && c.days < c.n ? <small className="tg-part">{c.days}日まで</small> : null}</>;
@@ -93,8 +100,8 @@ export default function TargetPanel({ onUnauthorized }: { onUnauthorized: () => 
         <button onClick={() => setMonth(shiftMonth(month, 1))}>次の月 ▶</button>
       </div>
       <p className="sub">
-        {jm(month)}の目標を、昨年同月（{jm(ly)}）と、前月（{jm(pm)}）が昨年の前月（{jm(lypm)}）からどれだけ増減したかを見ながら決めます。
-        「目安」は 昨年同月 × 前月の昨年比 です（前月が途中なら同じ日数どうしで比較）。目標は各店舗の「編集」から入力します。
+        {jm(month)}の目標を、2年前までの実績（一昨年・昨年の同月と前月）と、前月（{jm(pm)}）が昨年の前月からどれだけ増減したかを見ながら決めます。
+        各月の「前年比」は1年前の同じ月との比較（入力途中の月は同じ日数どうし）です。「目安」は 昨年同月 × 前月の前年比 です。目標は各店舗の「編集」から入力します。
       </p>
       {err && <p className="warn">{err}</p>}
       {!stores && !err && <p className="sub">読み込み中…</p>}
@@ -104,11 +111,10 @@ export default function TargetPanel({ onUnauthorized }: { onUnauthorized: () => 
         <div className="tg-list">
           {list.map((s) => {
             const g = sug[s.id];
-            const pmLyUnit = s.pm && s.pm.lyCust ? s.pm.lySales / s.pm.lyCust : NaN;
-            const rows: { k: "sales" | "cust" | "unit"; label: string; unit: string; pmLy: number; pmV: number; lyV: number; sg: number; tv: number }[] = [
-              { k: "sales", label: "売上（税抜）", unit: "円", pmLy: s.pm?.lySales || NaN, pmV: s.pm?.sales ?? NaN, lyV: s.ly?.sales ?? NaN, sg: g.sales, tv: s.cur.s },
-              { k: "cust", label: "来客", unit: "人", pmLy: s.pm?.lyCust || NaN, pmV: s.pm?.cust ?? NaN, lyV: s.ly?.cust ?? NaN, sg: g.cust, tv: s.cur.c },
-              { k: "unit", label: "客単価（税抜）", unit: "円", pmLy: pmLyUnit, pmV: unitOf(s.pm), lyV: unitOf(s.ly), sg: g.unit, tv: s.cur.u },
+            const rows: { k: "sales" | "cust" | "unit"; label: string; unit: string; lyV: number; sg: number; tv: number }[] = [
+              { k: "sales", label: "売上（税抜）", unit: "円", lyV: s.ly?.sales ?? NaN, sg: g.sales, tv: s.cur.s },
+              { k: "cust", label: "来客", unit: "人", lyV: s.ly?.cust ?? NaN, sg: g.cust, tv: s.cur.c },
+              { k: "unit", label: "客単価（税抜）", unit: "円", lyV: unitOf(s.ly), sg: g.unit, tv: s.cur.u },
             ];
             return (
               <div key={s.id} className="tg-card">
@@ -119,26 +125,27 @@ export default function TargetPanel({ onUnauthorized }: { onUnauthorized: () => 
                 </div>
                 <div className="wrap">
                   <table className="yrtable tg-table">
+                    <colgroup><col className="c0" /><col /><col /><col /><col /><col /><col /><col /></colgroup>
                     <thead><tr>
                       <th className="l">項目</th>
+                      <th>一昨年の前月<div className="rt">{jm(shiftMonth(month, -25))}</div></th>
+                      <th>一昨年同月<div className="rt">{jm(shiftMonth(month, -24))}</div></th>
                       <th>昨年の前月<div className="rt">{jm(lypm)}</div></th>
-                      <th>前月<div className="rt">{jm(pm)}</div></th>
-                      <th>前月の昨年比<div className="rt">同じ日数で比較・増減</div></th>
                       <th>昨年同月<div className="rt">{jm(ly)}</div></th>
+                      <th>前月<div className="rt">{jm(pm)}</div></th>
                       <th>目安<div className="rt">{g.basis || "–"}</div></th>
-                      <th className="tg-in">{jm(month)}の目標</th>
-                      <th>目標の昨年同月比<div className="rt">増減</div></th>
+                      <th className="tg-in">{jm(month)}の目標<div className="rt">昨年同月比</div></th>
                     </tr></thead>
                     <tbody>{rows.map((r) => (
                       <tr key={r.k}>
                         <td className="nm l">{r.label}</td>
-                        <td className="c"><Val c={s.lypm} k={r.k} unit={r.unit} /></td>
-                        <td className="c"><Val c={s.pm} k={r.k} unit={r.unit} /></td>
-                        <td className="c"><Delta a={r.pmV} b={r.pmLy} unit={r.unit} />{s.pm && s.pm.days < s.pm.n && Number.isFinite(r.pmLy) ? <small className="tg-part">昨年 {yen(r.pmLy)}{r.unit}（{s.pm.days}日まで）</small> : null}</td>
-                        <td className="c"><Val c={s.ly} k={r.k} unit={r.unit} /></td>
+                        <td className="c"><Val c={s.ly2pm} k={r.k} unit={r.unit} /></td>
+                        <td className="c"><Val c={s.ly2} k={r.k} unit={r.unit} /></td>
+                        <td className="c"><Val c={s.lypm} k={r.k} unit={r.unit} /><Yoy c={s.lypm} k={r.k} unit={r.unit} /></td>
+                        <td className="c"><Val c={s.ly} k={r.k} unit={r.unit} /><Yoy c={s.ly} k={r.k} unit={r.unit} /></td>
+                        <td className="c tg-pm"><Val c={s.pm} k={r.k} unit={r.unit} /><Yoy c={s.pm} k={r.k} unit={r.unit} /></td>
                         <td className="c tg-sg">{Number.isFinite(r.sg) ? yen(r.sg) + r.unit : "–"}</td>
-                        <td className={"c tg-in tg-v" + (s.cur.set ? "" : " unset")}>{r.tv ? yen(r.tv) + r.unit : "–"}</td>
-                        <td className="c"><Delta a={r.tv} b={r.lyV} unit={r.unit} /></td>
+                        <td className={"c tg-in tg-v" + (s.cur.set ? "" : " unset")}>{r.tv ? yen(r.tv) + r.unit : "–"}{r.tv ? <div className="tg-yoy"><Delta a={r.tv} b={r.lyV} unit={r.unit} /></div> : null}</td>
                       </tr>
                     ))}</tbody>
                   </table>
@@ -157,10 +164,10 @@ export default function TargetPanel({ onUnauthorized }: { onUnauthorized: () => 
           <div className="emp-modal tg-modal" role="dialog" aria-modal="true" aria-label={`${es.name}の目標を編集`} onClick={(e) => e.stopPropagation()}>
             <h2>{es.name}：{jm(month)}の目標を編集</h2>
             <table className="yrtable tg-ref">
-              <thead><tr><th className="l">参考</th><th>昨年同月<div className="rt">{jm(ly)}</div></th><th>前月の昨年比</th><th>目安</th></tr></thead>
+              <thead><tr><th className="l">参考</th><th>一昨年同月<div className="rt">{jm(shiftMonth(month, -24))}</div></th><th>昨年同月<div className="rt">{jm(ly)}</div></th><th>前月の前年比</th><th>目安</th></tr></thead>
               <tbody>
-                {([["sales", "売上（税抜）", "円", es.ly?.sales ?? NaN, es.pm?.sales ?? NaN, es.pm?.lySales || NaN, eg.sales], ["cust", "来客", "人", es.ly?.cust ?? NaN, es.pm?.cust ?? NaN, es.pm?.lyCust || NaN, eg.cust], ["unit", "客単価（税抜）", "円", unitOf(es.ly), unitOf(es.pm), es.pm && es.pm.lyCust ? es.pm.lySales / es.pm.lyCust : NaN, eg.unit]] as const).map(([k, label, u, lyv, pmv, pmly, sg]) => (
-                  <tr key={k}><td className="nm l">{label}</td><td className="c">{Number.isFinite(lyv) ? yen(lyv) + u : "–"}</td><td className="c"><Delta a={pmv} b={pmly} unit={u} /></td><td className="c">{Number.isFinite(sg) ? yen(sg) + u : "–"}</td></tr>
+                {([["sales", "売上（税抜）", "円", es.ly?.sales ?? NaN, es.pm?.sales ?? NaN, es.pm?.lySales || NaN, eg.sales, es.ly2?.sales ?? NaN], ["cust", "来客", "人", es.ly?.cust ?? NaN, es.pm?.cust ?? NaN, es.pm?.lyCust || NaN, eg.cust, es.ly2?.cust ?? NaN], ["unit", "客単価（税抜）", "円", unitOf(es.ly), unitOf(es.pm), es.pm && es.pm.lyCust ? es.pm.lySales / es.pm.lyCust : NaN, eg.unit, unitOf(es.ly2)]] as const).map(([k, label, u, lyv, pmv, pmly, sg, ly2v]) => (
+                  <tr key={k}><td className="nm l">{label}</td><td className="c">{Number.isFinite(ly2v) ? yen(ly2v) + u : "–"}</td><td className="c">{Number.isFinite(lyv) ? yen(lyv) + u : "–"}</td><td className="c"><Delta a={pmv} b={pmly} unit={u} /></td><td className="c">{Number.isFinite(sg) ? yen(sg) + u : "–"}</td></tr>
                 ))}
               </tbody>
             </table>

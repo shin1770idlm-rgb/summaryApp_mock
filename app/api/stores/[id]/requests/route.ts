@@ -3,9 +3,7 @@ import { configError } from "@/lib/server/guard";
 import { json, readJson } from "@/lib/server/http";
 import { pipeline, redis } from "@/lib/server/redis";
 import { Role, canManage, storeRole } from "@/lib/server/session";
-import { verifyPassword } from "@/lib/server/password";
-import { memberKeys, pinKey } from "@/lib/server/pins";
-import { Limit, clearFails, clientIp, lockedFor, lockedMsg, recordFail } from "@/lib/server/ratelimit";
+import { memberKeys } from "@/lib/server/pins";
 import { dataBase, getStore } from "@/lib/server/stores";
 
 export const dynamic = "force-dynamic";
@@ -26,23 +24,6 @@ async function guard(req: Request, ctx: Ctx): Promise<Response | { P: string; ro
   return { P: dataBase(id), role, id };
 }
 
-/**
- * スタッフ本人の確認（なりすまし防止）。スタッフのログインは店舗で共通のため、スタッフごとの暗証番号で本人を確かめる。
- * 総当たり対策：同じスタッフで15分に5回、同じ接続元から15分に10回失敗すると、15分間は受け付けない。
- * 確認できれば null、できなければ返事を返す
- */
-async function checkPin(req: Request, P: string, id: string, staffKey: string, pin: unknown): Promise<Response | null> {
-  const ip = clientIp(req);
-  const limits: Limit[] = [{ key: `pin:${id}:${staffKey}`, max: 5 }, { key: `pin:${id}:ip:${ip}`, max: 10 }];
-  const wait = await lockedFor(limits);
-  if (wait) return json(lockedMsg(wait), 429);
-  const hash = (await redis(["HGET", pinKey(P), staffKey])) as string | null;
-  if (!hash) return json({ error: "no_pin" }, 400);
-  if (typeof pin !== "string" || !verifyPassword(pin, hash)) { await recordFail(limits); return json({ error: "bad_pin" }, 401); }
-  await clearFails([`pin:${id}:${staffKey}`]);
-  return null;
-}
-
 /** 期間のシフト希望（スタッフの key → 提出内容）。?key=2026-12-0。全員分は店長・本部だけが見られる（スタッフには空で返す） */
 export async function GET(req: Request, ctx: Ctx) {
   const g = await guard(req, ctx);
@@ -61,21 +42,19 @@ export async function GET(req: Request, ctx: Ctx) {
 }
 
 /**
- * シフト希望の提出（ログインしていれば、スタッフも店長も提出できる）。
- * スタッフは、本人の暗証番号（pin）が必要。店長・本部は暗証番号なしで、だれの分でも出せる。
- * { mode: "mine" } なら提出せず、本人の前回の提出内容を返す（暗証番号の確認は同じ）。
+ * シフト希望の提出（ログインしていれば、スタッフも店長も、名前を選んで提出できる）。
+ * { mode: "mine" } なら提出せず、選んだスタッフの前回の提出内容を返す。
  * 受け付けるのは、いま提出期間中の半月だけ。同じ人が出し直すと、最後の内容が有効になる
  */
 export async function POST(req: Request, ctx: Ctx) {
   const g = await guard(req, ctx);
   if (g instanceof Response) return g;
-  const { P, role, id } = g;
+  const { P } = g;
   const b = await readJson(req);
   if (b?.mode === "mine") {
     const staffKey = typeof b.staffKey === "string" ? b.staffKey : "", key = typeof b.key === "string" ? b.key : "";
     if (!/^[sp]\d+$/.test(staffKey) || !KEY.test(key)) return json({ error: "bad_request" }, 400);
     try {
-      if (!canManage(role)) { const bad = await checkPin(req, P, id, staffKey, b.pin); if (bad) return bad; }
       const raw = (await redis(["HGET", P + "req:" + key, staffKey])) as string | null;
       return json({ ok: true, mine: raw ? JSON.parse(raw) : null });
     } catch { return json({ error: "redis_error" }, 502); }
@@ -95,7 +74,6 @@ export async function POST(req: Request, ctx: Ctx) {
   }
   try {
     if (!(await memberKeys(P)).has(staffKey)) return json({ error: "no_staff" }, 400);
-    if (!canManage(role)) { const bad = await checkPin(req, P, id, staffKey, b?.pin); if (bad) return bad; }
     const rec: Req = { at: new Date().toISOString(), days: clean };
     await pipeline([["HSET", P + "req:" + key, staffKey, JSON.stringify(rec)], ["SADD", P + "reqkeys", key]]);
     return json({ ok: true });

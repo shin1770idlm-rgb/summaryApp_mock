@@ -922,8 +922,18 @@ main.full{max-width:none}
 .tgp .tg-head .sub{font-size:12px;margin:0}
 .tgp .tg-head button{margin-left:auto;font-size:14px;padding:5px 18px}
 .tgp .tg-mark{font-size:11px;font-weight:700;color:var(--acc);border:1px solid var(--acc);border-radius:4px;padding:0 5px}
-.tgp .tg-table{min-width:980px}
-.tgp .tg-table td.c{min-width:96px;vertical-align:middle}
+.tgp .tg-table{min-width:0;width:100%;table-layout:fixed;font-size:12px}
+.tgp .tg-table th{font-size:11px;padding:4px 4px;white-space:normal;line-height:1.3}
+.tgp .tg-table td{padding:4px 5px}
+.tgp .tg-table col.c0{width:100px}
+@media(max-width:900px){.tgp .tg-table{font-size:11px}.tgp .tg-table col.c0{width:64px}.tgp .tg-table th{font-size:10px;padding:3px 2px}.tgp .tg-table td{padding:3px 3px}.tgp .tg-yoy .lb{display:none}}
+.tgp .tg-table th .rt{font-size:10px}
+.tgp .tg-yoy{font-size:10px;margin-top:2px;line-height:1.25}
+.tgp .tg-yoy .lb{color:var(--mute);margin-right:3px}
+.tgp .tg-yoy .tg-d{font-size:10px}
+.tgp .tg-yoy .tg-d small{display:block;margin-left:0}
+.tgp .tg-table td.tg-pm{background:color-mix(in srgb,var(--acc) 4%,transparent)}
+.tgp .tg-table td.c{vertical-align:top;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .tgp .tg-table th.tg-in,.tgp .tg-table td.tg-in{background:color-mix(in srgb,var(--acc) 7%,transparent)}
 .tgp .tg-table td.tg-in{white-space:nowrap}
 .tgp .tg-table td.tg-in input{width:110px;text-align:right;font-weight:700;padding:4px 6px}
