@@ -950,3 +950,23 @@ main.full{max-width:none}
 .tg-modal .tg-d{font-weight:700}.tg-modal .tg-d.dn{color:var(--mute)}
 .tg-modal .tg-d small{display:inline;margin-left:4px;font-size:10px;font-weight:400;color:var(--mute)}
 @media(max-width:600px){.tg-modal .tg-form label{grid-template-columns:1fr}}
+/* 送金一覧（経理管理） */
+.rmt-wrap{max-height:78vh;overflow:auto}
+.rmt-table{min-width:0}
+.rmt-table th,.rmt-table td{white-space:nowrap}
+.rmt-table td.c{min-width:96px;font-variant-numeric:tabular-nums}
+.rmt-table thead th{position:sticky;top:0;z-index:2}
+.rmt-table tfoot th{position:sticky;bottom:0;z-index:2;text-align:right;background:var(--card);box-shadow:0 -2px 0 var(--line)}
+.rmt-table .dcol{position:sticky;left:0;z-index:1;background:var(--card);width:110px;min-width:110px}
+.rmt-table thead th{background:var(--card)}
+.rmt-table thead .dcol,.rmt-table tfoot .dcol{z-index:3}
+.rmt-table .tot{font-weight:700}
+.rmt-table tr.sun td.dcol{color:#dc2626}.rmt-table tr.sat td.dcol{color:#2563eb}
+.rmt-table tr.cur td{background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.rmt-table .mute{color:var(--mute)}
+/* シフト表：前半・後半・月合計の勤務時間 */
+.sx .shift th.hh{font-size:11px;line-height:1.2}
+.sx .shift .curh{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.sx .shift td.mt{font-weight:700}
+@media (max-width:1354px){.sx table.shift{min-width:1324px}}
+@media (max-width:1480px){.sx table.shift.mg{min-width:1450px}}

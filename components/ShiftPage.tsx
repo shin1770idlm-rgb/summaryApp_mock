@@ -316,9 +316,13 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
   const go = (n: number) => setP((p) => shiftPeriod(p, n));
   const empInput = S.data[ym]?.shiftEmp;
   const h0 = sc.h0, h1 = sc.h1, pt = ds.reduce((a, d) => a + sc.tgt(d), 0), pc = ds.reduce((a, d) => a + sc.dayCost(d), 0);
-  let TH = 0, TP = 0, AT = 0;
+  let TP = 0, AT = 0;
+  // 前半（1〜15日）・後半（16日〜末日）・1か月の勤務時間（表示中の期間に関係なく、その月のシフトから）
+  const ds0 = range(P.y, P.m, 0), ds1 = range(P.y, P.m, 1);
+  const hsum = (p: Member, L: Date[]) => L.reduce((a, d) => a + hrs(cell(p, d)), 0);
+  let TH0 = 0, TH1 = 0;
   const fy = P.m >= 11 ? P.y : P.y - 1;
-  const cols = 2 + ds.length + (full ? 3 : 1);
+  const cols = 2 + ds.length + (full ? 5 : 3);
 
   return (
     <main className="sx">
@@ -418,23 +422,26 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
       )}
 
       <div className="wrapx scroll"><table className={"shift" + (full ? " mg" : "")}>
-        <colgroup><col style={{ width: full ? 250 : 124 }} /><col style={{ width: 72 }} />{ds.map((d) => <col key={+d} />)}<col style={{ width: 56 }} />{full && <><col style={{ width: 78 }} /><col style={{ width: 98 }} /></>}</colgroup>
+        <colgroup><col style={{ width: full ? 250 : 124 }} /><col style={{ width: 72 }} />{ds.map((d) => <col key={+d} />)}<col style={{ width: 50 }} /><col style={{ width: 50 }} /><col style={{ width: 56 }} />{full && <><col style={{ width: 78 }} /><col style={{ width: 98 }} /></>}</colgroup>
         <thead>
           <tr>
             <th>{full ? <label className="nm"><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? [] : M.map((p) => p.key))} aria-label="全員を選択" />スタッフ</label> : "スタッフ"}</th>
             <th>{full ? "時給(円)" : "区分"}</th>
             {ds.map((d) => <th key={+d} className={d.getDay() === 0 || isHoliday(d) ? "sun" : d.getDay() === 6 ? "sat" : ""}>{WD[d.getDay()]}<b>{d.getDate()}</b></th>)}
-            <th>勤務h</th>
+            <th className={"hh" + (P.h === 0 ? " curh" : "")}>前半h<br /><span className="tiny">1〜15日</span></th>
+            <th className={"hh" + (P.h === 1 ? " curh" : "")}>後半h<br /><span className="tiny">16日〜</span></th>
+            <th className="hh">月合計h</th>
             {full && <><th>支給額</th><th>年間給与合計<br /><span className="tiny">{fy}/12〜{fy + 1}/11</span></th></>}
           </tr>
-          {full && <tr><td className="name">目標売上</td><td />{ds.map((d) => <td key={+d} className="sm">{targetsOf(S, ym).salesT ? yenS(sc.tgt(d)) : "—"}</td>)}<td colSpan={3} className="sm">{targetsOf(S, ym).salesT ? yenS(pt) : "—"}</td></tr>}
+          {full && <tr><td className="name">目標売上</td><td />{ds.map((d) => <td key={+d} className="sm">{targetsOf(S, ym).salesT ? yenS(sc.tgt(d)) : "—"}</td>)}<td colSpan={5} className="sm">{targetsOf(S, ym).salesT ? yenS(pt) : "—"}</td></tr>}
         </thead>
         <tbody>
           {M.length === 0 && <tr><td colSpan={cols} className="sub">スタッフがいません。{full ? "上の「スタッフの追加」から追加してください。" : ""}</td></tr>}
           {M.map((p, i) => {
             const t = sum(p, hrs), n = sum(p, nh), pay = p.kind === "st" ? 0 : (t + n * 0.25) * p.w;
             const ya = full && p.kind === "pt" ? yearPay(S, p, P.y, P.m) : 0;
-            TH += t; TP += pay; AT += ya;
+            const h0 = hsum(p, ds0), h1 = hsum(p, ds1);
+            TP += pay; AT += ya; TH0 += h0; TH1 += h1;
             return (
               <tr key={p.key}>
                 <td className="name" style={nameBg(p)}><div className="nrow">
@@ -466,20 +473,23 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
                     </div></td>
                   );
                 })}
-                <td className="h">{t}h{n > 0 && <><br /><small>深夜{n}h</small></>}</td>
+                {/* 深夜（22時以降）の時間は、表示中の期間の欄に添える */}
+                <td className={"h" + (P.h === 0 ? " curh" : "")}>{h0}h{P.h === 0 && n > 0 && <><br /><small>深夜{n}h</small></>}</td>
+                <td className={"h" + (P.h === 1 ? " curh" : "")}>{h1}h{P.h === 1 && n > 0 && <><br /><small>深夜{n}h</small></>}</td>
+                <td className="h mt">{h0 + h1}h</td>
                 {full && <><td className="pay">{p.kind === "st" ? "—" : yenS(pay)}</td><td className="pay">{p.kind === "st" ? "—" : yenS(ya)}</td></>}
               </tr>
             );
           })}
         </tbody>
         <tfoot>
-          <tr><td className="name">出勤人数</td><td />{ds.map((d) => <td key={+d} className="h">{M.filter((p) => hrs(cell(p, d)) > 0).length}人</td>)}<td />{full && <><td /><td /></>}</tr>
+          <tr><td className="name">出勤人数</td><td />{ds.map((d) => <td key={+d} className="h">{M.filter((p) => hrs(cell(p, d)) > 0).length}人</td>)}<td /><td /><td />{full && <><td /><td /></>}</tr>
           {full && <>
-            <tr><td className="name">アルバイト合計時間</td><td />{ds.map((d) => <td key={+d} className="sm">{sc.albaH(d)}h</td>)}<td colSpan={3} className="sm">{ds.reduce((a, d) => a + sc.albaH(d), 0)}h</td></tr>
-            <tr><td className="name">社員人件費</td><td />{ds.map((d) => <td key={+d} className="sm">{sc.empDay(d) ? yenS(sc.empDay(d)) : "—"}</td>)}<td colSpan={3} className="sm">{yenS(ds.reduce((x, d) => x + sc.empDay(d), 0))}</td></tr>
-            <tr><td className="name">人件費（予定）</td><td />{ds.map((d) => <td key={+d} className="sm">{yenS(sc.dayCost(d))}</td>)}<td colSpan={3} className="sm">{yenS(pc)}</td></tr>
-            <tr><td className="name">人件費率</td><td />{ds.map((d) => <td key={+d} className="pay">{rt(sc.dayCost(d), sc.tgt(d))}</td>)}<td colSpan={3} className="pay">{rt(pc, pt)}</td></tr>
-            <tr><td className="name">合計</td><td /><td colSpan={ds.length} /><td className="h">{TH}h</td><td className="pay">{yenS(TP)}</td><td className="pay">{yenS(AT)}</td></tr>
+            <tr><td className="name">アルバイト合計時間</td><td />{ds.map((d) => <td key={+d} className="sm">{sc.albaH(d)}h</td>)}<td colSpan={5} className="sm">{ds.reduce((a, d) => a + sc.albaH(d), 0)}h</td></tr>
+            <tr><td className="name">社員人件費</td><td />{ds.map((d) => <td key={+d} className="sm">{sc.empDay(d) ? yenS(sc.empDay(d)) : "—"}</td>)}<td colSpan={5} className="sm">{yenS(ds.reduce((x, d) => x + sc.empDay(d), 0))}</td></tr>
+            <tr><td className="name">人件費（予定）</td><td />{ds.map((d) => <td key={+d} className="sm">{yenS(sc.dayCost(d))}</td>)}<td colSpan={5} className="sm">{yenS(pc)}</td></tr>
+            <tr><td className="name">人件費率</td><td />{ds.map((d) => <td key={+d} className="pay">{rt(sc.dayCost(d), sc.tgt(d))}</td>)}<td colSpan={5} className="pay">{rt(pc, pt)}</td></tr>
+            <tr><td className="name">合計</td><td /><td colSpan={ds.length} /><td className={"h" + (P.h === 0 ? " curh" : "")}>{TH0}h</td><td className={"h" + (P.h === 1 ? " curh" : "")}>{TH1}h</td><td className="h mt">{TH0 + TH1}h</td><td className="pay">{yenS(TP)}</td><td className="pay">{yenS(AT)}</td></tr>
           </>}
         </tfoot>
       </table></div>

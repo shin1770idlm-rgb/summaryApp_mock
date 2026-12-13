@@ -69,6 +69,8 @@ export function dayTableCsv(S: State): string {
   add("昨年客単価_後半", (r) => (r.hasLy ? r0(div(r.ly2, r.lyc2)) : ""), c.hasLy ? r0(div(t.ly2, t.lyc2)) : "");
   add("昨年客単価計", (r) => (r.hasLy ? r0(div(r.ly, r.lyc)) : ""), c.hasLy ? r0(div(t.ly, t.lyc)) : "");
   // 現金
+  add("総飲食原価", (r) => r0(r.food), r0(t.food));
+  add("当日FL(%)", (r) => pc(div(r.food + r.staff + r.ab, r.as)), pc(div(t.food + t.staff + t.ab, t.as)));
   add("現金経費計", (r) => r.out, t.out);
   add("現金売上(税込)", (r) => r.cash, t.cash);
   add("送金金額", (r) => r.remit, t.remit);
@@ -78,6 +80,7 @@ export function dayTableCsv(S: State): string {
     vv.forEach((v) => { const k = cat + "_" + v.id; add(`${CATS[cat]}_${v.n}`, (r) => (r.a[k] === undefined || r.a[k] === "" ? "" : x(r, k)), c.rows.reduce((q: number, r: any) => q + x(r, k), 0)); });
     add(`${CATS[cat]}_合計`, (r) => r[cat], t[cat]);
   });
+  add("総飲食原価(経費の下)", (r) => r0(r.food), r0(t.food)); // 日計表の2か所目の「総飲食原価」（同じ値）
   add("当日飲食原価率(%)", (r) => pc(div(r.food, r.as)), pc(div(t.food, t.as)));
   // 勤怠（社員 → アルバイト）
   (["st", "pt"] as const).forEach((kind) => {

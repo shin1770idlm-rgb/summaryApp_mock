@@ -62,6 +62,7 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
   const head = <div className="top"><h1>経理管理</h1><div className="topbtns">
     <a className={"btnlink" + (pendingN ? " pend" : "")} href={`/admin/accounting/pending?month=${month}`}>未入力一覧{phase === "ready" ? `（${pendingN}件）` : ""}</a>
     <a className="btnlink" href="/admin/accounting/annual">入力確認（年間）</a>
+    <a className="btnlink" href={`/admin/accounting/remit?month=${month}`}>送金一覧</a>
     <a className="btnlink" href="/">← 本部（全体管理）へ</a></div></div>;
   if (phase === "loading") return <main>{head}<p className="sub">読み込み中…</p></main>;
   if (phase === "error") return <main>{head}<p className="warn big">サーバーに接続できません。</p></main>;
