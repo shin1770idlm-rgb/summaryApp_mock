@@ -70,7 +70,7 @@ export async function GET(req: Request) {
     const co = { ...DEFAULT_COMPANY, ...(ext.company ?? {}) };
     Object.values(work).forEach((w) => { const o = overtimePay(w.od ?? [], co); w.otPaid = o.paid; w.otPay = o.pay; delete w.od; });
     const rateT = { food: ext.company?.payFoodT ?? DEFAULT_COMPANY.payFoodT, labor: ext.company?.payLaborT ?? DEFAULT_COMPANY.payLaborT }; // 会社設定の、給与計算の判定の基準（%）
-    return json({ month, stores: out, work, extras, rateT, ot: { rate: co.otRate, maxOT: co.maxOT, maxMOT: co.maxMOT, minH: co.minH } });
+    return json({ month, stores: out, work, extras, rateT, ot: { rate: co.otRate, maxOT: co.maxOT, maxMOT: co.maxMOT, minH: co.minH, holiday: co.holiday } });
   } catch {
     return json({ error: "redis_error" }, 502);
   }
