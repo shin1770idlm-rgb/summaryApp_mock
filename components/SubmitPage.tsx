@@ -2,11 +2,13 @@
 import { useEffect, useState } from "react";
 import { useStore } from "@/lib/useStore";
 import { TIMES, WD, iso, isHoliday, lab, members, openPeriod, pkey, range } from "@/lib/shift";
-import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
+import StoreShell, { ROLE_LABEL, Role, canManage } from "./StoreShell";
+import Icon from "./Icon";
+import { clearCache } from "./StorePage";
 
 const ERR: Record<string, string> = {
   closed: "提出期間外です。", bad_time: "時間の形式が正しくありません。", no_staff: "スタッフが見つかりません。",
-  unauthorized: "ログインの有効期限が切れました。店舗ページでログインし直してください。",
+  unauthorized: "ログインの有効期限が切れました。ページを読み込み直して、ログインし直してください。",
 };
 
 /** スタッフのシフト希望の提出（shift-next の提出画面と同じ流れ） */
@@ -48,7 +50,20 @@ function Submit({ id, name, role }: { id: string; name: string; role: Role }) {
   }, [sid, prev]);
 
   const M = members(S);
-  const nav = <StoreNav id={id} role={role} current="shift" />;
+  // 提出画面からはほかの画面へ移れないようにする（ページの切り替えは出さない。ログアウトしても、ログインのあとこの画面に戻る）
+  const logout = async () => {
+    await fetch(`/api/stores/${id}/logout`, { method: "POST", credentials: "same-origin" }).catch(() => {});
+    clearCache(id);
+    window.location.replace(`/stores/${id}?next=submit`);
+  };
+  const nav = (
+    <div className="sb-head">
+      <span className="sb-logo"><Icon name="shift" size={20} /></span>
+      <span className="sb-tx"><b>{name}</b><small>シフト希望の提出</small></span>
+      <span className={"role role-" + role}>{ROLE_LABEL[role]}</span>
+      <button className="hq-logout" onClick={logout}><Icon name="logout" size={16} />ログアウト</button>
+    </div>
+  );
   if (status === "loading") return <main>{nav}<p className="sub">読み込み中…</p></main>;
   if (!cur) return <main className="sx">{nav}<h1>{name}　シフト希望の提出</h1><p className="sub">現在、提出できる期間はありません。</p></main>;
   const ds = range(cur.y, cur.m, cur.h);

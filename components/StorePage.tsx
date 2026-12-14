@@ -12,7 +12,7 @@ const PW_ERR: Record<string, string> = {
 };
 
 /** この端末に残っている、この店舗の控え（オフライン用）を消す */
-function clearCache(id: string) {
+export function clearCache(id: string) {
   try {
     const pre = (process.env.NEXT_PUBLIC_STORE_KEY || "nikkei-hyo-next-v1") + ":" + id;
     [localStorage, sessionStorage].forEach((st) => Object.keys(st).filter((k) => k === pre || k.startsWith(pre + ":")).forEach((k) => st.removeItem(k)));
@@ -82,7 +82,7 @@ export default function StorePage({ id }: { id: string }) {
           {warn && <div className="warn">{warn}</div>}
           <button className="primary" onClick={login}>ログイン</button>
         </section>
-        <p className="sub"><a href="/">← 本部（全体管理）へ</a></p>
+        {nextPage() !== "submit" && <p className="sub"><a href="/">← 本部（全体管理）へ</a></p>}
       </main>
     );
   }
