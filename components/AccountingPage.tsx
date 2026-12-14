@@ -1,5 +1,6 @@
 "use client";
 import SimilarWarn from "./SimilarWarn";
+import AccCellDialog, { CellTarget } from "./AccCellDialog";
 import { useMemo, useState } from "react";
 import { ACC_CATS, CASH_CATS, CREDIT_CATS, PAY, cashDiff, cashState, creditDiff, creditState, needsPm, pendingCash, pendingCredit, pendingMonthly } from "@/lib/accounting";
 import { AmountInput, Diff, ERR, rk, thisMonth, useAccounting, yen } from "./AccParts";
@@ -21,6 +22,7 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
   const [similarNames, setSimilarNames] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [vOpen, setVOpen] = useState(false); // 取引先の登録ダイアログ
+  const [cell, setCell] = useState<CellTarget | null>(null); // 入力と確認のダイアログで開いている取引先
   const [tab, setTab] = useState<"monthly" | "credit" | "cash">("monthly");
   const [kStore, setKStore] = useState(""), [kCat, setKCat] = useState(""), [kq, setKq] = useState(""), [kOnly, setKOnly] = useState<"" | "diff" | "empty" | "ok">("");
   const [cStore, setCStore] = useState(""), [cCat, setCCat] = useState(""), [cq, setCq] = useState(""), [cOnly, setCOnly] = useState<"" | "diff" | "empty" | "ok">("");
@@ -45,6 +47,10 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
     } finally { setBusy(false); }
   }
 
+  /** 取引先名を押すと、その月の入力と確認のダイアログを開く */
+  const Open = ({ r }: { r: { store: string; storeName: string; cat: string; vid: number; name: string } }) => (
+    <button type="button" className="acc-open" title="日計表の日ごとの金額を見ながら、入力と確認ができます" onClick={() => setCell({ store: r.store, storeName: r.storeName, cat: r.cat, vid: r.vid, name: r.name, month })}>{r.name}</button>
+  );
   const openV = () => { setVOpen(true); setErrs({}); setSimilarNames(null); setMsg(null); setForm((f) => ({ ...f, store: f.store || fStore, cat: f.cat || fCat })); };
   const closeV = () => {
     if (busy) return;
@@ -127,7 +133,7 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
               <tbody>{kview.map((r) => { const st = cashState(r); return (
                 <tr key={rk(r)} className={st === "差異あり" ? "diff" : st === "未入力" ? "empty" : st === "一致" ? "match" : ""}>
                   <td>{r.storeName}</td><td>{r.catName}</td>
-                  <td className="acc-vn">{r.name}</td>
+                  <td className="acc-vn"><Open r={r} /></td>
                   <td className="num">{yen(r.daily)}円<div className="pk">{r.days}日分</div></td>
                   <td><AmountInput noNone label="経理が算出した金額（円）" value={r.acc} none={false} state={saveState("cash", r)} onSave={(v) => save("cash", r, v)} onNone={() => {}} /></td>
                   <td className="num"><Diff v={cashDiff(r)} /></td>
@@ -164,7 +170,7 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
               <tbody>{cview.map((r) => { const st = STATE(r); return (
                 <tr key={rk(r)} className={st === "差異あり" ? "diff" : st === "未入力" ? "empty" : st === "一致" ? "match" : ""}>
                   <td>{r.storeName}</td><td>{r.catName}</td>
-                  <td className="acc-vn">{r.name}{r.pm && <div className="pk">{r.pm}</div>}</td>
+                  <td className="acc-vn"><Open r={r} />{r.pm && <div className="pk">{r.pm}</div>}</td>
                   <td className="num">{yen(r.daily)}円<div className="pk">{r.days}日分</div></td>
                   <td><AmountInput label="請求書の金額（円）" value={r.invoice} none={r.none} state={saveState("invoice", r)} onSave={(v) => save("invoice", r, v)} onNone={(on) => save("invoice", r, on ? null : "", on)} /></td>
                   <td className="num"><Diff v={creditDiff(r)} /></td>
@@ -200,7 +206,7 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
               <thead><tr><th>店舗名</th><th>分類</th><th className="acc-vn">取引先</th><th>支払い方法</th><th>請求金額（円）</th></tr></thead>
               <tbody>{view.map((r) => (
                 <tr key={rk(r)} className={pendingMonthly(r) ? "empty" : ""}>
-                  <td>{r.storeName}</td><td>{r.catName}</td><td className="acc-vn">{r.name}</td><td>{r.pm || "–"}</td>
+                  <td>{r.storeName}</td><td>{r.catName}</td><td className="acc-vn"><Open r={r} /></td><td>{r.pm || "–"}</td>
                   <td><AmountInput value={r.amount} none={r.none} state={saveState("amount", r)} onSave={(v) => save("amount", r, v)} onNone={(on) => save("amount", r, on ? null : "", on)} /></td>
                 </tr>
               ))}</tbody>
@@ -208,7 +214,7 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
             </table>
           </div>
         )}
-        <p className="note">請求がない月は「請求なし」を押すと、0円として入力済みになります（もう一度押すと取り消し）。金額は、欄を離れるか Enter を押すと保存され、各店舗の日計表の「月次の経費（月額）」に入ります（同じデータです）。空にすると未入力に戻ります。日計表を開いている人の画面には、1分ほどで反映されます。</p>
+        <p className="note">取引先名を押すと、日計表の日ごとの金額を見ながら入力・確認できるダイアログが開きます（◀ ▶ で前後の月にも移れます）。請求がない月は「請求なし」を押すと、0円として入力済みになります（もう一度押すと取り消し）。金額は、欄を離れるか Enter を押すと保存され、各店舗の日計表の「月次の経費（月額）」に入ります（同じデータです）。空にすると未入力に戻ります。日計表を開いている人の画面には、1分ほどで反映されます。</p>
       </section>
 
       {byStore.length > 0 && (
@@ -242,6 +248,7 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
         </div>
       )}
       </>}
+      {cell && <AccCellDialog target={cell} onClose={() => { setCell(null); void load(); }} onSaved={() => {}} onUnauthorized={() => { setCell(null); setPhase("login"); }} />}
     </main>
   );
 }
