@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
  */
 export type IconName =
   | "logo" | "dash" | "annual" | "target" | "stores" | "settings" | "export" | "import"
-  | "accounting" | "tax" | "ingredients" | "vendors" | "employees" | "audit" | "logout" | "user";
+  | "accounting" | "tax" | "ingredients" | "vendors" | "employees" | "audit" | "logout" | "user"
+  | "daily" | "shift" | "inventory" | "haccp" | "fl" | "home" | "phone";
 
 const P: Record<IconName, ReactNode> = {
   logo: <><path d="M3 10l1.5-5h15L21 10" /><path d="M3 10c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3" /><path d="M5 13v7h14v-7" /><path d="M10 20v-4h4v4" /></>,
@@ -23,6 +24,13 @@ const P: Record<IconName, ReactNode> = {
   audit: <><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V2.8h6V4" /><path d="M8.5 10h7" /><path d="M8.5 13.5h7" /><path d="M8.5 17h4" /></>,
   logout: <><path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4" /><path d="M10 16l-4-4 4-4" /><path d="M6 12h10" /></>,
   user: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7" /></>,
+  daily: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M4 8h16" /><path d="M9 8v13" /><path d="M9 12.5h11" /><path d="M9 16.5h11" /></>,
+  shift: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18" /><path d="M8 3v4" /><path d="M16 3v4" /><path d="M7 14h4" /><path d="M13 17h4" /></>,
+  inventory: <><path d="M3 8l9-5 9 5-9 5z" /><path d="M3 8v8l9 5 9-5V8" /><path d="M12 13v8" /></>,
+  haccp: <><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z" /><path d="M8.5 12l2.5 2.5 4.5-5" /></>,
+  fl: <><path d="M12 3a9 9 0 109 9h-9z" /><path d="M15 3.5A9 9 0 0120.5 9H15z" /></>,
+  home: <><path d="M3 11l9-7 9 7" /><path d="M5 10v10h14V10" /><path d="M10 20v-5h4v5" /></>,
+  phone: <><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2" /></>,
 };
 
 export default function Icon({ name, size = 20, className }: { name: IconName; size?: number; className?: string }) {

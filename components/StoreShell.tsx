@@ -1,5 +1,6 @@
 "use client";
 import { ReactNode, useEffect, useState } from "react";
+import Icon, { type IconName } from "./Icon";
 
 export type Role = "admin" | "manager" | "staff";
 export const ROLE_LABEL: Record<Role, string> = { admin: "本部", manager: "店長", staff: "スタッフ" };
@@ -42,13 +43,29 @@ export default function StoreShell({ id, title, children }: { id: string; title:
   return <>{children(info)}</>;
 }
 
-/** 店舗の中のページの上に出す、ページの切り替え */
+/** 店舗の中のページ（アイコンと色。店舗ページのメニューと、各ページの上の切り替えで共通） */
+export const STORE_PAGES: { k: "daily" | "shift" | "inventory" | "haccp" | "vendors" | "fl" | "annual"; icon: IconName; label: string; c: string; mgr?: boolean }[] = [
+  { k: "daily", icon: "daily", label: "日計表", c: "c1" },
+  { k: "shift", icon: "shift", label: "シフト表", c: "c3" },
+  { k: "inventory", icon: "inventory", label: "棚卸", c: "c5" },
+  { k: "haccp", icon: "haccp", label: "HACCP", c: "c4" },
+  { k: "vendors", icon: "vendors", label: "業者・パスワード", c: "c2" },
+  { k: "fl", icon: "fl", label: "FL確認", c: "c6", mgr: true },
+  { k: "annual", icon: "annual", label: "年間一覧", c: "c1", mgr: true },
+];
+
+/** 店舗の中のページの上に出す、ページの切り替え（アイコンつきのタブ） */
 export function StoreNav({ id, role, current }: { id: string; role: Role; current: "daily" | "shift" | "inventory" | "haccp" | "vendors" | "fl" | "annual" }) {
-  const L: [typeof current, string][] = [["daily", "日計表"], ["shift", "シフト表"], ["inventory", "棚卸"], ["haccp", "HACCP"], ["vendors", "業者・パスワード"], ...(canManage(role) ? [["fl", "FL確認"], ["annual", "年間一覧"]] as [typeof current, string][] : [])];
+  const L = STORE_PAGES.filter((p) => !p.mgr || canManage(role));
   return (
-    <nav className="snav">
-      <a href={`/stores/${id}`}>← 店舗ページ</a>
-      {L.map(([k, label]) => (k === current ? <b key={k}>{label}</b> : <a key={k} href={`/stores/${id}/${k}`}>{label}</a>))}
+    <nav className="snav st-nav" aria-label="店舗のページ">
+      <a className="st-home" href={`/stores/${id}`}><Icon name="home" size={16} /><span>店舗ページ</span></a>
+      {L.map((p) => {
+        const label = p.k === "vendors" && !canManage(role) ? "業者一覧" : p.label;
+        return p.k === current
+          ? <b key={p.k} className="on" aria-current="page"><Icon name={p.icon} size={16} /><span>{label}</span></b>
+          : <a key={p.k} href={`/stores/${id}/${p.k}`}><Icon name={p.icon} size={16} /><span>{label}</span></a>;
+      })}
       <span className={"role role-" + role}>{ROLE_LABEL[role]}</span>
     </nav>
   );

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { NEXT_PAGES, ROLE_LABEL, Role, canManage } from "./StoreShell";
+import { NEXT_PAGES, ROLE_LABEL, Role, STORE_PAGES, canManage } from "./StoreShell";
+import Icon from "./Icon";
 
 type Phase = "loading" | "notfound" | "error" | "login" | "home";
 
@@ -85,30 +86,36 @@ export default function StorePage({ id }: { id: string }) {
       </main>
     );
   }
+  /** メニューの説明（短く） */
   const menu: [string, string, string][] = [
     ["daily", "日計表", "売上・来客・経費・勤務時間の入力と集計"],
-    ["shift", "シフト表", "シフト表・希望の提出と反映・人件費率・JPG出力"],
-    ["inventory", "棚卸", "品目ごとの棚卸・棚卸金額・実際の原価率"],
-    ["haccp", "HACCP", "衛生管理の記録（日々の確認・冷蔵冷凍庫の温度・重要管理）を月ごとに入力・印刷"],
-    ["vendors", canManage(role) ? "業者・パスワード" : "業者一覧", canManage(role) ? "本部が登録した業者の連絡先と、店舗で使うサービスのID・パスワードの管理（ロック付き）" : "本部が登録した業者の担当者・電話番号・備考"],
-    ...(canManage(role) ? [["fl", "FL確認", "日計表のコストと請求金額のそれぞれでFL比率を確認"], ["annual", "年間一覧", "1年分の売上・来客・客単価・原価・人件費・利益率をグラフと月別の表で確認"]] as [string, string, string][] : []),
+    ["shift", "シフト表", "シフトの作成・希望の反映・人件費率"],
+    ["inventory", "棚卸", "棚卸の数量・棚卸金額・原価率"],
+    ["haccp", "HACCP", "衛生管理の記録・温度・PDF出力"],
+    ["vendors", "業者・パスワード", canManage(role) ? "業者の連絡先・パスワード管理" : "業者の担当者・電話番号"],
+    ["fl", "FL確認", "コストと請求金額でFL比率を確認"],
+    ["annual", "年間一覧", "1年分の数字とグラフ・昨年比"],
   ];
+  const desc = Object.fromEntries(menu.map(([k, , d]) => [k, d]));
   return (
-    <main>
-      <div className="top">
-        <h1>{name || "店舗ページ"}</h1>
-        <div className="topbtns"><span className={"role role-" + role}>{ROLE_LABEL[role]}としてログイン中</span><button onClick={logout}>ログアウト</button></div>
-      </div>
-      <section className="store-home">
-        <p className="sub">店舗ID：{id}</p>
-        <div className="menu">
-          {menu.map(([k, t, d]) => (
-            <a key={k} className="menu-card" href={`/stores/${id}/${k}`}><b>{t}</b><span>{d}</span></a>
-          ))}
+    <main className="wide st-main">
+      <header className="hq-head">
+        <div className="hq-title"><span className="hq-logo"><Icon name="logo" size={26} /></span><div><h1>{name || "店舗ページ"}</h1><span className="hq-sub">店舗ID：{id}</span></div></div>
+        <div className="hq-user">
+          <span className={"role role-" + role}>{ROLE_LABEL[role]}としてログイン中</span>
+          <button className="hq-logout" onClick={logout}><Icon name="logout" size={16} />ログアウト</button>
         </div>
-      </section>
+      </header>
+      <nav className="st-menu" aria-label="店舗のページ">
+        {STORE_PAGES.filter((p) => !p.mgr || canManage(role)).map((p) => (
+          <a key={p.k} className={"st-tile " + p.c} href={`/stores/${id}/${p.k}`}>
+            <span className="hq-ic"><Icon name={p.icon} size={26} /></span>
+            <span className="st-tx"><b>{p.k === "vendors" && !canManage(role) ? "業者一覧" : p.label}</b><small>{desc[p.k]}</small></span>
+          </a>
+        ))}
+      </nav>
       {canManage(role) && <PasswordPanel id={id} hasStaff={hasStaff} onChanged={() => void session()} />}
-      {role === "admin" && <p className="sub"><a href="/">← 本部（全体管理）へ</a></p>}
+      {role === "admin" && <p className="sub"><a className="btnlink" href="/">← 本部（全体管理）へ</a></p>}
     </main>
   );
 }

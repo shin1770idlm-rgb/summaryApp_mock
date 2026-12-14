@@ -55,7 +55,10 @@ function Fields({ f, set, errs, editing }: { f: Form; set: (f: Form) => void; er
 
 export default function VaultPanel({ base, hq = false }: { base: string; hq?: boolean }) {
   const [st, setSt] = useState<{ unlocked: boolean; by: "admin" | "manager" } | null>(null);
-  const [left, setLeft] = useState(0);
+  // 自動ロックの時刻（ミリ秒。0＝ロック中）と、表示用の残り秒数。
+  // 残り秒数を1ずつ減らす方法だと、ロック解除の直後（一覧の読み込み中で残り秒数がまだ0）に「時間切れ」と判定してしまうため、時刻で判定する
+  const [until, setUntil] = useState(0), [left, setLeft] = useState(0);
+  const setTtl = useCallback((ttl: number) => { const u = ttl > 0 ? Date.now() + ttl * 1000 : 0; setUntil(u); setLeft(Math.max(0, ttl)); }, []);
   const [pw, setPw] = useState(""), [uErr, setUErr] = useState(""), [busy, setBusy] = useState(false);
   const [list, setList] = useState<VaultPublic[]>([]);
   const [groups, setGroups] = useState<StoreGroup[]>([]); // 本部：各店舗のパスワード（見るだけ）
@@ -74,7 +77,7 @@ export default function VaultPanel({ base, hq = false }: { base: string; hq?: bo
 
   /** ロックした状態にする（画面に残っている内容も消す） */
   const lockLocal = useCallback((msg?: string) => {
-    setSt((s) => (s ? { ...s, unlocked: false } : s)); setList([]); setGroups([]); setLogins([]); setShown({}); setEdit(null); setForm(EMPTY); setLeft(0);
+    setSt((s) => (s ? { ...s, unlocked: false } : s)); setList([]); setGroups([]); setLogins([]); setShown({}); setEdit(null); setForm(EMPTY); setUntil(0); setLeft(0);
     if (msg) notify(msg);
   }, []);
   const handle = useCallback((r: Response) => { if (r.status === 423) { lockLocal("一定時間が過ぎたため、パスワード管理をロックしました。"); return true; } return false; }, [lockLocal]);
@@ -84,24 +87,30 @@ export default function VaultPanel({ base, hq = false }: { base: string; hq?: bo
     if (handle(r)) return;
     if (!r.ok) { notify("パスワード管理を読み込めませんでした。"); return; }
     const j = (await r.json()) as { entries: VaultPublic[]; stores?: StoreGroup[]; logins?: Login[]; ttl: number; dataKey: boolean };
-    setList(j.entries); setGroups(j.stores ?? []); setLogins(j.logins ?? []); setLeft(j.ttl); setDataKey(j.dataKey);
+    setList(j.entries); setGroups(j.stores ?? []); setLogins(j.logins ?? []); setTtl(j.ttl); setDataKey(j.dataKey);
   }, [base, handle]);
 
   useEffect(() => {
     send(`${base}/unlock`, "GET").then(async (r) => {
       if (!r.ok) { setSt(null); return; }
       const j = (await r.json()) as { unlocked: boolean; ttl: number; by: "admin" | "manager" };
-      setSt({ unlocked: j.unlocked, by: j.by }); setLeft(j.ttl);
+      setSt({ unlocked: j.unlocked, by: j.by }); setTtl(j.unlocked ? j.ttl : 0);
       if (j.unlocked) await loadList();
     }).catch(() => setSt(null));
-  }, [base, loadList]);
+  }, [base, loadList, setTtl]);
 
   // 残り時間を数え、0になったらロックする
   useEffect(() => {
-    if (!st?.unlocked) return;
-    const t = window.setInterval(() => setLeft((x) => { if (x <= 1) { lockLocal("一定時間が過ぎたため、パスワード管理をロックしました。"); return 0; } return x - 1; }), 1000);
+    if (!st?.unlocked || !until) return;
+    const tick = () => {
+      const sec = Math.ceil((until - Date.now()) / 1000);
+      if (sec <= 0) lockLocal("一定時間が過ぎたため、パスワード管理をロックしました。");
+      else setLeft(sec);
+    };
+    tick();
+    const t = window.setInterval(tick, 1000);
     return () => window.clearInterval(t);
-  }, [st?.unlocked, lockLocal]);
+  }, [st?.unlocked, until, lockLocal]);
   // 画面を離れたら（タブの切り替え・最小化）、表示中のパスワードを隠す
   useEffect(() => {
     const h = () => { if (document.visibilityState === "hidden") setShown({}); };
@@ -117,6 +126,8 @@ export default function VaultPanel({ base, hq = false }: { base: string; hq?: bo
       setPw("");
       if (r.status === 429) { setUErr(((await r.json().catch(() => ({}))) as { message?: string }).message ?? "失敗が続いたため、しばらく受け付けません。"); return; }
       if (!r.ok) { setUErr(st?.by === "admin" ? "管理者コードが違います。" : "店長用パスワードが違います。"); return; }
+      const j = (await r.json().catch(() => ({}))) as { ttl?: number };
+      setTtl(j.ttl ?? UNLOCK_TTL); // 自動ロックの時刻を先に決めてから、ロック解除の表示にする
       setSt((s) => (s ? { ...s, unlocked: true } : s));
       await loadList();
     } finally { setBusy(false); }
