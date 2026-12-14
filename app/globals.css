@@ -1480,7 +1480,7 @@ main.full{max-width:none}
 .pay-month input{width:auto}
 .pay-month button{padding:6px 10px}
 .pay-kpis{grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-bottom:10px}
-.paytable{width:100%;border-collapse:collapse;min-width:1100px}
+.paytable{width:100%;border-collapse:collapse;min-width:1180px}
 .paytable th,.paytable td{border-bottom:1px solid var(--line);padding:7px 8px;font-size:13px;vertical-align:top;text-align:left}
 .paytable thead th{font-size:12px;color:var(--mute);font-weight:600;white-space:nowrap;background:color-mix(in srgb,var(--line) 25%,var(--card))}
 .paytable .num{text-align:right;white-space:nowrap}
@@ -1503,3 +1503,8 @@ main.full{max-width:none}
 .pay-line button{padding:5px 10px;font-size:12px}
 .pay-addline{align-self:flex-start;font-size:12.5px;padding:5px 12px}
 .pay-ed .tools{justify-content:flex-end}
+/* 給与計算：登録手当は、一番上に手当の合計、その下に1行ずつ */
+.paytable td.al{min-width:190px}
+.pay-sum{display:flex;justify-content:space-between;gap:10px;margin:0 0 3px;padding-bottom:3px;border-bottom:1px dashed var(--line);font-size:13px;font-weight:700}
+.pay-sum span{color:var(--mute);font-weight:600}
+.pay-sum b{white-space:nowrap}

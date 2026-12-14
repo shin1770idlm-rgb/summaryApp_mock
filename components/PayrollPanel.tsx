@@ -88,7 +88,7 @@ export default function PayrollPanel({ list, types, storeName, onUnauthorized }:
           <table className="paytable">
             <thead><tr>
               <th>氏名</th><th>在籍店舗</th><th className="num">勤務時間</th><th className="num">店舗の売上（税抜）</th><th className="num">総飲食原価率</th><th className="num">人件費率</th>
-              <th className="num">基本給</th><th className="num">登録手当</th><th>追加の支給（インセンティブなど）</th><th className="num">総支給</th>
+              <th className="num">基本給</th><th>登録手当</th><th>追加の支給（インセンティブなど）</th><th className="num">総支給</th>
             </tr></thead>
             <tbody>{rows.map(({ e, allow, ex, gross, w }) => {
               const s = st(e.store), other = (w?.stores ?? []).filter((x) => x.id !== e.store), al = empAllowances(e, types), xs = data.extras[e.id] ?? [];
@@ -102,7 +102,12 @@ export default function PayrollPanel({ list, types, storeName, onUnauthorized }:
                     <td className="num">{s && s.sales ? pct(s.foodRate) : <span className="mute">–</span>}</td>
                     <td className="num">{s && s.sales ? pct(s.laborRate) : <span className="mute">–</span>}</td>
                     <td className="num">{yen(e.base)}円</td>
-                    <td className="num" title={al.map((a) => `${a.name} ${yen(a.amount)}円`).join("\n")}>{allow ? `${yen(allow)}円` : <span className="mute">–</span>}{al.length > 0 && <div className="pk">{al.map((a) => a.name).join("・")}</div>}</td>
+                    <td className="al">
+                      {al.length === 0 ? <span className="mute">–</span> : <>
+                        <div className="pay-sum"><span>手当の合計</span><b>{yen(allow)}円</b></div>
+                        <ul className="pay-ex">{al.map((a) => <li key={a.id}><span>{a.name}</span><b>{yen(a.amount)}円</b></li>)}</ul>
+                      </>}
+                    </td>
                     <td className="ex">
                       {xs.length > 0 && <ul className="pay-ex">{xs.map((x, i) => <li key={i}><span>{x.name}</span><b className={x.amount < 0 ? "ng" : ""}>{x.amount < 0 ? "−" : ""}{yen(Math.abs(x.amount))}円</b></li>)}</ul>}
                       {ed?.eid !== e.id && <button className="pay-add" onClick={() => startEdit(e)} disabled={!!ed}>{xs.length ? "編集" : "＋ 追加"}</button>}
