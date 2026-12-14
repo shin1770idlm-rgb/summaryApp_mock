@@ -1,23 +1,29 @@
 "use client";
 import SimilarWarn from "./SimilarWarn";
 import { useMemo, useState } from "react";
-import { ACC_CATS, CREDIT_CATS, PAY, creditDiff, creditState, needsPm, pendingCredit, pendingMonthly } from "@/lib/accounting";
+import { ACC_CATS, CASH_CATS, CREDIT_CATS, PAY, cashDiff, cashState, creditDiff, creditState, needsPm, pendingCash, pendingCredit, pendingMonthly } from "@/lib/accounting";
 import { AmountInput, Diff, ERR, rk, thisMonth, useAccounting, yen } from "./AccParts";
 
 const STATE = creditState;
+/** 照合の結果：一致は自動で ✓（緑）、差異ありは赤、未入力は灰色 */
+function Check({ st }: { st: string }) {
+  if (st === "一致") return <span className="chk-ok" title="日計表の合計と一致しています">✓ 一致</span>;
+  return <span className={"tag " + (st === "請求なし" || st === "支払いなし" ? "ok" : st === "差異あり" ? "ng" : "")}>{st}</span>;
+}
 
 /** 経理管理画面（本部のみ）：月次経費の請求金額の入力と取引先の登録、掛け払いの取引先の請求書の照合 */
 export default function AccountingPage({ initialMonth }: { initialMonth?: string }) {
   const [month, setMonth] = useState(() => (initialMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(initialMonth) ? initialMonth : thisMonth()));
-  const { phase, setPhase, stores, rows, credit, msg, setMsg, load, save, saveState } = useAccounting(month);
+  const { phase, setPhase, stores, rows, credit, cash, msg, setMsg, load, save, saveState } = useAccounting(month);
   const [fStore, setFStore] = useState(""), [fCat, setFCat] = useState(""), [q, setQ] = useState(""), [onlyEmpty, setOnlyEmpty] = useState(false);
   const [form, setForm] = useState({ store: "", cat: "", name: "", pm: "", amount: "" });
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [similarNames, setSimilarNames] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [vOpen, setVOpen] = useState(false); // 取引先の登録ダイアログ
-  const [tab, setTab] = useState<"monthly" | "credit">("monthly");
-  const [cStore, setCStore] = useState(""), [cCat, setCCat] = useState(""), [cq, setCq] = useState(""), [cOnly, setCOnly] = useState<"" | "diff" | "empty">("");
+  const [tab, setTab] = useState<"monthly" | "credit" | "cash">("monthly");
+  const [kStore, setKStore] = useState(""), [kCat, setKCat] = useState(""), [kq, setKq] = useState(""), [kOnly, setKOnly] = useState<"" | "diff" | "empty" | "ok">("");
+  const [cStore, setCStore] = useState(""), [cCat, setCCat] = useState(""), [cq, setCq] = useState(""), [cOnly, setCOnly] = useState<"" | "diff" | "empty" | "ok">("");
   const pendingN = rows.filter(pendingMonthly).length + credit.filter(pendingCredit).length;
 
   async function addVendor(confirm = false) {
@@ -61,16 +67,28 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
     const qq = cq.trim().normalize("NFKC").toLowerCase();
     return credit.filter((r) => (!cStore || r.store === cStore) && (!cCat || r.cat === cCat)
       && (!qq || r.name.normalize("NFKC").toLowerCase().includes(qq))
-      && (cOnly === "" || (cOnly === "empty" ? pendingCredit(r) : creditState(r) === "差異あり")));
+      && (cOnly === "" || (cOnly === "empty" ? pendingCredit(r) : cOnly === "ok" ? creditState(r) === "一致" : creditState(r) === "差異あり")));
   }, [credit, cStore, cCat, cq, cOnly]);
   const cDaily = cview.reduce((a, r) => a + r.daily, 0);
   const cInv = cview.filter((r) => !pendingCredit(r)).reduce((a, r) => a + (r.invoice ?? 0), 0); // 請求なしは0円
   const cDailyIn = cview.filter((r) => !pendingCredit(r)).reduce((a, r) => a + r.daily, 0); // 請求書が入力済みの取引先の、日計表の合計
   const cDiffN = cview.filter((r) => creditState(r) === "差異あり").length, cEmpty = cview.filter(pendingCredit).length;
+  // 現金経費の照合：日計表の合計と、経理が算出した金額
+  const kview = useMemo(() => {
+    const qq = kq.trim().normalize("NFKC").toLowerCase();
+    return cash.filter((r) => (!kStore || r.store === kStore) && (!kCat || r.cat === kCat)
+      && (!qq || r.name.normalize("NFKC").toLowerCase().includes(qq))
+      && (kOnly === "" || (kOnly === "empty" ? pendingCash(r) : kOnly === "ok" ? cashState(r) === "一致" : cashState(r) === "差異あり")));
+  }, [cash, kStore, kCat, kq, kOnly]);
+  const kDaily = kview.reduce((a, r) => a + r.daily, 0), kAcc = kview.reduce((a, r) => a + (r.acc ?? 0), 0);
+  const kDailyIn = kview.filter((r) => r.acc !== null).reduce((a, r) => a + r.daily, 0);
+  const kDiffN = kview.filter((r) => cashState(r) === "差異あり").length, kEmpty = kview.filter(pendingCash).length, kOk = kview.filter((r) => cashState(r) === "一致").length;
+  const kTarget = kview.filter((r) => cashState(r) !== "支払いなし").length;
 
   const head = <div className="top"><h1>経理管理</h1><div className="topbtns">
     <a className={"btnlink" + (pendingN ? " pend" : "")} href={`/admin/accounting/pending?month=${month}`}>未入力一覧{phase === "ready" ? `（${pendingN}件）` : ""}</a>
     <a className="btnlink" href="/admin/accounting/annual">入力確認（年間）</a>
+    <a className="btnlink" href="/admin/accounting/trend">取引先別推移</a>
     <a className="btnlink" href={`/admin/accounting/remit?month=${month}`}>送金一覧</a>
     <a className="btnlink" href="/">← 本部（全体管理）へ</a></div></div>;
   if (phase === "loading") return <main>{head}<p className="sub">読み込み中…</p></main>;
@@ -83,15 +101,53 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === "monthly"} className={tab === "monthly" ? "on" : ""} onClick={() => { setTab("monthly"); setMsg(null); }}>月次の経費（固定費など）</button>
         <button role="tab" aria-selected={tab === "credit"} className={tab === "credit" ? "on" : ""} onClick={() => { setTab("credit"); setMsg(null); }}>掛け払いの照合（請求書）</button>
+        <button role="tab" aria-selected={tab === "cash"} className={tab === "cash" ? "on" : ""} onClick={() => { setTab("cash"); setMsg(null); }}>現金経費の照合</button>
       </div>
-      {tab === "credit" ? <>
+      {tab === "cash" ? <>
+      <section>
+        <div className="acc-bar">
+          <label className="inline">対象月<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></label>
+          <label className="inline">店舗<select value={kStore} onChange={(e) => setKStore(e.target.value)}><option value="">すべての店舗</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <label className="inline">分類<select value={kCat} onChange={(e) => setKCat(e.target.value)}><option value="">すべての分類</option>{CASH_CATS.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}</select></label>
+          <label className="inline">支払先<input type="text" value={kq} onChange={(e) => setKq(e.target.value)} placeholder="名前で絞り込み" /></label>
+          <label className="inline">表示<select value={kOnly} onChange={(e) => setKOnly(e.target.value as "" | "diff" | "empty" | "ok")}><option value="">すべて</option><option value="diff">差異ありだけ</option><option value="empty">経理の金額が未入力だけ</option><option value="ok">一致（✓）だけ</option></select></label>
+          <button onClick={() => load()}>最新の状態に更新</button>
+        </div>
+        <div className="kpis">
+          <div className="kpi"><div className="sl">日計表の合計（{y}年{+mo}月）</div><div className="sv">{yen(kDaily)}円</div><div className="ss">表示中 {kview.length}件</div></div>
+          <div className="kpi"><div className="sl">経理が算出した金額の合計</div><div className="sv">{yen(kAcc)}円</div><div className="ss">入力済み {kTarget - kEmpty}件 ／ 未入力 {kEmpty}件</div></div>
+          <div className="kpi"><div className="sl">照合の結果</div><div className="sv"><span className="ok">✓ {kOk}件</span> 一致</div><div className="ss">差異あり {kDiffN}件・未入力 {kEmpty}件（差異の合計 {kAcc - kDailyIn > 0 ? "+" : kAcc - kDailyIn < 0 ? "−" : ""}{yen(Math.abs(kAcc - kDailyIn))}円）</div></div>
+        </div>
+        {msg && <div className={msg.bad ? "warn" : "okmsg"}>{msg.t}</div>}
+        {kview.length === 0 ? <p className="sub">{cash.length ? "条件に合う支払先はありません。" : `${y}年${+mo}月の現金経費の支払先は、まだどの店舗の日計表にもありません。`}</p> : (
+          <div className="wrap">
+            <table className="atable ctable">
+              <colgroup><col className="c-store" /><col className="c-cat" /><col /><col className="c-num" /><col className="c-amt" /><col className="c-num" /><col className="c-st" /></colgroup>
+              <thead><tr><th>店舗名</th><th>分類</th><th className="acc-vn">支払先</th><th>日計表の合計</th><th>経理が算出した金額（円）</th><th>差異</th><th>照合</th></tr></thead>
+              <tbody>{kview.map((r) => { const st = cashState(r); return (
+                <tr key={rk(r)} className={st === "差異あり" ? "diff" : st === "未入力" ? "empty" : st === "一致" ? "match" : ""}>
+                  <td>{r.storeName}</td><td>{r.catName}</td>
+                  <td className="acc-vn">{r.name}</td>
+                  <td className="num">{yen(r.daily)}円<div className="pk">{r.days}日分</div></td>
+                  <td><AmountInput noNone label="経理が算出した金額（円）" value={r.acc} none={false} state={saveState("cash", r)} onSave={(v) => save("cash", r, v)} onNone={() => {}} /></td>
+                  <td className="num"><Diff v={cashDiff(r)} /></td>
+                  <td><Check st={st} /></td>
+                </tr>
+              ); })}</tbody>
+              <tfoot><tr><td colSpan={3}>合計</td><td className="num">{yen(kDaily)}円</td><td className="num">{yen(kAcc)}円</td><td className="num"><Diff v={kAcc - kDailyIn} /></td><td /></tr></tfoot>
+            </table>
+          </div>
+        )}
+        <p className="note">日計表の合計は、各店舗の日計表に日々入力された、その支払先の現金の支払いの月合計です。経理が領収書などから算出した金額を入力すると、差異（経理の金額 − 日計表）を出し、<b>一致していれば自動で ✓ が付きます</b>。差異がある場合は、店舗の日計表の入力漏れ・入力ミスか、領収書を確認してください。日計表に支払いがなく、経理の金額も入れていない支払先は「支払いなし」で、照合の対象外です。経理の金額を入れても、日計表の金額や計算は変わりません。</p>
+      </section>
+      </> : tab === "credit" ? <>
       <section>
         <div className="acc-bar">
           <label className="inline">対象月<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></label>
           <label className="inline">店舗<select value={cStore} onChange={(e) => setCStore(e.target.value)}><option value="">すべての店舗</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           <label className="inline">分類<select value={cCat} onChange={(e) => setCCat(e.target.value)}><option value="">すべての分類</option>{CREDIT_CATS.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}</select></label>
           <label className="inline">取引先<input type="text" value={cq} onChange={(e) => setCq(e.target.value)} placeholder="名前で絞り込み" /></label>
-          <label className="inline">表示<select value={cOnly} onChange={(e) => setCOnly(e.target.value as "" | "diff" | "empty")}><option value="">すべて</option><option value="diff">差異ありだけ</option><option value="empty">請求書が未入力だけ</option></select></label>
+          <label className="inline">表示<select value={cOnly} onChange={(e) => setCOnly(e.target.value as "" | "diff" | "empty" | "ok")}><option value="">すべて</option><option value="diff">差異ありだけ</option><option value="empty">請求書が未入力だけ</option><option value="ok">一致（✓）だけ</option></select></label>
           <button onClick={() => load()}>最新の状態に更新</button>
         </div>
         <div className="kpis">
@@ -104,22 +160,22 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
           <div className="wrap">
             <table className="atable ctable">
               <colgroup><col className="c-store" /><col className="c-cat" /><col /><col className="c-num" /><col className="c-amt" /><col className="c-num" /><col className="c-st" /></colgroup>
-              <thead><tr><th>店舗名</th><th>分類</th><th className="acc-vn">取引先</th><th>日計表の合計</th><th>請求書の金額（円）</th><th>差異</th><th>状態</th></tr></thead>
+              <thead><tr><th>店舗名</th><th>分類</th><th className="acc-vn">取引先</th><th>日計表の合計</th><th>請求書の金額（円）</th><th>差異</th><th>照合</th></tr></thead>
               <tbody>{cview.map((r) => { const st = STATE(r); return (
-                <tr key={rk(r)} className={st === "差異あり" ? "diff" : st === "未入力" ? "empty" : ""}>
+                <tr key={rk(r)} className={st === "差異あり" ? "diff" : st === "未入力" ? "empty" : st === "一致" ? "match" : ""}>
                   <td>{r.storeName}</td><td>{r.catName}</td>
                   <td className="acc-vn">{r.name}{r.pm && <div className="pk">{r.pm}</div>}</td>
                   <td className="num">{yen(r.daily)}円<div className="pk">{r.days}日分</div></td>
                   <td><AmountInput label="請求書の金額（円）" value={r.invoice} none={r.none} state={saveState("invoice", r)} onSave={(v) => save("invoice", r, v)} onNone={(on) => save("invoice", r, on ? null : "", on)} /></td>
                   <td className="num"><Diff v={creditDiff(r)} /></td>
-                  <td><span className={"tag " + (st === "一致" || st === "請求なし" ? "ok" : st === "差異あり" ? "ng" : "")}>{st}</span></td>
+                  <td><Check st={st} /></td>
                 </tr>
               ); })}</tbody>
               <tfoot><tr><td colSpan={3}>合計</td><td className="num">{yen(cDaily)}円</td><td className="num">{yen(cInv)}円</td><td className="num"><Diff v={cInv - cDailyIn} /></td><td /></tr></tfoot>
             </table>
           </div>
         )}
-        <p className="note">日計表の合計は、各店舗の日計表に日々入力された、その取引先の金額の月合計です（日計表に入力した金額のまま）。請求書の金額を入力すると、差異（請求書 − 日計表）を出します。請求書が来ない月は「請求なし」を押してください（請求書0円として比べるため、日計表に金額があれば差異になります）。差異がある場合は、店舗の日計表の入力漏れ・入力ミスか、請求書の内容を確認してください。請求書の金額を入れても、日計表の金額や計算は変わりません。</p>
+        <p className="note">日計表の合計は、各店舗の日計表に日々入力された、その取引先の金額の月合計です（日計表に入力した金額のまま）。請求書の金額を入力すると、差異（請求書 − 日計表）を出し、<b>一致していれば自動で ✓ が付きます</b>。請求書が来ない月は「請求なし」を押してください（請求書0円として比べるため、日計表に金額があれば差異になります）。差異がある場合は、店舗の日計表の入力漏れ・入力ミスか、請求書の内容を確認してください。請求書の金額を入れても、日計表の金額や計算は変わりません。</p>
       </section>
       </> : <>
       <section>

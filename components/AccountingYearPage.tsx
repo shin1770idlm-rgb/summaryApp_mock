@@ -44,6 +44,7 @@ export default function AccountingYearPage() {
   const view = useMemo(() => rows.filter((r) => (!fStore || r.store === fStore) && (!fKind || r.kind === fKind)
     && (!onlyEmpty || r.cells.some((c, i) => months[i] <= cur && yearCellState(r.kind, c) === "empty"))), [rows, fStore, fKind, onlyEmpty, months, cur]);
   const colTotal = months.map((_, i) => view.reduce((q, r) => q + (r.cells[i]?.amount ?? 0), 0));
+  const okN = view.reduce((q, r) => q + (r.kind === "monthly" ? 0 : r.cells.filter((c) => yearCellState(r.kind, c) === "ok" && !c?.none).length), 0);
   const emptyN = view.reduce((q, r) => q + r.cells.filter((c, i) => months[i] <= cur && yearCellState(r.kind, c) === "empty").length, 0);
   const diffN = view.reduce((q, r) => q + r.cells.filter((c) => yearCellState(r.kind, c) === "diff").length, 0);
   const label = `${sy}年${sm}月〜${Number(months[11].slice(0, 4))}年${Number(months[11].slice(5))}月`;
@@ -63,7 +64,7 @@ export default function AccountingYearPage() {
           <label className="inline chk"><input type="checkbox" checked={onlyEmpty} onChange={(e) => setOnlyEmpty(e.target.checked)} />未入力がある取引先だけ</label>
         </div>
         {phase === "loading" ? <p className="sub">読み込み中…</p> : (<>
-          <div className="yr-sum"><span>取引先 {view.length}件</span><span className={emptyN ? "ng" : "ok"}>未入力 {emptyN}か所</span><span className={diffN ? "ng" : "ok"}>差異あり {diffN}か所</span></div>
+          <div className="yr-sum"><span>取引先 {view.length}件</span><span className={emptyN ? "ng" : "ok"}>未入力 {emptyN}か所</span><span className={diffN ? "ng" : "ok"}>差異あり {diffN}か所</span><span className="ok">✓ 一致 {okN}か所</span></div>
           {view.length === 0 ? <p className="sub">この期間の取引先はありません。</p> : (
             <div className="wrap">
               <table className="yrtable">
@@ -75,11 +76,14 @@ export default function AccountingYearPage() {
                     <td className="l">{r.storeName}</td><td className="l">{r.catName}{r.kind === "credit" && <span className="kk">掛</span>}{r.kind === "cash" && <span className="kk cash">現金</span>}</td><td className="l nm">{r.name}</td>
                     {r.cells.map((c, i) => {
                       const st = yearCellState(r.kind, c), future = months[i] > cur;
-                      const tip = c && r.kind === "credit" ? `日計表 ${yen(c.daily ?? 0)}円／請求書 ${c.none ? "請求なし" : c.amount === null ? "未入力" : yen(c.amount) + "円"}` : undefined;
+                      const tip = c && r.kind === "credit" ? `日計表 ${yen(c.daily ?? 0)}円／請求書 ${c.none ? "請求なし" : c.amount === null ? "未入力" : yen(c.amount) + "円"}`
+                        : c && r.kind === "cash" ? `日計表 ${yen(c.daily ?? 0)}円／経理の金額 ${c.amount === null ? "未入力" : yen(c.amount) + "円"}` : undefined;
+                      const matched = st === "ok" && r.kind !== "monthly" && !c?.none; // 日計表の合計と一致（自動で ✓）
                       return (
                         <td key={i} className={`c st-${future && st === "empty" ? "future" : st}`} title={tip}>
                           {st === "none" ? "" : c!.amount !== null ? yen(c!.amount) : future && st === "empty" ? "" : STATE_LABEL[st]}
                           {st === "diff" && c!.amount !== null && <div className="dd">差 {yen((c!.amount ?? 0) - (c!.daily ?? 0))}</div>}
+                          {matched && <span className="ck" title="日計表の合計と一致">✓</span>}
                         </td>
                       );
                     })}
@@ -90,7 +94,7 @@ export default function AccountingYearPage() {
               </table>
             </div>
           )}
-          <p className="note">金額は、月次の経費は請求金額、掛け払い（「掛」）は請求書の金額、現金経費（「現金」）は日計表に入力された支払先ごとの月の合計です（現金経費は入力確認の対象外のため「未入力」にはなりません）。「未入力」は金額も「請求なし」も入っていない月（今月まで）、空欄はその月の日計表にその取引先がない月です。掛け払いで日計表の合計と請求書の金額が違う月は「差異」として色を付けます（マウスを合わせると内訳が出ます）。月の見出しを押すと、その月の経理管理を開いて入力できます。</p>
+          <p className="note">金額は、月次の経費は請求金額、掛け払い（「掛」）は請求書の金額、現金経費（「現金」）は経理が算出した金額です（経理管理の「現金経費の照合」で入力。支払いのない月は空欄）。「未入力」は金額も「請求なし」も入っていない月（今月まで）、空欄はその月の日計表にその取引先がない月です。掛け払い・現金経費で、日計表の合計と経理の金額（請求書の金額）が<b>一致している月には自動で ✓</b> を付け、違う月は「差異」として色を付けます（マウスを合わせると内訳が出ます）。月の見出しを押すと、その月の経理管理を開いて入力できます。</p>
         </>)}
       </section>
     </main>

@@ -17,6 +17,7 @@ export type MonthData = {
   duty?: Record<number, Record<string, string>>;   // シフトのポジション：日 → { "s1": "ホール" }
   shiftEmp?: number;
   invoices?: Record<string, number>;               // 経理管理：掛け払いの取引先の請求書の金額（"rf_1" のように 項目_取引先ID）
+  cashAcc?: Record<string, number>;                // 経理管理：現金経費の取引先の、経理が算出した支払い金額（"cf_1" のように 項目_取引先ID）。日計表の合計と照合する
   noBill?: Record<string, boolean>;                 // 経理管理：「請求なし」にした取引先（"fx_1" "rf_1" など）                                // シフト表の社員人件費（月間）。未入力なら日計表の社員給与の合計を使う
   stock?: Stock;                                    // 棚卸
 };

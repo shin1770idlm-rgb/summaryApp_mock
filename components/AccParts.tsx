@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { AccRow, CreditRow, parseAmount } from "@/lib/accounting";
+import { AccRow, CashRow, CreditRow, parseAmount } from "@/lib/accounting";
 
 /** 経理管理画面と未入力一覧ページで共通の部品・データの読み書き */
 export type Phase = "loading" | "login" | "ready" | "error";
@@ -18,8 +18,8 @@ export const ERR: Record<string, string> = {
  * 請求金額の入力欄と「請求なし」ボタン。入力中は文字のまま持ち、欄を離れたとき（Enter）に保存する。
  * 「請求なし」にすると金額は消え、欄には「請求なし」と出る。金額を入れると「請求なし」は外れる
  */
-export function AmountInput({ value, none, onSave, onNone, state, label = "請求金額（円）" }: {
-  value: number | null; none: boolean; onSave: (v: string) => void; onNone: (on: boolean) => void; state?: Save; label?: string;
+export function AmountInput({ value, none, onSave, onNone, state, label = "請求金額（円）", noNone }: {
+  value: number | null; none: boolean; onSave: (v: string) => void; onNone: (on: boolean) => void; state?: Save; label?: string; noNone?: boolean; // noNone：「請求なし」ボタンを出さない（現金経費）
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? (none ? "" : value === null ? "" : yen(value));
@@ -34,8 +34,8 @@ export function AmountInput({ value, none, onSave, onNone, state, label = "請�
       <input type="text" inputMode="numeric" value={shown} placeholder={none ? "請求なし" : "未入力"} aria-label={label}
         onFocus={() => setDraft(none || value === null ? "" : String(value))} onChange={(e) => setDraft(e.target.value)}
         onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { setDraft(null); (e.target as HTMLInputElement).blur(); } }} />
-      <button type="button" className={"nobill" + (none ? " on" : "")} aria-pressed={none} title={none ? "「請求なし」を取り消して、未入力に戻します" : "この月は請求がない（0円）として入力済みにします"}
-        onClick={() => onNone(!none)}>{none ? "請求なし ✓" : "請求なし"}</button>
+      {!noNone && <button type="button" className={"nobill" + (none ? " on" : "")} aria-pressed={none} title={none ? "「請求なし」を取り消して、未入力に戻します" : "この月は請求がない（0円）として入力済みにします"}
+        onClick={() => onNone(!none)}>{none ? "請求なし ✓" : "請求なし"}</button>}
       <span className={"st st-" + (state ?? "")}>{state === "saving" ? "保存中…" : state === "saved" ? "保存済み" : state === "error" ? "失敗" : ""}</span>
     </span>
   );
@@ -54,6 +54,7 @@ export function useAccounting(month: string) {
   const [stores, setStores] = useState<Store[]>([]);
   const [rows, setRows] = useState<AccRow[]>([]);
   const [credit, setCredit] = useState<CreditRow[]>([]);
+  const [cash, setCash] = useState<CashRow[]>([]);
   const [saves, setSaves] = useState<Record<string, Save>>({});
   const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null);
 
@@ -62,14 +63,14 @@ export function useAccounting(month: string) {
       const r = await fetch(`/api/admin/accounting?month=${month}`, { cache: "no-store", credentials: "same-origin" });
       if (r.status === 401) { setPhase("login"); return; }
       if (!r.ok) { setPhase("error"); return; }
-      const j = (await r.json()) as { stores: Store[]; rows: AccRow[]; credit?: CreditRow[] };
-      setStores(j.stores); setRows(j.rows); setCredit(j.credit ?? []); setSaves({}); setPhase("ready");
+      const j = (await r.json()) as { stores: Store[]; rows: AccRow[]; credit?: CreditRow[]; cash?: CashRow[] };
+      setStores(j.stores); setRows(j.rows); setCredit(j.credit ?? []); setCash(j.cash ?? []); setSaves({}); setPhase("ready");
     } catch { setPhase("error"); }
   }, [month]);
   useEffect(() => { void load(); }, [load]);
 
-  /** kind: "amount"（月次経費の請求金額）／"invoice"（掛け払いの請求書の金額）。raw=null & none=true で「請求なし」 */
-  async function save(kind: "amount" | "invoice", r: AccRow | CreditRow, raw: string | null, none = false) {
+  /** kind: "amount"（月次経費の請求金額）／"invoice"（掛け払いの請求書の金額）／"cash"（現金経費の、経理が算出した金額）。raw=null & none=true で「請求なし」 */
+  async function save(kind: "amount" | "invoice" | "cash", r: AccRow | CreditRow | CashRow, raw: string | null, none = false) {
     const amount = none ? null : parseAmount(raw ?? "");
     if (Number.isNaN(amount)) { setMsg({ t: ERR.bad_amount, bad: true }); return; }
     const k = kind[0] + "|" + rk(r);
@@ -84,9 +85,10 @@ export function useAccounting(month: string) {
       return;
     }
     if (kind === "amount") setRows((L) => L.map((x) => (rk(x) === rk(r) ? { ...x, amount, none } : x)));
+    else if (kind === "cash") setCash((L) => L.map((x) => (rk(x) === rk(r) ? { ...x, acc: amount } : x)));
     else setCredit((L) => L.map((x) => (rk(x) === rk(r) ? { ...x, invoice: amount, none } : x)));
     setSaves((s) => ({ ...s, [k]: "saved" }));
   }
-  const saveState = (kind: "amount" | "invoice", r: AccRow | CreditRow) => saves[kind[0] + "|" + rk(r)];
-  return { phase, setPhase, stores, rows, credit, msg, setMsg, load, save, saveState };
+  const saveState = (kind: "amount" | "invoice" | "cash", r: AccRow | CreditRow | CashRow) => saves[kind[0] + "|" + rk(r)];
+  return { phase, setPhase, stores, rows, credit, cash, msg, setMsg, load, save, saveState };
 }

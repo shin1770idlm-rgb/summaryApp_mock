@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 
 /**
  * 入力確認（本部のみ）：?start=YYYY-MM から12か月分、全店舗の取引先ごとの経理の入力。
- * 月次の経費は請求金額、掛け払いは請求書の金額と日計表の合計、現金経費は日計表に入力された月の合計。取引先は店舗・分類・取引先IDでまとめる
+ * 月次の経費は請求金額、掛け払いは請求書の金額と日計表の合計、現金経費は経理が算出した金額と日計表に入力された月の合計。取引先は店舗・分類・取引先IDでまとめる
  */
 export async function GET(req: Request) {
   const e = configError();
@@ -42,7 +42,8 @@ export async function GET(req: Request) {
           row("monthly", key, name, v.id, v.n).cells[mi] = { amount: has ? +a : null, none: !has && !!m.noBill?.[key + "_" + v.id] };
         }));
         CASH_CATS.forEach(({ key, name }) => (m.vends?.[key] ?? []).forEach((v) => {
-          row("cash", key, name, v.id, v.n).cells[mi] = { amount: vendorMonthTotal(m, key, v.id).sum, none: false };
+          const acc = m.cashAcc?.[key + "_" + v.id];
+          row("cash", key, name, v.id, v.n).cells[mi] = { amount: acc === undefined || acc === null ? null : +acc, none: false, daily: vendorMonthTotal(m, key, v.id).sum };
         }));
         CREDIT_CATS.forEach(({ key, name }) => (m.vends?.[key] ?? []).forEach((v) => {
           const inv = m.invoices?.[key + "_" + v.id];

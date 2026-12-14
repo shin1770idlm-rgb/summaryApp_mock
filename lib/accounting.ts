@@ -51,13 +51,30 @@ export function creditState(r: CreditRow): "未入力" | "一致" | "差異あ�
   const d = creditDiff(r);
   return d === null ? "未入力" : d === 0 ? "一致" : "差異あり";
 }
+/** 現金経費の取引先（日計表に日ごとに入力した支払いの月合計と、経理が算出した金額を照合する） */
+export type CashRow = {
+  store: string; storeName: string; cat: string; catName: string;
+  vid: number; name: string;
+  daily: number;          // 日計表に入力された、その月の合計
+  days: number;           // 金額が入っている日数
+  acc: number | null;     // 経理が算出した金額（領収書などから）
+};
+/** 差異（経理の金額 − 日計表）。経理の金額が未入力なら null */
+export const cashDiff = (r: Pick<CashRow, "daily" | "acc">) => (r.acc === null ? null : r.acc - r.daily);
+/** 現金経費の状態。日計表に支払いがなく、経理の金額も未入力なら「支払いなし」（照合の対象外） */
+export function cashState(r: CashRow): "未入力" | "一致" | "差異あり" | "支払いなし" {
+  const d = cashDiff(r);
+  if (d === null) return r.daily === 0 ? "支払いなし" : "未入力";
+  return d === 0 ? "一致" : "差異あり";
+}
+export const pendingCash = (r: CashRow) => r.acc === null && r.daily !== 0;
 /** 経理部の入力が済んでいないもの（金額も「請求なし」も入っていない） */
 export const pendingMonthly = (r: AccRow) => r.amount === null && !r.none;
 export const pendingCredit = (r: CreditRow) => r.invoice === null && !r.none;
 
 /* ---------- 入力確認（年間） ---------- */
 /** 1か月分の入力（取引先がその月の日計表にないときは null）。daily は掛け払いの日計表の合計 */
-/** cash（現金経費）は、日計表に入力された、その月の取引先ごとの合計（amount）。入力する欄がないので「未入力」はない */
+/** cash（現金経費）は、amount が経理が算出した金額、daily が日計表に入力された月の合計（掛け払いと同じく照合する） */
 export type YearCell = { amount: number | null; none: boolean; daily?: number } | null;
 export type YearRow = { store: string; storeName: string; kind: "monthly" | "credit" | "cash"; cat: string; catName: string; vid: number; name: string; cells: YearCell[] };
 /** 開始月から12か月の "YYYY-MM" */
@@ -68,8 +85,34 @@ export function yearMonths(start: string): string[] {
 /** セルの状態：未入力・請求なし・入力済み（掛け払いは日計表との差異も見る） */
 export function yearCellState(kind: YearRow["kind"], c: YearCell): "none" | "empty" | "nobill" | "ok" | "diff" {
   if (!c) return "none";
-  if (kind === "cash") return "ok";
+  if (kind === "cash" && c.amount === null && !(c.daily ?? 0)) return "none"; // 支払いのない月は照合の対象外
   if (c.amount === null && !c.none) return "empty";
-  if (kind === "credit") { const d = c.none ? -(c.daily ?? 0) : (c.amount ?? 0) - (c.daily ?? 0); if (d !== 0) return "diff"; }
+  if (kind === "credit" || kind === "cash") { const d = c.none ? -(c.daily ?? 0) : (c.amount ?? 0) - (c.daily ?? 0); if (d !== 0) return "diff"; }
   return c.none ? "nobill" : "ok";
+}
+
+/* ---------- 取引先別推移 ---------- */
+/** 取引先を名前でまとめるためのキー（全角・半角、空白、「株式会社」などの違いを同じとみなす） */
+export const vendorKey = (name: string) =>
+  name.normalize("NFKC").toLowerCase().replace(/株式会社|有限会社|合同会社|\(株\)|\(有\)|㈱|㈲/g, "").replace(/[\s・.,\-ー＿_()（）]/g, "");
+/** from から to までの "YYYY-MM"（両端を含む） */
+export function monthsBetween(from: string, to: string): string[] {
+  const [fy, fm] = from.split("-").map(Number), [ty, tm] = to.split("-").map(Number);
+  const n = (ty - fy) * 12 + (tm - fm) + 1;
+  return Array.from({ length: Math.max(0, n) }, (_, i) => { const d = new Date(fy, fm - 1 + i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; });
+}
+/**
+ * 1か月の支払い金額。src：amount＝経理が入力した請求金額（月次の経費）、invoice＝請求書の金額（掛け払い）、
+ * daily＝請求書が未入力のため日計表の合計（掛け払い）、cash＝日計表に入力した現金の支払い、nobill＝請求なし（0円）、empty＝未入力（0円として数える）
+ */
+export type TrendCell = { pay: number; src: "amount" | "invoice" | "daily" | "cash" | "nobill" | "empty" } | null;
+export type TrendRow = { store: string; storeName: string; kind: YearRow["kind"]; cat: string; catName: string; vid: number; name: string; key: string; cells: TrendCell[] };
+/** 入力確認（年間）の1か月分から、支払い金額を決める */
+export function trendCell(kind: YearRow["kind"], c: YearCell): TrendCell {
+  if (!c) return null;
+  if (kind === "cash") return { pay: c.amount ?? 0, src: "cash" };
+  if (c.none) return { pay: 0, src: "nobill" };
+  if (c.amount !== null) return { pay: c.amount, src: kind === "credit" ? "invoice" : "amount" };
+  if (kind === "credit") return { pay: c.daily ?? 0, src: "daily" };
+  return { pay: 0, src: "empty" };
 }
