@@ -65,6 +65,7 @@ export default function IngredientsPage() {
   const [fc, setFc] = useState("*"), [fs, setFs] = useState("*");
   const [newCat, setNewCat] = useState(""), [catErr, setCatErr] = useState(""), [catDel, setCatDel] = useState<string | null>(null);
   const [sim, setSim] = useState<string[] | null>(null), [catSim, setCatSim] = useState<string[] | null>(null); // 似た名前の注意（食材・分類）
+  const [adding, setAdding] = useState(false); // 食材の追加ダイアログ
   const [q, setQ] = useState(""), [fv, setFv] = useState(""), [flag, setFlag] = useState<"" | "on" | "off">("on");
   const [limit, setLimit] = useState(PAGE);
   const [form, setForm] = useState<Form>(EMPTY);
@@ -106,7 +107,7 @@ export default function IngredientsPage() {
       if (r.status === 401) { setPhase("login"); return; }
       const j = (await r.json().catch(() => ({}))) as { errors?: Record<string, string>; ingredient?: Ingredient };
       if (!r.ok) { setErrs(j.errors ?? {}); if (!j.errors) setMsg({ t: "追加できませんでした。", bad: true }); return; }
-      setMsg({ t: `「${j.ingredient?.name}」を追加しました。` }); setForm({ ...EMPTY, vendor: form.vendor, orderUnit: form.orderUnit, useUnit: form.useUnit }); await load();
+      setMsg({ t: `「${j.ingredient?.name}」を追加しました。` }); setForm({ ...EMPTY, vendor: form.vendor, orderUnit: form.orderUnit, useUnit: form.useUnit }); setAdding(false); await load();
     } finally { setBusy(false); }
   }
   async function saveEdit() {
@@ -182,7 +183,12 @@ export default function IngredientsPage() {
     } finally { setBusy(false); }
   }
 
-  const head = <div className="top"><h1>食材管理</h1><a className="btnlink" href="/">← 本部（全体管理）へ</a></div>;
+  const head = <div className="top"><h1>食材管理</h1><div className="topbtns"><button className="primary" onClick={() => { setAdding(true); setMsg(null); setErrs({}); setSim(null); }}>＋ 食材を追加</button><a className="btnlink" href="/">← 本部（全体管理）へ</a></div></div>;
+  const closeAdd = () => {
+    if (busy) return;
+    if ((form.name || form.detail || form.price) && !window.confirm("入力した内容は破棄されます。閉じてよいですか？")) return;
+    setAdding(false); setErrs({}); setSim(null); setMsg(null);
+  };
   if (phase === "loading") return <main>{head}<p className="sub">読み込み中…</p></main>;
   if (phase === "error") return <main>{head}<p className="warn big">サーバーに接続できません。</p></main>;
   if (phase === "login") return <main><h1>食材管理</h1><p className="sub">このページは本部だけが使えます。本部（全体管理）で管理者コードを入れてログインしてください。</p><p><a className="btnlink primary" href="/">本部のログインへ</a></p></main>;
@@ -190,7 +196,7 @@ export default function IngredientsPage() {
   return (
     <main className="wide full emp ing">
       {head}
-      {list.length === 0 && <section><p className="sub">食材がまだ登録されていません。下の「食材を追加」から登録してください。</p></section>}
+      {list.length === 0 && <section><p className="sub">食材がまだ登録されていません。右上の「＋ 食材を追加」から登録してください。</p></section>}
       {list.length > 0 && (
         <section>
           <div className="acc-bar">
@@ -210,7 +216,7 @@ export default function IngredientsPage() {
             <label className="inline">保存方法<select value={bSt} onChange={(e) => setBSt(e.target.value)}><option value="-">変更しない</option>{STORAGES.map((c) => <option key={c} value={c}>{c}</option>)}<option value="">未設定にする</option></select></label>
             <button className="primary" disabled={busy || !sel.size || (bCat === "-" && bSt === "-")} onClick={bulk}>{busy ? "変更中…" : `選択中の${sel.size}品目に一括で反映`}</button>
           </div>
-          {msg && <div className={msg.bad ? "warn" : "okmsg"}>{msg.t}</div>}
+          {msg && !adding && <div className={msg.bad ? "warn" : "okmsg"}>{msg.t}</div>}
           <div className="igrid">{view.slice(0, limit).map((g) => (
             <div key={g.id} className={"igc" + (g.active ? "" : " off") + (sel.has(g.id) ? " sel" : "")}>
               <div className="r1">
@@ -241,12 +247,6 @@ export default function IngredientsPage() {
         </section>
       )}
 
-      <section>
-        <h2>食材を追加</h2>
-        <Fields f={form} set={(f) => { if (f.name !== form.name) setSim(null); setForm(f); setMsg(null); }} errs={errs} vendors={vendors} cats={cats} />
-        <SimilarWarn what="食材" names={sim} onGo={() => void add(true)} onCancel={() => setSim(null)} />
-        <div className="tools"><button className="primary" disabled={busy || !!sim} onClick={() => void add()}>追加</button></div>
-      </section>
 
       <section>
         <h2>食材の分類</h2>
@@ -267,6 +267,18 @@ export default function IngredientsPage() {
         <p className="note">分類は会社共通で、食材の追加・編集のときに選べます。分類を削除しても、その分類の食材の分類はそのまま残ります（編集画面では「削除された分類」と表示されます）。</p>
       </section>
 
+
+      {adding && (
+        <div className="emp-back" onClick={closeAdd}>
+          <div className="emp-modal" role="dialog" aria-label="食材を追加" onClick={(e) => e.stopPropagation()}>
+            <h2>食材を追加</h2>
+            <Fields f={form} set={(f) => { if (f.name !== form.name) setSim(null); setForm(f); setMsg(null); }} errs={errs} vendors={vendors} cats={cats} />
+            <SimilarWarn what="食材" names={sim} onGo={() => void add(true)} onCancel={() => setSim(null)} />
+            {msg?.bad && <div className="warn">{msg.t}</div>}
+            <div className="tools"><button onClick={closeAdd} disabled={busy}>キャンセル</button><button className="primary" disabled={busy || !!sim} onClick={() => void add()}>追加</button></div>
+          </div>
+        </div>
+      )}
 
       {edit && (
         <div className="emp-back" onClick={() => setEdit(null)}>

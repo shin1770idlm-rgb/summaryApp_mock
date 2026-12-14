@@ -119,6 +119,7 @@ export default function EmployeesPage() {
   const [phase, setPhase] = useState<Phase>("loading");
   const [list, setList] = useState<Employee[]>([]);
   const [form, setForm] = useState<Form>(EMPTY);
+  const [adding, setAdding] = useState(false); // 社員登録のダイアログを開いているか
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState("");
   const [edit, setEdit] = useState<{ id: string; f: Form; errs: Record<string, string> } | null>(null);
@@ -175,7 +176,7 @@ export default function EmployeesPage() {
       if (r.status === 401) { setPhase("login"); return; }
       const j = (await r.json().catch(() => ({}))) as { errors?: Record<string, string>; employee?: Employee };
       if (!r.ok) { setErrs(j.errors ?? {}); if (!j.errors) setMsg("追加できませんでした。"); return; }
-      setForm(EMPTY); setMsg(`${j.employee?.name ?? ""}さんを追加しました。`); await load();
+      setForm(EMPTY); setAdding(false); setMsg(`${j.employee?.name ?? ""}さんを登録しました。`); await load();
     } finally { setBusy(false); }
   }
   async function saveEdit() {
@@ -293,9 +294,10 @@ export default function EmployeesPage() {
               <option value="created">登録順</option><option value="store">在籍店舗順</option><option value="position">役職順</option><option value="tenure">勤続年数が長い順</option><option value="gross">総支給が高い順</option><option value="base">基本給が高い順</option>
             </select>
           </label>
+          <button className="primary emp-addbtn" onClick={() => { setAdding(true); setMsg(""); }}>＋ 社員を登録</button>
         </div>
-        {msg && <div className="okmsg">{msg}</div>}
-        {list.length === 0 ? <p className="sub">社員がまだ登録されていません。下のフォームから追加してください。</p> : (
+        {msg && !adding && <div className="okmsg">{msg}</div>}
+        {list.length === 0 ? <p className="sub">社員がまだ登録されていません。「＋ 社員を登録」から登録してください。</p> : (
           <table className="etable emp-list">
             <colgroup><col className="c-nm" /><col className="c-st" /><col className="c-pos" /><col className="c-gr" /><col className="c-hd" /><col className="c-bd" /><col className="c-op" /></colgroup>
             <thead><tr><th>氏名</th><th>在籍店舗</th><th>役職</th><th className="num">総支給（月額）</th><th>入社日・勤続年数</th><th>生年月日・年齢</th><th></th></tr></thead>
@@ -362,15 +364,25 @@ export default function EmployeesPage() {
         </div>}
       </section>
 
-      <section>
-        <h2>社員を追加</h2>
-        <Fields stores={stores} f={form} set={(f) => { if (f.name !== form.name) setSim(null); setForm(f); setMsg(""); }} errs={errs} />
-        <SimilarWarn what="社員" names={sim} onGo={() => void add(true)} onCancel={() => setSim(null)} />
-        <div className="tools"><button className="primary" disabled={busy || !!sim} onClick={() => void add()}>追加</button></div>
-        <p className="note">勤続年数は入社日から、年齢は生年月日から、今日の時点で自動で計算します。ここで登録した社員は、各店舗の日計表の「社員勤怠」の＋から選んで追加でき、給与はこの基本給を使います（手当は日計表の人件費には入りません）。手当は「手当」で用意し、社員一覧の「詳細・手当」で社員ごとに選びます。住所・年齢・性別などの個人情報は、本部としてログインした人だけが見られます。</p>
-      </section>
 
       <PayrollPanel reloadKey={payKey} list={sorted} types={types} storeName={storeName} onUnauthorized={toLogin} />
+
+      {adding && (() => {
+        const dirty = Object.keys(EMPTY).some((k) => form[k as keyof Form] !== EMPTY[k as keyof Form]);
+        const close = () => { if (busy) return; if (dirty && !window.confirm("入力した内容は破棄されます。閉じてよいですか？")) return; setAdding(false); setForm(EMPTY); setErrs({}); setSim(null); };
+        return (
+          <div className="emp-back" onClick={close}>
+            <div className="emp-modal" role="dialog" aria-label="社員を登録" onClick={(e) => e.stopPropagation()}>
+              <h2>社員を登録</h2>
+              <Fields stores={stores} f={form} set={(f) => { if (f.name !== form.name) setSim(null); setForm(f); setMsg(""); }} errs={errs} />
+              <SimilarWarn what="社員" names={sim} onGo={() => void add(true)} onCancel={() => setSim(null)} />
+              {msg && <div className="warn">{msg}</div>}
+              <div className="tools"><button onClick={close} disabled={busy}>キャンセル</button><button className="primary" disabled={busy || !!sim} onClick={() => void add()}>登録</button></div>
+              <p className="note">勤続年数は入社日から、年齢は生年月日から、今日の時点で自動で計算します。登録した社員は、各店舗の日計表の「社員勤怠」の＋から選んで追加でき、給与はこの基本給を使います（手当は日計表の人件費には入りません）。手当は「手当」で用意し、社員一覧の「詳細・手当」で社員ごとに選びます。住所・年齢・性別などの個人情報は、本部としてログインした人だけが見られます。</p>
+            </div>
+          </div>
+        );
+      })()}
 
       {edit && (
         <div className="emp-back" onClick={() => setEdit(null)}>

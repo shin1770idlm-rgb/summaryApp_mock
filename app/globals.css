@@ -1618,3 +1618,13 @@ main.full{max-width:none}
   .emp-list td.ops{padding-left:0;border-bottom:0;text-align:right}
 }
 .co-sec.open #allow-settings{margin-top:10px}
+.emp-head .emp-addbtn{margin-left:auto}
+/* 店舗管理：店舗追加のボタンとダイアログ */
+.hide-head .st-addbtn{margin-left:0}
+.st-addmodal{max-width:560px}
+.st-addmodal .add-form{grid-template-columns:1fr;gap:10px}
+.acc-bar .acc-addbtn{margin-left:auto}
+/* 業者・パスワード：見出しの右に追加ボタン、追加のダイアログ */
+.vd-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.vd-head h2{margin:0}
+.vd-modal{max-width:560px}

@@ -45,6 +45,7 @@ export default function VendorsPage() {
   const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [showSug, setShowSug] = useState(false);
+  const [adding, setAdding] = useState(false); // 業者の追加ダイアログ
 
   const load = useCallback(async () => {
     try {
@@ -68,7 +69,7 @@ export default function VendorsPage() {
       if (r.status === 401) { setPhase("login"); return; }
       const j = (await r.json().catch(() => ({}))) as { errors?: Record<string, string>; vendor?: VendorRec };
       if (!r.ok) { setErrs(j.errors ?? {}); if (!j.errors) setMsg({ t: "追加できませんでした。", bad: true }); return; }
-      setMsg({ t: `「${j.vendor?.name}」を追加しました。` }); setForm(EMPTY); await load();
+      setMsg({ t: `「${j.vendor?.name}」を追加しました。` }); setForm(EMPTY); setAdding(false); await load();
     } finally { setBusy(false); }
   }
   async function saveEdit() {
@@ -90,7 +91,14 @@ export default function VendorsPage() {
     setMsg(r.ok ? { t: `「${v.name}」を削除しました。` } : { t: "削除できませんでした。", bad: true });
     await load();
   }
-  const pick = (name: string) => { setForm({ ...EMPTY, name }); setErrs({}); setTimeout(() => document.getElementById("vd-add-name")?.focus(), 0); document.getElementById("vd-add")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  /** 追加のダイアログを開く（name を渡すと業者名を入れた状態で開く） */
+  const openAdd = (name = "") => { setForm({ ...EMPTY, name }); setErrs({}); setMsg(null); setAdding(true); setTimeout(() => document.getElementById("vd-add-name")?.focus(), 0); };
+  const pick = (name: string) => openAdd(name);
+  const closeAdd = () => {
+    if (busy) return;
+    if (Object.values(form).some((v) => typeof v === "string" && v.trim()) && !window.confirm("入力した内容は破棄されます。閉じてよいですか？")) return;
+    setAdding(false); setForm(EMPTY); setErrs({});
+  };
 
   const view = useMemo(() => {
     const qq = norm(q.trim());
@@ -107,10 +115,10 @@ export default function VendorsPage() {
     <main className="wide vd">
       <AlertBar />
       {head}
-      {msg && <p className={msg.bad ? "warn" : "okmsg"}>{msg.t}</p>}
+      {msg && !adding && <p className={msg.bad ? "warn" : "okmsg"}>{msg.t}</p>}
       <section>
-        <h2>業者（{list.length}件）</h2>
-        {list.length === 0 ? <p className="sub">業者がまだ登録されていません。下の「業者を追加」から登録してください。</p> : <>
+        <div className="vd-head"><h2>業者（{list.length}件）</h2><button className="primary" onClick={() => openAdd()}>＋ 業者を追加</button></div>
+        {list.length === 0 ? <p className="sub">業者がまだ登録されていません。「＋ 業者を追加」から登録してください。</p> : <>
           <div className="acc-bar">
             <label className="inline">検索<input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="業者名・担当者・電話番号・備考" /></label>
             <span className="sub">{q ? `${view.length}件（全 ${list.length}件）` : `${list.length}件`}</span>
@@ -141,20 +149,26 @@ export default function VendorsPage() {
             </table>
           </div>
         </>}
-      </section>
-
-      <section id="vd-add">
-        <h2>業者を追加</h2>
-        <Fields idp="vd-add" f={form} set={(f) => { setForm(f); setErrs({}); }} errs={errs} onEnter={add} />
-        <div className="vd-btns"><button className="primary" disabled={busy} onClick={add}>追加</button></div>
         {suggest.length > 0 && (
           <div className="vd-sug">
             <button className="linkish" onClick={() => setShowSug((x) => !x)}>{showSug ? "▼" : "▶"} 食材管理にあって、まだ登録していない業者（{suggest.length}件）</button>
-            {showSug && <div className="vd-chips">{suggest.map((n) => <button key={n} onClick={() => pick(n)} title="この業者名で追加の欄に入れる">＋ {n}</button>)}</div>}
+            {showSug && <div className="vd-chips">{suggest.map((n) => <button key={n} onClick={() => pick(n)} title="この業者名で追加のダイアログを開く">＋ {n}</button>)}</div>}
           </div>
         )}
-        <p className="note">業者名は、全角・半角や「株式会社」の有無の違いを同じとみなし、同じ業者は2つ登録できません。電話番号は全角で入れても半角にそろえます。電話番号を押すと、スマートフォンでは電話をかけられます。</p>
+        <p className="note">電話番号を押すと、スマートフォンでは電話をかけられます。</p>
       </section>
+
+      {adding && (
+        <div className="emp-back" onClick={closeAdd}>
+          <div className="emp-modal vd-modal" role="dialog" aria-label="業者を追加" onClick={(e) => e.stopPropagation()}>
+            <h2>業者を追加</h2>
+            <Fields idp="vd-add" f={form} set={(f) => { setForm(f); setErrs({}); }} errs={errs} onEnter={add} />
+            {msg?.bad && <div className="warn">{msg.t}</div>}
+            <div className="tools"><button onClick={closeAdd} disabled={busy}>キャンセル</button><button className="primary" disabled={busy} onClick={add}>追加</button></div>
+            <p className="note">業者名は、全角・半角や「株式会社」の有無の違いを同じとみなし、同じ業者は2つ登録できません。電話番号は全角で入れても半角にそろえます。</p>
+          </div>
+        </div>
+      )}
 
       <VaultPanel base="/api/admin/vault" hq />
     </main>

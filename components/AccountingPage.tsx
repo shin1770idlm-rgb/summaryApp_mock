@@ -15,6 +15,7 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [similarNames, setSimilarNames] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [vOpen, setVOpen] = useState(false); // 取引先の登録ダイアログ
   const [tab, setTab] = useState<"monthly" | "credit">("monthly");
   const [cStore, setCStore] = useState(""), [cCat, setCCat] = useState(""), [cq, setCq] = useState(""), [cOnly, setCOnly] = useState<"" | "diff" | "empty">("");
   const pendingN = rows.filter(pendingMonthly).length + credit.filter(pendingCredit).length;
@@ -33,10 +34,17 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
       setMsg({ t: `${sn}の${ACC_CATS.find((c) => c.key === form.cat)?.name}に「${form.name.trim()}」を登録しました。日計表の「月次の経費（月額）」にも表示されます。` });
       setSimilarNames(null);
       setForm({ ...form, name: "", amount: "" });
+      setVOpen(false);
       await load();
     } finally { setBusy(false); }
   }
 
+  const openV = () => { setVOpen(true); setErrs({}); setSimilarNames(null); setMsg(null); setForm((f) => ({ ...f, store: f.store || fStore, cat: f.cat || fCat })); };
+  const closeV = () => {
+    if (busy) return;
+    if ((form.name || form.amount) && !window.confirm("入力した内容は破棄されます。閉じてよいですか？")) return;
+    setVOpen(false); setForm({ ...form, name: "", amount: "" }); setErrs({}); setSimilarNames(null); setMsg(null);
+  };
   const view = useMemo(() => {
     const qq = q.trim().normalize("NFKC").toLowerCase();
     return rows.filter((r) => (!fStore || r.store === fStore) && (!fCat || r.cat === fCat) && (!onlyEmpty || pendingMonthly(r))
@@ -122,13 +130,14 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
           <label className="inline">取引先<input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="名前で絞り込み" /></label>
           <label className="inline"><input type="checkbox" checked={onlyEmpty} onChange={(e) => setOnlyEmpty(e.target.checked)} /> 未入力だけ（請求なしを除く）</label>
           <button onClick={() => load()}>最新の状態に更新</button>
+          <button className="primary acc-addbtn" onClick={openV}>＋ 取引先を登録</button>
         </div>
         <div className="kpis">
           <div className="kpi"><div className="sl">{y}年{+mo}月の請求金額の合計</div><div className="sv">{yen(total)}円</div><div className="ss">表示中 {view.length}件</div></div>
           <div className="kpi"><div className="sl">金額が未入力の取引先</div><div className={"sv " + (empty ? "ng" : "ok")}>{empty}件</div><div className="ss">{empty ? "「未入力だけ」で絞り込めます" : "すべて入力済みです"}</div></div>
         </div>
-        {msg && <div className={msg.bad ? "warn" : "okmsg"}>{msg.t}</div>}
-        {view.length === 0 ? <p className="sub">{rows.length ? "条件に合う取引先はありません。" : `${y}年${+mo}月の月次経費の取引先は、まだどの店舗にもありません。下の「取引先の登録」から登録できます。`}</p> : (
+        {msg && !vOpen && <div className={msg.bad ? "warn" : "okmsg"}>{msg.t}</div>}
+        {view.length === 0 ? <p className="sub">{rows.length ? "条件に合う取引先はありません。" : `${y}年${+mo}月の月次経費の取引先は、まだどの店舗にもありません。「＋ 取引先を登録」から登録できます。`}</p> : (
           <div className="wrap">
             <table className="atable">
               <colgroup><col className="c-store" /><col className="c-cat" /><col /><col className="c-pm" /><col className="c-amt" /></colgroup>
@@ -158,19 +167,24 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
         </section>
       )}
 
-      <section>
-        <h2>取引先の登録（{y}年{+mo}月）</h2>
-        <div className="emp-form">
-          <label>該当店舗<select value={form.store} onChange={(e) => { setForm({ ...form, store: e.target.value }); setSimilarNames(null); }}><option value="">選んでください</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>{errs.store && <span className="ferr">{errs.store}</span>}</label>
-          <label>分類<select value={form.cat} onChange={(e) => { setForm({ ...form, cat: e.target.value }); setSimilarNames(null); }}><option value="">選んでください</option>{ACC_CATS.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}</select>{errs.cat && <span className="ferr">{errs.cat}</span>}</label>
-          <label>取引先名<input type="text" maxLength={40} value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); setSimilarNames(null); }} />{errs.name && <span className="ferr">{errs.name}</span>}</label>
-          {(!form.cat || needsPm(form.cat)) && <label>支払い方法<select value={form.pm} onChange={(e) => setForm({ ...form, pm: e.target.value })}><option value="">選んでください</option>{PAY.map((p) => <option key={p}>{p}</option>)}</select>{errs.pm && <span className="ferr">{errs.pm}</span>}</label>}
-          <label>請求金額（任意・円）<input type="text" inputMode="numeric" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="あとで入力できます" />{errs.amount && <span className="ferr">{errs.amount}</span>}</label>
+      {vOpen && (
+        <div className="emp-back" onClick={closeV}>
+          <div className="emp-modal" role="dialog" aria-label="取引先を登録" onClick={(e) => e.stopPropagation()}>
+            <h2>取引先を登録（{y}年{+mo}月）</h2>
+            <div className="emp-form">
+              <label>該当店舗<select value={form.store} onChange={(e) => { setForm({ ...form, store: e.target.value }); setSimilarNames(null); }}><option value="">選んでください</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>{errs.store && <span className="ferr">{errs.store}</span>}</label>
+              <label>分類<select value={form.cat} onChange={(e) => { setForm({ ...form, cat: e.target.value }); setSimilarNames(null); }}><option value="">選んでください</option>{ACC_CATS.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}</select>{errs.cat && <span className="ferr">{errs.cat}</span>}</label>
+              <label>取引先名<input type="text" maxLength={40} autoFocus value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); setSimilarNames(null); }} />{errs.name && <span className="ferr">{errs.name}</span>}</label>
+              {(!form.cat || needsPm(form.cat)) && <label>支払い方法<select value={form.pm} onChange={(e) => setForm({ ...form, pm: e.target.value })}><option value="">選んでください</option>{PAY.map((p) => <option key={p}>{p}</option>)}</select>{errs.pm && <span className="ferr">{errs.pm}</span>}</label>}
+              <label>請求金額（任意・円）<input type="text" inputMode="numeric" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="あとで入力できます" />{errs.amount && <span className="ferr">{errs.amount}</span>}</label>
+            </div>
+            <SimilarWarn what="取引先（この店舗・この月）" names={similarNames} act="登録" onGo={() => void addVendor(true)} onCancel={() => setSimilarNames(null)} />
+            {msg?.bad && <div className="warn">{msg.t}</div>}
+            <div className="tools"><button onClick={closeV} disabled={busy}>キャンセル</button><button className="primary" disabled={busy || !!similarNames} onClick={() => addVendor(false)}>登録して日計表に反映</button></div>
+            <p className="note">登録した取引先は、選んだ店舗の日計表の「月次の経費（月額）」の、選んだ分類に加わります（対象月：{y}年{+mo}月）。名前の変更・並べ替え・削除は、各店舗の日計表で行います。</p>
+          </div>
         </div>
-        <SimilarWarn what="取引先（この店舗・この月）" names={similarNames} act="登録" onGo={() => void addVendor(true)} onCancel={() => setSimilarNames(null)} />
-        <div className="tools"><button className="primary" disabled={busy || !!similarNames} onClick={() => addVendor(false)}>登録して日計表に反映</button></div>
-        <p className="note">登録した取引先は、選んだ店舗の日計表の「月次の経費（月額）」の、選んだ分類に加わります（対象月：{y}年{+mo}月）。名前の変更・並べ替え・削除は、各店舗の日計表で行います。</p>
-      </section>
+      )}
       </>}
     </main>
   );

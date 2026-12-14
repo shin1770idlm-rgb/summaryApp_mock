@@ -58,6 +58,9 @@ export default function AdminPage() {
   const [warn, setWarn] = useState("");
   const [form, setForm] = useState({ name: "", id: "", password: "", staffPassword: "", type: "" });
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false); // 店舗追加のダイアログを開いているか
+  const [added, setAdded] = useState(""); // 追加できたときの知らせ
+  const [busy, setBusy] = useState(false);
   const [showHidden, setShowHidden] = useState(false); // 非表示にした店舗も一覧に出す
   const [tab, setTab] = useState<Tab>(() => { try { const v = new URLSearchParams(location.search).get("tab"); return v === "export" || v === "annual" || v === "import" || v === "target" || v === "settings" || v === "stores" ? v : "dash"; } catch { return "dash"; } });
   const [edit, setEdit] = useState<{ id: string; name: string; password: string; staffPassword: string } | null>(null);
@@ -90,14 +93,23 @@ export default function AdminPage() {
     try { const pre = process.env.NEXT_PUBLIC_STORE_KEY || "nikkei-hyo-next-v1"; [localStorage, sessionStorage].forEach((st) => Object.keys(st).filter((k) => k.startsWith(pre + ":")).forEach((k) => st.removeItem(k))); } catch { /* 無視 */ }
     setPhase("login");
   }
+  const EMPTY_FORM = { name: "", id: "", password: "", staffPassword: "", type: "" };
   async function add() {
-    setWarn("");
-    const r = await post("/api/admin/stores", form);
-    if (r.ok) { setForm({ name: "", id: "", password: "", staffPassword: "", type: "" }); await load(); return; }
-    if (r.status === 401) { setPhase("login"); return; }
-    const j = (await r.json().catch(() => ({}))) as { error?: string };
-    setWarn(ADD_ERR[j.error ?? ""] ?? "追加できませんでした。");
+    if (busy) return;
+    setWarn(""); setBusy(true);
+    try {
+      const r = await post("/api/admin/stores", form);
+      if (r.ok) { setAdded(`「${form.name.trim()}」を追加しました。`); setForm(EMPTY_FORM); setAdding(false); await load(); return; }
+      if (r.status === 401) { setPhase("login"); return; }
+      const j = (await r.json().catch(() => ({}))) as { error?: string };
+      setWarn(ADD_ERR[j.error ?? ""] ?? "追加できませんでした。");
+    } finally { setBusy(false); }
   }
+  const closeAdd = () => {
+    if (busy) return;
+    if (Object.values(form).some((v) => v) && !window.confirm("入力した内容は破棄されます。閉じてよいですか？")) return;
+    setAdding(false); setForm(EMPTY_FORM); setWarn("");
+  };
   /** 店舗を非表示にする／表示に戻す（削除はしない。日計表などのデータはそのまま残る） */
   async function setHidden(id: string, hidden: boolean) {
     if (hidden && confirmId !== id) { setConfirmId(id); return; } // 非表示は、1回目は確認だけ、2回目で実行
@@ -179,8 +191,10 @@ export default function AdminPage() {
           <button className={"hide-toggle" + (showHidden ? " on" : "")} onClick={() => { setShowHidden(!showHidden); setConfirmId(null); }} disabled={!hiddenN && !showHidden}>
             {showHidden ? "非表示店舗を隠す" : `非表示店舗を表示（${hiddenN}）`}
           </button>
+          <button className="primary st-addbtn" onClick={() => { setAdding(true); setAdded(""); setWarn(""); }}>＋ 店舗を追加</button>
         </div>
-        {stores.length === 0 && <p className="sub">まだ店舗がありません。下のフォームから追加してください。</p>}
+        {added && <div className="okmsg">{added}</div>}
+        {stores.length === 0 && <p className="sub">まだ店舗がありません。「＋ 店舗を追加」から追加してください。</p>}
         {stores.length > 0 && !shownStores.length && <p className="sub">表示中の店舗はありません。「非表示店舗を表示」で、非表示にした店舗を見られます。</p>}
         <div className="stores">
           {shownStores.map((s) => (
@@ -220,20 +234,25 @@ export default function AdminPage() {
           ))}
         </div>
       </section>
-      <section>
-        <h2>店舗を追加</h2>
-        <div className="add-form">
-          <label>店舗名<input type="text" maxLength={40} value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); setWarn(""); }} /></label>
-          <label>店舗ID（英小文字・数字・ハイフン）<input type="text" value={form.id} onChange={(e) => { setForm({ ...form, id: e.target.value.toLowerCase() }); setWarn(""); }} /></label>
-          <label>店長用パスワード（6文字以上）<input type="password" autoComplete="new-password" value={form.password} onChange={(e) => { setForm({ ...form, password: e.target.value }); setWarn(""); }} /></label>
-          <label>区分<select value={form.type} onChange={(e) => { setForm({ ...form, type: e.target.value }); setWarn(""); }}>
-            <option value="">未設定（あとで全店舗設定から選べます）</option><option value="direct">直営店</option><option value="fc">フランチャイズ</option>
-          </select></label>
-          <label>スタッフ用パスワード（任意）<input type="password" autoComplete="new-password" value={form.staffPassword} onChange={(e) => { setForm({ ...form, staffPassword: e.target.value }); setWarn(""); }} onKeyDown={(e) => e.key === "Enter" && add()} /></label>
-          <button className="primary" onClick={add}>追加</button>
+      {adding && (
+        <div className="emp-back" onClick={closeAdd}>
+          <div className="emp-modal st-addmodal" role="dialog" aria-label="店舗を追加" onClick={(e) => e.stopPropagation()}>
+            <h2>店舗を追加</h2>
+            <div className="add-form">
+              <label>店舗名<input type="text" maxLength={40} autoFocus value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); setWarn(""); }} /></label>
+              <label>店舗ID（英小文字・数字・ハイフン）<input type="text" value={form.id} onChange={(e) => { setForm({ ...form, id: e.target.value.toLowerCase() }); setWarn(""); }} /></label>
+              <label>店長用パスワード（6文字以上）<input type="password" autoComplete="new-password" value={form.password} onChange={(e) => { setForm({ ...form, password: e.target.value }); setWarn(""); }} /></label>
+              <label>区分<select value={form.type} onChange={(e) => { setForm({ ...form, type: e.target.value }); setWarn(""); }}>
+                <option value="">未設定（あとで全店舗設定から選べます）</option><option value="direct">直営店</option><option value="fc">フランチャイズ</option>
+              </select></label>
+              <label>スタッフ用パスワード（任意）<input type="password" autoComplete="new-password" value={form.staffPassword} onChange={(e) => { setForm({ ...form, staffPassword: e.target.value }); setWarn(""); }} onKeyDown={(e) => e.key === "Enter" && void add()} /></label>
+            </div>
+            {warn && <div className="warn">{warn}</div>}
+            <div className="tools"><button onClick={closeAdd} disabled={busy}>キャンセル</button><button className="primary" disabled={busy} onClick={() => void add()}>追加</button></div>
+            <p className="note">店舗IDは店舗のURL（/stores/店舗ID）にも使い、あとから変えられません。追加すると、店舗管理画面のログイン情報が本部の「業者・パスワード」のパスワード管理に自動で登録されます。</p>
+          </div>
         </div>
-        {warn && <div className="warn">{warn}</div>}
-      </section>
+      )}
       </>}
     </main>
   );
