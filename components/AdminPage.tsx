@@ -184,27 +184,37 @@ export default function AdminPage() {
         {stores.length > 0 && !shownStores.length && <p className="sub">表示中の店舗はありません。「非表示店舗を表示」で、非表示にした店舗を見られます。</p>}
         <div className="stores">
           {shownStores.map((s) => (
-            <div className={"store-card" + (s.hidden ? " is-hidden" : "")} key={s.id}>
-              <div className="store-name">{s.name}<span className={"ss-badge " + (s.type || "none")}>{s.type ? TYPE_LABEL[s.type] : "区分未設定"}</span>{s.hidden && <span className="hid-badge">非表示中</span>}</div>
+            <div className={"sc-card" + (s.hidden ? " is-hidden" : "") + (edit?.id === s.id ? " editing" : "")} key={s.id}>
+              <div className="sc-top">
+                <span className="sc-ic"><Icon name="stores" size={24} /></span>
+                <div className="sc-tx"><b>{s.name}</b><small>店舗ID：{s.id}</small></div>
+              </div>
+              <div className="sc-tags">
+                <span className={"ss-badge " + (s.type || "none")}>{s.type ? TYPE_LABEL[s.type] : "区分未設定"}</span>
+                <span className={"sc-tag" + (s.hasStaff ? " ok" : "")}>{s.hasStaff ? "スタッフログイン可" : "スタッフログイン停止中"}</span>
+                {s.hidden && <span className="hid-badge">非表示中</span>}
+              </div>
               {edit?.id === s.id ? (
                 <div className="edit-box">
                   <label>店舗名<input type="text" maxLength={40} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
                   <label>新しい店長用パスワード（変えないときは空）<input type="password" autoComplete="new-password" value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.target.value })} /></label>
                   <label>新しいスタッフ用パスワード（変えないときは空）<input type="password" autoComplete="new-password" value={edit.staffPassword} onChange={(e) => setEdit({ ...edit, staffPassword: e.target.value })} /></label>
                   {editWarn && <div className="warn">{editWarn}</div>}
-                  <div className="store-btns"><button onClick={() => { setEdit(null); setEditWarn(""); }}>キャンセル</button><button className="primary" onClick={saveEdit}>保存</button></div>
+                  <div className="sc-sub"><button onClick={() => { setEdit(null); setEditWarn(""); }}>キャンセル</button><button className="primary" onClick={saveEdit}>保存</button></div>
                 </div>
               ) : (
-                <div className="store-btns">
-                  <a className="btnlink primary" href={`/stores/${s.id}`}>本部として開く</a>
-                  <button onClick={() => { setEdit({ id: s.id, name: s.name, password: "", staffPassword: "" }); setEditWarn(""); }}>名前・パスワード</button>
-                  {s.hasStaff && <button onClick={() => stopStaff(s.id)}>スタッフログイン停止</button>}
-                  {s.hidden
-                    ? <button className="primary" onClick={() => setHidden(s.id, false)}>表示に戻す</button>
-                    : <button className={confirmId === s.id ? "danger" : ""} onClick={() => setHidden(s.id, true)} onBlur={() => setConfirmId(null)}>
-                        {confirmId === s.id ? "本当に非表示にする（データは残ります）" : "非表示"}
-                      </button>}
-                </div>
+                <>
+                  <a className="sc-open" href={`/stores/${s.id}`}><Icon name="home" size={20} /><span>店舗管理画面を開く</span><Icon name="arrow" size={18} className="sc-go" /></a>
+                  <div className="sc-sub">
+                    <button onClick={() => { setEdit({ id: s.id, name: s.name, password: "", staffPassword: "" }); setEditWarn(""); setConfirmId(null); }}><Icon name="key" size={16} /><span>名前・パスワード</span></button>
+                    {s.hasStaff && <button onClick={() => stopStaff(s.id)} title="スタッフ用パスワードでのログインを止めます"><Icon name="userOff" size={16} /><span>スタッフ停止</span></button>}
+                    {s.hidden
+                      ? <button className="sc-show" onClick={() => setHidden(s.id, false)}><Icon name="eye" size={16} /><span>表示に戻す</span></button>
+                      : <button className={confirmId === s.id ? "danger" : ""} onClick={() => setHidden(s.id, true)} onBlur={() => setConfirmId(null)} title="一覧から隠します（データは残ります）">
+                          <Icon name="eyeOff" size={16} /><span>{confirmId === s.id ? "もう一度押すと非表示" : "非表示"}</span>
+                        </button>}
+                  </div>
+                </>
               )}
             </div>
           ))}
