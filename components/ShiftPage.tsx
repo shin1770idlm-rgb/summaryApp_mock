@@ -520,7 +520,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
 
       {grid && (
         <div className="gbar" role="status">
-          <div className="gmsg"><b>全シフト一括設定中</b>　表のマスに開始（上）と終了（下）の時間を半角数字で入力し、「登録」を押してください。Enter で右の欄へ移り、一番右まで行くと次のスタッフの一番左へ移ります（Shift+Enter で戻る）。30分は .5（17.5＝17:30）、翌1時は 25。両方を空にするとシフトなしになります（「休」はそのまま）。</div>
+          <div className="gmsg"><b>全シフト一括設定中</b>　表のマスに開始（左）と終了（右）の時間を半角数字で入力し、「登録」を押してください。Enter で右の欄へ移り、一番右まで行くと次のスタッフの一番左へ移ります（Shift+Enter で戻る）。30分は .5（17.5＝17:30）、翌1時は 25。両方を空にするとシフトなしになります（「休」はそのまま）。</div>
           <div className="gacts"><button className="primary gsave" onClick={saveGrid}>登録</button><button onClick={cancelGrid}>キャンセル</button></div>
         </div>
       )}
@@ -567,6 +567,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
                   return (
                     <td key={+d} className={"gcell" + (er ? " gerr" : "") + (off ? " goff" : "")}><div className="gin">
                       <GridInput value={a} label={`${md} 開始`} bad={er} onChange={(v) => setG(p.key, n, 0, v)} onMove={gridMove} />
+                      <i aria-hidden="true">-</i>
                       <GridInput value={b} label={`${md} 終了`} bad={er} onChange={(v) => setG(p.key, n, 1, v)} onMove={gridMove} />
                     </div></td>
                   );

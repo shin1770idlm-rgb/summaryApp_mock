@@ -1301,8 +1301,10 @@ main.full{max-width:none}
 .sx .gmode .shift thead th,.sx .gmode .shift thead td{background:var(--gm-head)}
 .sx .gmode .shift tbody td,.sx .gmode .shift tbody td.name{background:var(--gm-cell)}
 .sx .gmode .shift td.gcell{padding:1px}
-.sx .gmode .gin{display:flex;flex-direction:column;gap:1px;position:relative}
-.sx .gmode .gin input{width:100%;min-width:0;height:20px;margin:0;padding:0 2px;font-size:12px;text-align:center;font-variant-numeric:tabular-nums;border:1px solid var(--gm-in-line);border-radius:3px;background:var(--gm-in);color:var(--gm-in-ink)}
+.sx .gmode .gin{display:flex;flex-direction:row;align-items:center;gap:1px;position:relative} /* 開始と終了を横に並べる */
+.sx .gmode .gin i{font-style:normal;font-size:10px;color:var(--mute);flex:0 0 auto}
+.sx .wrapx.gmode table.shift{min-width:1900px} /* 横並びの入力欄が入るよう、設定中は日の列を広げる（横にスクロール） */
+.sx .gmode .gin input{flex:1 1 0;width:0;min-width:0;height:24px;margin:0;padding:0 2px;font-size:12px;text-align:center;font-variant-numeric:tabular-nums;border:1px solid var(--gm-in-line);border-radius:3px;background:var(--gm-in);color:var(--gm-in-ink)}
 .sx .gmode .gin input:focus{outline:2px solid #d97706;outline-offset:0}
 .sx .gmode td.goff .gin::after{content:"休";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--mute);pointer-events:none}
 .sx .gmode td.goff .gin:focus-within::after{display:none}
