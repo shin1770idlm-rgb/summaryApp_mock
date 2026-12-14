@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { findSimilar } from "@/lib/dupcheck";
 import SimilarWarn from "./SimilarWarn";
 import PayrollPanel from "./PayrollPanel";
-import { COMPANY_FIELDS, Company } from "@/lib/company";
+import { COMPANY_FIELDS, Company, RATE_FIELDS } from "@/lib/company";
 import { ALLOWANCE_SUGGEST, AllowanceType, EmpAllowance, allowanceTotal, empAllowances, grossPay, Employee, GENDERS, POSITIONS, ageOf, ageOn, tenure, tenureLabel, todayJst } from "@/lib/employees";
 
 type Phase = "loading" | "login" | "ready" | "error";
@@ -41,13 +41,13 @@ function Fields({ f, set, errs, stores }: { f: Form; set: (f: Form) => void; err
 }
 
 /** 会社設定：全店舗の日計表・シフト表で使う、社員の勤務形態 */
-function CompanySettings({ onUnauthorized }: { onUnauthorized: () => void }) {
+function CompanySettings({ onUnauthorized, onSaved }: { onUnauthorized: () => void; onSaved: () => void }) {
   const [f, setF] = useState<Record<string, string> | null>(null);
   const [saved, setSaved] = useState<Company | null>(null);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
-  const fill = (c: Company) => { setSaved(c); setF(Object.fromEntries(COMPANY_FIELDS.map(([k]) => [k, String(c[k])]))); };
+  const fill = (c: Company) => { setSaved(c); setF(Object.fromEntries([...COMPANY_FIELDS, ...RATE_FIELDS].map(([k]) => [k, String(c[k])]))); };
   useEffect(() => {
     fetch("/api/admin/company", { cache: "no-store", credentials: "same-origin" })
       .then(async (r) => { if (r.status === 401) { onUnauthorized(); return; } if (r.ok) fill(((await r.json()) as { company: Company }).company); })
@@ -62,13 +62,15 @@ function CompanySettings({ onUnauthorized }: { onUnauthorized: () => void }) {
       const j = (await r.json().catch(() => ({}))) as { errors?: Record<string, string>; company?: Company };
       if (!r.ok) { setErrs(j.errors ?? {}); if (!j.errors) setMsg("保存できませんでした。"); return; }
       if (j.company) fill(j.company);
-      setMsg("会社設定を保存しました。全店舗の日計表・シフト表は、次に開いたときから新しい設定で計算します。");
+      onSaved();
+      setMsg("会社設定を保存しました。全店舗の日計表・シフト表は、次に開いたときから新しい設定で計算します。給与計算の色分けは、すぐに新しい基準になります。");
     } finally { setBusy(false); }
   }
-  const dirty = !!f && !!saved && COMPANY_FIELDS.some(([k]) => f[k] !== String(saved[k]));
+  const dirty = !!f && !!saved && [...COMPANY_FIELDS, ...RATE_FIELDS].some(([k]) => f[k] !== String(saved[k]));
   return (
     <section>
-      <h2>会社設定（社員の勤務形態）</h2>
+      <h2>会社設定</h2>
+      <h3 className="co-h">社員の勤務形態</h3>
       {!f ? <p className="sub">{msg || "読み込み中…"}</p> : <>
         <div className="emp-form company">
           {COMPANY_FIELDS.map(([k, label, unit]) => (
@@ -78,9 +80,19 @@ function CompanySettings({ onUnauthorized }: { onUnauthorized: () => void }) {
             </label>
           ))}
         </div>
+        <h3 className="co-h">給与計算の判定の基準（店舗の実績の色分け）</h3>
+        <div className="emp-form company">
+          {RATE_FIELDS.map(([k, label, unit]) => (
+            <label key={k}>{label}（{unit}）
+              <input type="text" inputMode="decimal" value={f[k]} onChange={(e) => { setF({ ...f, [k]: e.target.value }); setMsg(""); }} />
+              {errs[k] && <span className="ferr">{errs[k]}</span>}
+            </label>
+          ))}
+        </div>
+        <p className="note co-note">下の「給与計算」で、各社員の在籍店舗のその月の総飲食原価率・人件費率が、この基準より<b className="ng">高ければ赤</b>、基準以下なら<b className="ok">緑</b>の文字で表示します。各店舗の日計表の「月の設定」の目標（総飲食原価率・人件費率）とは別の値で、日計表の計算・色分けには使いません。</p>
         <div className="tools"><button className="primary" disabled={busy || !dirty} onClick={save}>会社設定を保存</button></div>
         {msg && <div className="okmsg">{msg}</div>}
-        <p className="note">全店舗の日計表（社員の人件費の計算）とシフト表で使います。日計表の「勤務形態の設定」は、この会社設定に置き換わりました。
+        <p className="note">「社員の勤務形態」は、全店舗の日計表（社員の人件費の計算）とシフト表で使います。日計表の「勤務形態の設定」は、この会社設定に置き換わりました。
           社員の1日の人件費は、基本給の合計 ÷（社員数 ×（その月の日数 − 公休日数））が基本です。最低勤務時間以上の日は、超えた時間に残業時時給を掛けて足します（1日・月間の上限まで）。最低勤務時間の半分以上なら半日分です。（その月の日数 − 公休日数）を超えて出勤した日は、休日出勤手当（最低勤務時間以上で全額、半分以上で半額）になります。</p>
       </>}
     </section>
@@ -110,6 +122,7 @@ export default function EmployeesPage() {
   const [tDel, setTDel] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [stores, setStores] = useState<StoreOpt[]>([]); // 在籍店舗の選択肢
+  const [payKey, setPayKey] = useState(0); // 会社設定を保存したら、給与計算を読み直す
   const storeName = useCallback((id?: string) => stores.find((s) => s.id === id)?.name ?? (id || "–"), [stores]);
   const toLogin = useCallback(() => setPhase("login"), []);
 
@@ -251,7 +264,7 @@ export default function EmployeesPage() {
         <div className="kpi"><div className="sl">平均勤続年数</div><div className="sv">{list.length ? `${Math.floor(avgMonths / 12)}年${Math.floor(avgMonths % 12)}か月` : "–"}</div><div className="ss">{todayJst().replace(/-/g, "/")} 時点</div></div>
       </div>
 
-      <CompanySettings onUnauthorized={toLogin} />
+      <CompanySettings onUnauthorized={toLogin} onSaved={() => setPayKey((k) => k + 1)} />
 
       <section>
         <div className="emp-head">
@@ -336,7 +349,7 @@ export default function EmployeesPage() {
         <p className="note">勤続年数は入社日から、年齢は生年月日から、今日の時点で自動で計算します。ここで登録した社員は、各店舗の日計表の「社員勤怠」の＋から選んで追加でき、給与はこの基本給を使います（手当は日計表の人件費には入りません）。手当は「手当」で用意し、社員一覧の「詳細・手当」で社員ごとに選びます。住所・年齢・性別などの個人情報は、本部としてログインした人だけが見られます。</p>
       </section>
 
-      <PayrollPanel list={sorted} types={types} storeName={storeName} onUnauthorized={toLogin} />
+      <PayrollPanel reloadKey={payKey} list={sorted} types={types} storeName={storeName} onUnauthorized={toLogin} />
 
       {edit && (
         <div className="emp-back" onClick={() => setEdit(null)}>

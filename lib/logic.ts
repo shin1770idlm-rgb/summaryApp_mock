@@ -272,9 +272,10 @@ function core(S: State, ly: Ly | null) {
   const SL = S.staffs, PL = S.parts, wd = n - S.holiday;
   const totSal = SL.reduce((q, p) => q + (p.sal || 0), 0);
   const base = SL.length && wd > 0 ? totSal / (SL.length * wd) : 0; // 社員1日あたりの基本額
-  const st: Record<number, { h: number; ot: number; d: number; cost: number; rest: number }> = {};
+  // od: 残業のあった日と、その日の残業時間（最低勤務時間を超えた時間。上限をかける前）。本部の給与計算で残業代を出すのに使う
+  const st: Record<number, { h: number; ot: number; d: number; cost: number; rest: number; od: { d: number; oh: number }[] }> = {};
   const pt: Record<number, { h: number; cost: number; rest: number }> = {};
-  SL.forEach((p) => (st[p.id] = { h: 0, ot: 0, d: 0, cost: 0, rest: 0 }));
+  SL.forEach((p) => (st[p.id] = { h: 0, ot: 0, d: 0, cost: 0, rest: 0, od: [] }));
   PL.forEach((p) => (pt[p.id] = { h: 0, cost: 0, rest: 0 }));
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -319,6 +320,7 @@ function core(S: State, ly: Ly | null) {
       } else if (h >= S.minH) { // 通常勤務（残業あり）
         const pay = Math.min(oh, S.maxOT, Math.max(0, S.maxMOT - q.ot));
         c1 = base + pay * S.otRate; q.ot += oh;
+        if (oh > 0) q.od.push({ d, oh });
       } else if (h >= S.minH / 2) c1 = base / 2; // 半休
       r.sc[p.id] = c1; q.cost += c1; sc += c1;
     });

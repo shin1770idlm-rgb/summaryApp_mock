@@ -1480,7 +1480,7 @@ main.full{max-width:none}
 .pay-month input{width:auto}
 .pay-month button{padding:6px 10px}
 .pay-kpis{grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-bottom:10px}
-.paytable{width:100%;border-collapse:collapse;min-width:1180px}
+.paytable{width:100%;border-collapse:collapse;table-layout:fixed}
 .paytable th,.paytable td{border-bottom:1px solid var(--line);padding:7px 8px;font-size:13px;vertical-align:top;text-align:left}
 .paytable thead th{font-size:12px;color:var(--mute);font-weight:600;white-space:nowrap;background:color-mix(in srgb,var(--line) 25%,var(--card))}
 .paytable .num{text-align:right;white-space:nowrap}
@@ -1508,3 +1508,41 @@ main.full{max-width:none}
 .pay-sum{display:flex;justify-content:space-between;gap:10px;margin:0 0 3px;padding-bottom:3px;border-bottom:1px dashed var(--line);font-size:13px;font-weight:700}
 .pay-sum span{color:var(--mute);font-weight:600}
 .pay-sum b{white-space:nowrap}
+/* 会社設定の小見出しと、給与計算の店舗実績の色分け */
+.co-h{margin:6px 0 8px;font-size:14px;text-align:left}
+.co-note{margin-top:4px}
+.paytable .rate-ok{color:var(--ok);font-weight:700}
+.paytable .rate-ng{color:var(--ng);font-weight:700}
+.paytable thead th .pk{font-weight:400}
+/* 給与計算：横スクロールしない（列を8つにまとめ、幅に合わせて折り返す。狭い画面ではカード状に縦に並べる） */
+.paytable col.c-nm{width:13%}.paytable col.c-wk{width:11%}.paytable col.c-st{width:16%}.paytable col.c-yen{width:9%}
+.paytable col.c-al{width:15%}.paytable col.c-ot{width:10%}.paytable col.c-ex{width:15%}.paytable col.c-gr{width:11%}
+.paytable th,.paytable td{overflow-wrap:anywhere}
+.paytable thead th{white-space:normal}
+.paytable .nm{white-space:normal}
+.paytable .nm .pos{font-weight:400;font-size:11px}
+.paytable td.al,.paytable td.ex{min-width:0}
+.paytable .kv{display:flex;justify-content:space-between;gap:6px;font-size:12.5px}
+.paytable .kv span{color:var(--mute);text-align:left}
+.paytable .kv b{font-weight:600;white-space:nowrap}
+.paytable .warnc{color:#b7791f}
+.paytable td.gr{font-size:14px}
+.paytable th:first-child,.paytable td:first-child{position:static;min-width:0;padding-right:8px;text-align:left}
+.pay-kpis .ss{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:960px){
+  .paytable,.paytable tbody,.paytable tfoot,.paytable tr,.paytable td,.paytable th{display:block;width:auto}
+  .paytable colgroup,.paytable thead{display:none}
+  .paytable tbody tr{border:1px solid var(--line);border-radius:10px;margin:0 0 10px;padding:4px 12px;background:var(--card)}
+  .paytable tbody tr.pay-edit{margin-top:-6px}
+  .paytable td,.paytable tfoot th{position:relative;padding:7px 0 7px 112px;border-bottom:1px dashed var(--line);border-right:0;text-align:right;min-height:20px}
+  .paytable td::before,.paytable tfoot th::before{content:attr(data-label);position:absolute;left:0;top:7px;color:var(--mute);font-size:12px;font-weight:600;text-align:left}
+  .paytable td:last-child,.paytable tfoot th:last-child{border-bottom:0}
+  .paytable td.nm,.paytable tfoot th:first-child{padding-left:0;text-align:left;font-size:15px}
+  .paytable td.nm::before,.paytable tfoot th:first-child::before,.paytable tr.pay-edit td::before{display:none}
+  .paytable tfoot th.nolabel{display:none}
+  .paytable tr.pay-edit td{padding-left:0}
+  .paytable .pay-ex li,.paytable .pay-sum,.paytable .kv{justify-content:flex-end;gap:14px}
+  .paytable .kv span,.paytable .pay-ex li span{text-align:right}
+  .paytable tfoot tr{border:2px solid var(--line);border-radius:10px;padding:4px 12px}
+  .paytable tfoot th{border-top:0}
+}

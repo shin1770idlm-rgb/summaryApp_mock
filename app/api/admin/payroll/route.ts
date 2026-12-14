@@ -1,4 +1,4 @@
-import { applyExt } from "@/lib/company";
+import { DEFAULT_COMPANY, applyExt, overtimePay } from "@/lib/company";
 import { checkPayExtras } from "@/lib/employees";
 import { applyIngredients } from "@/lib/ingredients";
 import { State, calc, emptyMonth, ensureMonth, initialState } from "@/lib/logic";
@@ -20,7 +20,11 @@ export const runtime = "nodejs";
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /** 社員ごとの勤務（全店舗の日計表で、その社員とつながった行の合計） */
-export type PayWork = { h: number; ot: number; d: number; stores: { id: string; h: number }[] };
+/**
+ * 社員ごとの勤務（全店舗の日計表で、その社員とつながった行の合計）。
+ * ot: 残業時間（最低勤務時間を超えた時間の合計）、otPaid: 上限をかけたあとの支払う残業時間、otPay: 残業代（円）
+ */
+export type PayWork = { h: number; ot: number; d: number; otPaid: number; otPay: number; stores: { id: string; h: number }[]; od?: { d: number; oh: number }[] };
 /** 店舗ごとの、その月の数字 */
 export type PayStore = { id: string; name: string; hidden: boolean; hasData: boolean; sales: number; foodRate: number; laborRate: number; last: number; days: number };
 
@@ -54,15 +58,19 @@ export async function GET(req: Request) {
         if (!p.emp) return;
         const q = c.st[p.id];
         if (!q || !(q.h || q.d)) return;
-        const w = (work[p.emp] ??= { h: 0, ot: 0, d: 0, stores: [] });
-        w.h += q.h; w.ot += q.ot; w.d += q.d;
+        const w = (work[p.emp] ??= { h: 0, ot: 0, d: 0, otPaid: 0, otPay: 0, stores: [], od: [] });
+        w.h += q.h; w.ot += q.ot; w.d += q.d; w.od!.push(...q.od);
         const at = w.stores.find((x) => x.id === s.id);
         if (at) at.h += q.h; else w.stores.push({ id: s.id, h: q.h });
       });
       return { id: s.id, name: s.name, hidden: s.hidden, hasData: !!cur, sales: k.sales, foodRate: k.foodRate, laborRate: k.laborRate, last: k.last, days: k.days };
     });
     await auditReq(req, "給与計算を閲覧", month);
-    return json({ month, stores: out, work, extras });
+    // 残業代：全店舗の残業を日ごとにまとめ、会社設定（1日・月間の最大残業時間、残業時時給）で計算する
+    const co = { ...DEFAULT_COMPANY, ...(ext.company ?? {}) };
+    Object.values(work).forEach((w) => { const o = overtimePay(w.od ?? [], co); w.otPaid = o.paid; w.otPay = o.pay; delete w.od; });
+    const rateT = { food: ext.company?.payFoodT ?? DEFAULT_COMPANY.payFoodT, labor: ext.company?.payLaborT ?? DEFAULT_COMPANY.payLaborT }; // 会社設定の、給与計算の判定の基準（%）
+    return json({ month, stores: out, work, extras, rateT, ot: { rate: co.otRate, maxOT: co.maxOT, maxMOT: co.maxMOT, minH: co.minH } });
   } catch {
     return json({ error: "redis_error" }, 502);
   }

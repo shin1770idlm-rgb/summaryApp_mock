@@ -11,6 +11,8 @@ export type Company = {
   otRate: number; // 残業時時給（円）
   holPay: number; // 休日出勤手当（円）
   holiday: number; // 社員公休日数（日）
+  payFoodT: number;  // 給与計算での総飲食原価率の基準（%）。店舗の実績がこれより高ければ赤、以下なら緑
+  payLaborT: number; // 給与計算での人件費率の基準（%）。同上
 };
 export const COMPANY_FIELDS: [keyof Company, string, string, number][] = [
   ["minH", "1日の最低勤務時間", "時間", 24],
@@ -20,12 +22,20 @@ export const COMPANY_FIELDS: [keyof Company, string, string, number][] = [
   ["holPay", "休日出勤手当", "円", 1000000],
   ["holiday", "社員公休日数（月）", "日", 31],
 ];
+/**
+ * 給与計算（社員給与ページ）で、店舗の実績を色分けする基準。
+ * 各店舗の日計表の「月の設定」の目標（総飲食原価率・人件費率）とは別のもので、日計表の計算・表示には使わない
+ */
+export const RATE_FIELDS: [keyof Company, string, string, number][] = [
+  ["payFoodT", "総飲食原価率", "%", 100],
+  ["payLaborT", "人件費率", "%", 100],
+];
 /** 未設定のときの値（これまでの日計表の初期値と同じ） */
-export const DEFAULT_COMPANY: Company = { minH: 10, maxOT: 12, maxMOT: 20, otRate: 1494, holPay: 13000, holiday: 6 };
+export const DEFAULT_COMPANY: Company = { minH: 10, maxOT: 12, maxMOT: 20, otRate: 1494, holPay: 13000, holiday: 6, payFoodT: 35, payLaborT: 27 };
 
 export function checkCompany(b: Record<string, unknown> | null): { ok: true; value: Company } | { ok: false; errors: Record<string, string> } {
   const e: Record<string, string> = {}, v = { ...DEFAULT_COMPANY };
-  COMPANY_FIELDS.forEach(([k, label, unit, max]) => {
+  [...COMPANY_FIELDS, ...RATE_FIELDS].forEach(([k, label, unit, max]) => {
     const raw = b?.[k];
     const n = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() !== "" ? Number(raw.normalize("NFKC").replace(/[,\s]/g, "")) : NaN;
     if (!Number.isFinite(n) || n < 0 || n > max) e[k] = `${label}は0〜${max.toLocaleString("ja-JP")}${unit}で入力してください。`;
@@ -46,13 +56,33 @@ export type Ext = { company: Company | null; employees: EmpRef[] };
 export function applyExt(S: State, ext: Ext | null): State {
   if (!ext) return S;
   const byId = new Map(ext.employees.map((e) => [e.id, e]));
+  // 給与計算の基準（payFoodT・payLaborT）は日計表には当てはめない（日計表の目標は各店舗の「月の設定」）
+  const { payFoodT: _f, payLaborT: _l, ...work } = ext.company ?? ({} as Partial<Company>); void _f; void _l;
   return {
     ...S,
-    ...(ext.company ?? {}),
+    ...work,
     staffs: S.staffs.map((p) => {
       if (!p.emp) return p;
       const e = byId.get(p.emp);
       return { ...p, n: e?.name ?? p.n, sal: e?.base ?? 0, missing: !e };
     }),
   };
+}
+
+/**
+ * 社員1人・1か月の残業代（給与計算）。日計表の人件費の計算と同じ決まりで出す：
+ * 日ごとの残業時間（最低勤務時間を超えた時間）のうち、1日の最大残業時間までを、
+ * 月間の最大残業時間（その日までの残業時間の合計で判定）を超えない範囲で、残業時時給を掛けて支払う。
+ * 複数の店舗で働いた日は、同じ日の残業時間を足してから判定する
+ */
+export function overtimePay(days: { d: number; oh: number }[], co: Pick<Company, "maxOT" | "maxMOT" | "otRate">) {
+  const byDay = new Map<number, number>();
+  days.forEach((x) => byDay.set(x.d, (byDay.get(x.d) ?? 0) + x.oh));
+  let cum = 0, paid = 0, raw = 0;
+  [...byDay.keys()].sort((a, b) => a - b).forEach((d) => {
+    const oh = byDay.get(d)!;
+    paid += Math.min(oh, co.maxOT, Math.max(0, co.maxMOT - cum));
+    cum += oh; raw += oh;
+  });
+  return { raw, paid, pay: Math.round(paid * co.otRate) };
 }
