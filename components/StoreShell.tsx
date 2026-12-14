@@ -7,17 +7,26 @@ export const ROLE_LABEL: Record<Role, string> = { admin: "本部", manager: "店
 export const canManage = (r: Role) => r === "admin" || r === "manager";
 
 type Info = { name: string; role: Role };
+/** ログインのあとに戻ってよい店舗の中のページ（これ以外には移らない） */
+export const NEXT_PAGES = ["daily", "shift", "inventory", "haccp", "vendors", "fl", "annual", "submit"] as const;
+/** 今のページ（/stores/<id>/<page>）。ログインのあとここへ戻す */
+const curPage = () => { try { const p = location.pathname.split("/")[3] ?? ""; return (NEXT_PAGES as readonly string[]).includes(p) ? p : ""; } catch { return ""; } };
 
 /**
  * 店舗の中のページ（日計表・シフト・棚卸）の共通の枠：店舗名とログイン中の役割を確かめてから中身を出す。
- * ログインしていなければ、店舗ページへの案内を出す
+ * ログインしていなければ、店舗ページのログインへ移り、ログインのあとこのページへ戻す（?next=）
  */
 export default function StoreShell({ id, title, children }: { id: string; title: string; children: (info: Info) => ReactNode }) {
   const [info, setInfo] = useState<Info | null | undefined>(undefined);
   useEffect(() => {
     fetch(`/api/stores/${id}/session`, { cache: "no-store", credentials: "same-origin" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j: { ok?: boolean; name?: string; role?: Role } | null) => setInfo(j?.ok && j.name && j.role ? { name: j.name, role: j.role } : null))
+      .then((j: { ok?: boolean; name?: string; role?: Role } | null) => {
+        if (j?.ok && j.name && j.role) { setInfo({ name: j.name, role: j.role }); return; }
+        setInfo(null);
+        const nx = curPage();
+        if (nx) location.replace(`/stores/${id}?next=${nx}`); // ログインのあと、このページへ戻る
+      })
       .catch(() => setInfo(null));
   }, [id]);
   if (info === undefined) return <main><h1>{title}</h1><p className="sub">読み込み中…</p></main>;
@@ -26,7 +35,7 @@ export default function StoreShell({ id, title, children }: { id: string; title:
       <main>
         <h1>{title}</h1>
         <p className="sub">ログインの有効期限が切れたか、ログインしていません。</p>
-        <p><a className="btnlink" href={`/stores/${id}`}>店舗ページでログインする</a></p>
+        <p><a className="btnlink" href={`/stores/${id}${curPage() ? `?next=${curPage()}` : ""}`}>店舗ページでログインする</a></p>
       </main>
     );
   }

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { ROLE_LABEL, Role, canManage } from "./StoreShell";
+import { NEXT_PAGES, ROLE_LABEL, Role, canManage } from "./StoreShell";
 
 type Phase = "loading" | "notfound" | "error" | "login" | "home";
 
@@ -18,6 +18,9 @@ function clearCache(id: string) {
   } catch { /* 使えない環境では何もしない */ }
 }
 
+/** ?next= で指定された、ログインのあとに移るページ（決まったページだけ。ほかのサイトへは移らない） */
+const nextPage = () => { try { const n = new URLSearchParams(location.search).get("next") ?? ""; return (NEXT_PAGES as readonly string[]).includes(n) ? n : ""; } catch { return ""; } };
+
 /** 店舗ページ：店舗IDとパスワードでログインし、日計表・シフト・棚卸へ進む */
 export default function StorePage({ id }: { id: string }) {
   const [phase, setPhase] = useState<Phase>("loading");
@@ -33,7 +36,11 @@ export default function StorePage({ id }: { id: string }) {
     const s = await fetch(`/api/stores/${id}/session`, { cache: "no-store", credentials: "same-origin" });
     if (s.status >= 500) { setPhase("error"); return; }
     const j = s.ok ? ((await s.json()) as { ok: boolean; name: string | null; role: Role | null; hasStaff: boolean }) : null;
-    if (j?.ok && j.role) { setName(j.name ?? ""); setRole(j.role); setHasStaff(j.hasStaff); setPhase("home"); } else { setName(""); setPhase("login"); }
+    if (j?.ok && j.role) {
+      const nx = nextPage();
+      if (nx) { window.location.replace(`/stores/${id}/${nx}`); return; } // 希望シフト提出などのURLから来たときは、そのページへ
+      setName(j.name ?? ""); setRole(j.role); setHasStaff(j.hasStaff); setPhase("home");
+    } else { setName(""); setPhase("login"); }
   }
 
   useEffect(() => {
@@ -68,6 +75,7 @@ export default function StorePage({ id }: { id: string }) {
         <h1>{name || "店舗ページ"}</h1>
         <section className="auth">
           <h2>店舗ログイン</h2>
+          {nextPage() === "submit" && <p className="sub">ログインすると、シフト希望の提出画面に進みます。</p>}
           <label>店舗ID<input type="text" autoComplete="username" value={loginId} onChange={(e) => { setLoginId(e.target.value); setWarn(""); }} /></label>
           <label>パスワード（店長用またはスタッフ用）<input type="password" autoComplete="current-password" autoFocus value={pw} onChange={(e) => { setPw(e.target.value); setWarn(""); }} onKeyDown={(e) => e.key === "Enter" && login()} /></label>
           {warn && <div className="warn">{warn}</div>}

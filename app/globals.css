@@ -1193,6 +1193,8 @@ main.full{max-width:none}
 .ss-unset{font-size:11px;font-weight:400;color:var(--ng)}
 .ss-id{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;color:var(--mute)}
 .ss-url{display:flex;gap:6px;align-items:center;min-width:300px}
+.ss-url+.ss-url{margin-top:4px}
+.ss-lb{flex:0 0 7.2em;font-size:11px;color:var(--mute);text-align:left;white-space:nowrap}
 .ss-url input{flex:1;min-width:0;text-align:left;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:var(--bg);padding:5px 8px}
 .ss-copy{white-space:nowrap;font-size:13px;padding:5px 12px;min-width:92px}
 .ss-type{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}

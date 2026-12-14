@@ -10,6 +10,8 @@ const FILTERS: [Filter, string][] = [["all", "すべて"], ["direct", "直営店
 
 /** 各店舗の管理画面（ログイン画面）のURL */
 export const storeUrl = (id: string) => (typeof location === "undefined" ? "" : location.origin) + `/stores/${id}`;
+/** 各店舗のシフト希望の提出ページのURL（スタッフが店舗にログインして、希望シフトを出す） */
+export const submitUrl = (id: string) => storeUrl(id) + "/submit";
 
 /** クリップボードにコピーする（使えない環境では、選択してコピーする方法に切り替える）。成功したら true */
 export async function copyText(text: string): Promise<boolean> {
@@ -67,12 +69,12 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
     if (await copyText(text)) { setCopied(key); setTimeout(() => setCopied((c) => (c === key ? null : c)), 2000); }
     else setCopyErr("コピーできませんでした。URLを選択して、手動でコピーしてください。");
   }
-  const copyAll = () => copy("all", list.map((s) => `${s.name}（${typeOf(s) ? TYPE_LABEL[typeOf(s) as StoreType] : "区分未設定"}）\t${storeUrl(s.id)}`).join("\n"));
+  const copyAll = () => copy("all", list.map((s) => `${s.name}（${typeOf(s) ? TYPE_LABEL[typeOf(s) as StoreType] : "区分未設定"}）\n　店舗管理画面：${storeUrl(s.id)}\n　希望シフト提出：${submitUrl(s.id)}`).join("\n"));
 
   return (
     <section>
       <h2>全店舗設定</h2>
-      <p className="sub">各店舗の管理画面（店舗のログイン画面）のURLと、直営店・フランチャイズの区分です。URLは店長・スタッフに、店長用・スタッフ用のパスワードとあわせて伝えてください。</p>
+      <p className="sub">各店舗の管理画面（店舗のログイン画面）と希望シフト提出ページのURL、直営店・フランチャイズの区分です。管理画面のURLは店長・スタッフに、店長用・スタッフ用のパスワードとあわせて伝えてください。希望シフト提出のURLはスタッフに伝えます（開くと店舗のログインのあと提出画面になります）。</p>
       {stores.length === 0 ? <p className="sub">まだ店舗がありません。「店舗管理」から追加してください。</p> : <>
         <div className="ss-head">
           <div className="ss-filter" role="radiogroup" aria-label="区分で絞り込む">
@@ -89,19 +91,22 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
         {copyErr && <p className="warn">{copyErr}</p>}
         <div className="wrap">
           <table className="dtable ss-table">
-            <thead><tr><th>店舗名</th><th>店舗ID</th><th>店舗管理画面のURL</th><th>区分</th><th /></tr></thead>
+            <thead><tr><th>店舗名</th><th>店舗ID</th><th>URL（店舗管理画面・希望シフト提出）</th><th>区分</th><th /></tr></thead>
             <tbody>
               {list.map((s) => {
-                const url = storeUrl(s.id), t = typeOf(s), st = saving[s.id];
+                const t = typeOf(s), st = saving[s.id];
                 return (
                   <tr key={s.id}>
                     <td className="ss-name">{s.name}{!t && <div className="ss-unset">区分が未設定です</div>}</td>
                     <td className="ss-id">{s.id}</td>
                     <td>
-                      <div className="ss-url">
-                        <input type="text" readOnly value={url} aria-label={`${s.name}の管理画面のURL`} onFocus={(e) => e.currentTarget.select()} />
-                        <button className={"ss-copy" + (copied === s.id ? " done" : "")} onClick={() => copy(s.id, url)}>{copied === s.id ? "コピー済み ✓" : "コピー"}</button>
-                      </div>
+                      {([["", "店舗管理画面", storeUrl(s.id)], [":submit", "希望シフト提出", submitUrl(s.id)]] as const).map(([suf, lb, url]) => (
+                        <div className="ss-url" key={lb}>
+                          <span className="ss-lb">{lb}</span>
+                          <input type="text" readOnly value={url} aria-label={`${s.name}の${lb}のURL`} onFocus={(e) => e.currentTarget.select()} />
+                          <button className={"ss-copy" + (copied === s.id + suf ? " done" : "")} onClick={() => copy(s.id + suf, url)}>{copied === s.id + suf ? "コピー済み ✓" : "コピー"}</button>
+                        </div>
+                      ))}
                     </td>
                     <td>
                       <div className="ss-type" role="radiogroup" aria-label={`${s.name}の区分`}>
