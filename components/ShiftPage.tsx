@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyExt } from "@/lib/company";
 import { State, calc, ensureMonth, setMonthTarget, targetsOf } from "@/lib/logic";
 import { notify } from "@/lib/notify";
-import { applyShifts } from "@/lib/ops";
 import {
   CN, JC, PAL, Period, WD, cleanTimeInput, cost, hrs, iso, isHoliday, lab, members, nameFs, nh, nowPeriod, parseTime, pkey,
   range, removeMember, shiftCost, shiftPeriod, win, yearPay, yenS, ymOf, type Member,
@@ -343,15 +342,6 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
       }); });
     }) });
   };
-  /** 表示中の期間のシフトを、日計表の勤務時間に写す（今日までの日。入力済みの人はそのまま） */
-  const toDaily = () => {
-    const today = iso(new Date());
-    const days = ds.filter((d) => iso(d) <= today && !S.data[ym]?.closed[d.getDate()]).map((d) => d.getDate());
-    let k = 0;
-    edit((x) => { k = applyShifts(x.data[ym], days); });
-    notify(k ? `${k}件のシフトを、日計表の勤務時間に反映しました（入力済みの人はそのままです）。` : "反映するシフトはありませんでした（今日までの日に、未入力のシフトがありません）。");
-  };
-
   /* ----- JPG出力：設定した人数ごとに画像を分ける（日付の見出しは、どの画像にも入れる） ----- */
   const exportJpg = async () => {
     const NW = 116, CW = 76, HW = 60, RH = 46, HH = 44, TT = 56, pad = 16, k = 2, PER = Math.max(1, Math.floor(+per) || 10);
@@ -504,8 +494,6 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
         <span className="bar-br" aria-hidden="true" />
         {full && <button className={grid ? "gon" : ""} disabled={!!grid || !M.length} onClick={startGrid} title="表のマスに開始・終了の時間を直接入力して、まとめて登録します">全シフト一括設定</button>}
         {full && <button disabled={!!grid} onClick={() => resetFor(M, "全スタッフ")}>表示中のシフトを一括リセット</button>}
-        {full && <button disabled={!!grid} onClick={toDaily} title="今日までのシフトを、日計表の勤務時間（開始・終了）に写します">日計表に反映</button>}
-        <a className="btnlink" href={`/stores/${id}/submit`}>シフト希望を提出</a>
       </div>
 
       {full && !grid && (
@@ -609,7 +597,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
 
       {full && <section className="fin">
         <h2>{periodLabel}のシフト希望</h2>
-        <div className="sub">提出期間：{md(wa)}〜{md(wb)}　提出済み {M.filter((p) => req[p.key]).length}/{M.length}人　（スタッフは店舗ページにログインして「シフト希望を提出」から出します）</div>
+        <div className="sub">提出期間：{md(wa)}〜{md(wb)}　提出済み {M.filter((p) => req[p.key]).length}/{M.length}人　（スタッフはシフト希望の提出ページ（/stores/{id}/submit）から出します）</div>
         <div className="wrapx"><table className="req">
           <thead><tr><th>スタッフ</th>{ds.map((d) => <th key={+d}>{d.getDate()}</th>)}</tr></thead>
           <tbody>{M.map((p) => (
