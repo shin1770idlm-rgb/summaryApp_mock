@@ -137,6 +137,10 @@ export default function EmployeesPage() {
   const [tDel, setTDel] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [stores, setStores] = useState<StoreOpt[]>([]); // 在籍店舗の選択肢
+  // 手当の欄の表示・非表示（この端末で覚える。最初は隠す）
+  const [allowOpen, setAllowOpenState] = useState(false);
+  useEffect(() => { try { setAllowOpenState(localStorage.getItem("nikkei:emp-allow-open") === "1"); } catch { /* 覚えられなくても動く */ } }, []);
+  const setAllowOpen = (v: boolean) => { setAllowOpenState(v); try { localStorage.setItem("nikkei:emp-allow-open", v ? "1" : "0"); } catch { /* 無視 */ } };
   const [payKey, setPayKey] = useState(0); // 会社設定を保存したら、給与計算を読み直す
   const storeName = useCallback((id?: string) => stores.find((s) => s.id === id)?.name ?? (id || "–"), [stores]);
   const toLogin = useCallback(() => setPhase("login"), []);
@@ -314,8 +318,14 @@ export default function EmployeesPage() {
         )}
       </section>
 
-      <section className="allowsec">
-        <h2>手当</h2>
+      <section className={"allowsec co-sec" + (allowOpen ? " open" : "")}>
+        <div className="co-top">
+          <h2>手当</h2>
+          <button className="co-toggle" aria-expanded={allowOpen} aria-controls="allow-settings" onClick={() => { if (allowOpen && (tEdit || tForm.name || tForm.amount) && !window.confirm("入力中の手当があります。隠してよいですか？（入力した内容は残ります）")) return; setAllowOpen(!allowOpen); }}>{allowOpen ? "▲ 手当の登録を隠す" : "▼ 手当の登録を表示"}</button>
+        </div>
+        {!allowOpen ? (
+          <p className="co-sum">{types.length ? <>用意している手当 {types.length}件：{types.map((t) => `${t.name} ${yen(t.amount)}円`).join("・")}</> : "用意している手当はまだありません。「▼ 手当の登録を表示」から追加できます。"}</p>
+        ) : <div id="allow-settings">
         <h3>用意している手当（{types.length}）</h3>
         <datalist id="allow-names">{ALLOWANCE_SUGGEST.filter((n) => !types.some((t) => t.name === n)).map((n) => <option key={n} value={n} />)}</datalist>
         {types.length === 0 ? <p className="sub">手当がまだありません。下の欄から追加してください。</p> : (
@@ -349,6 +359,7 @@ export default function EmployeesPage() {
         {tMsg && <div className={tMsg.bad ? "warn" : "okmsg"}>{tMsg.t}</div>}
 
         <p className="note">社員への手当の支給は、社員一覧の <b>「詳細・手当」</b> を押して開く詳細画面で、チェックボックスで選びます（金額は標準の月額で入り、社員ごとに変えられます）。手当を削除すると、付けていた社員の総支給からも外れます。</p>
+        </div>}
       </section>
 
       <section>

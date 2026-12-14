@@ -1617,3 +1617,4 @@ main.full{max-width:none}
   .emp-list td.nm::before{display:none}
   .emp-list td.ops{padding-left:0;border-bottom:0;text-align:right}
 }
+.co-sec.open #allow-settings{margin-top:10px}
