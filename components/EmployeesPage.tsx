@@ -47,6 +47,11 @@ function CompanySettings({ onUnauthorized, onSaved }: { onUnauthorized: () => vo
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  // 会社設定の欄の表示・非表示（この端末で覚える。最初は隠す）
+  const OPEN_KEY = "nikkei:emp-company-open";
+  const [open, setOpenState] = useState(false);
+  useEffect(() => { try { setOpenState(localStorage.getItem(OPEN_KEY) === "1"); } catch { /* 覚えられなくても動く */ } }, []);
+  const setOpen = (v: boolean) => { setOpenState(v); try { localStorage.setItem(OPEN_KEY, v ? "1" : "0"); } catch { /* 無視 */ } };
   const fill = (c: Company) => { setSaved(c); setF(Object.fromEntries([...COMPANY_FIELDS, ...RATE_FIELDS].map(([k]) => [k, String(c[k])]))); };
   useEffect(() => {
     fetch("/api/admin/company", { cache: "no-store", credentials: "same-origin" })
@@ -67,9 +72,18 @@ function CompanySettings({ onUnauthorized, onSaved }: { onUnauthorized: () => vo
     } finally { setBusy(false); }
   }
   const dirty = !!f && !!saved && [...COMPANY_FIELDS, ...RATE_FIELDS].some(([k]) => f[k] !== String(saved[k]));
+  const toggle = () => { if (open && dirty && !window.confirm("保存していない会社設定の変更があります。隠してよいですか？（入力した内容は残ります）")) return; setOpen(!open); };
   return (
-    <section>
-      <h2>会社設定</h2>
+    <section className={"co-sec" + (open ? " open" : "")}>
+      <div className="co-top">
+        <h2>会社設定</h2>
+        <button className="co-toggle" aria-expanded={open} aria-controls="company-settings" onClick={toggle}>{open ? "▲ 会社設定を隠す" : "▼ 会社設定を表示"}</button>
+      </div>
+      {!open ? (
+        <p className="co-sum">{saved
+          ? <>最低勤務 {saved.minH}時間・残業時給 {saved.otRate.toLocaleString("ja-JP")}円・最大残業 1日 {saved.maxOT}時間／月 {saved.maxMOT}時間・休日出勤手当 {saved.holPay.toLocaleString("ja-JP")}円・公休 {saved.holiday}日　｜　判定の基準 総飲食原価率 {saved.payFoodT}%・人件費率 {saved.payLaborT}%{dirty && <b className="warnc">（保存していない変更があります）</b>}</>
+          : msg || "読み込み中…"}</p>
+      ) : <div id="company-settings">
       <h3 className="co-h">社員の勤務形態</h3>
       {!f ? <p className="sub">{msg || "読み込み中…"}</p> : <>
         <div className="emp-form company">
@@ -95,6 +109,7 @@ function CompanySettings({ onUnauthorized, onSaved }: { onUnauthorized: () => vo
         <p className="note">「社員の勤務形態」は、全店舗の日計表（社員の人件費の計算）とシフト表で使います。日計表の「勤務形態の設定」は、この会社設定に置き換わりました。
           社員の1日の人件費は、基本給の合計 ÷（社員数 ×（その月の日数 − 公休日数））が基本です。最低勤務時間以上の日は、超えた時間に残業時時給を掛けて足します（1日・月間の上限まで）。最低勤務時間の半分以上なら半日分です。（その月の日数 − 公休日数）を超えて出勤した日は、休日出勤手当（最低勤務時間以上で全額、半分以上で半額）になります。</p>
       </>}
+      </div>}
     </section>
   );
 }
@@ -277,30 +292,25 @@ export default function EmployeesPage() {
         </div>
         {msg && <div className="okmsg">{msg}</div>}
         {list.length === 0 ? <p className="sub">社員がまだ登録されていません。下のフォームから追加してください。</p> : (
-          <div className="wrap">
-            <table className="etable">
-              <thead><tr><th>氏名</th><th>在籍店舗</th><th>役職</th><th className="num">総支給（月額）</th><th>入社日</th><th>勤続年数</th><th>生年月日</th><th>年齢</th><th>性別</th><th>住所</th><th></th></tr></thead>
-              <tbody>{sorted.map((e) => (
-                <tr key={e.id}>
-                  <td className="nm">{e.name}</td>
-                  <td>{e.store ? storeName(e.store) : <span className="mute" title="編集から在籍店舗を選んでください">未設定</span>}</td>
-                  <td>{e.position === "なし" ? <span className="mute">–</span> : <span className={"tag pos-" + (e.position === "店長" ? "m" : "s")}>{e.position}</span>}</td>
-                  <td className="num gross">{yen(grossPay(e, types))}円<div className="pk">基本給 {yen(e.base)}円{allowanceTotal(e, types) ? ` ＋ 手当 ${yen(allowanceTotal(e, types))}円` : ""}</div></td>
-                  <td>{e.hired.replace(/-/g, "/")}</td>
-                  <td>{tenureLabel(e.hired)}</td>
-                  <td>{e.birth ? e.birth.replace(/-/g, "/") : <span className="mute" title="編集から生年月日を入れてください">未登録</span>}</td>
-                  <td>{ageOf(e)}歳</td>
-                  <td>{e.gender}</td>
-                  <td className="addr">{e.address}</td>
-                  <td className="ops">
-                    <button onClick={() => openDet(e)} title="給与の内訳と、手当の選択">詳細・手当</button>
-                    <button onClick={() => setEdit({ id: e.id, f: toForm(e), errs: {} })}>編集</button>
-                    <button className={delArmed === e.id ? "danger" : ""} onClick={() => remove(e)} onBlur={() => setDelArmed(null)}>{delArmed === e.id ? "本当に削除" : "削除"}</button>
-                  </td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
+          <table className="etable emp-list">
+            <colgroup><col className="c-nm" /><col className="c-st" /><col className="c-pos" /><col className="c-gr" /><col className="c-hd" /><col className="c-bd" /><col className="c-op" /></colgroup>
+            <thead><tr><th>氏名</th><th>在籍店舗</th><th>役職</th><th className="num">総支給（月額）</th><th>入社日・勤続年数</th><th>生年月日・年齢</th><th></th></tr></thead>
+            <tbody>{sorted.map((e) => (
+              <tr key={e.id}>
+                <td className="nm" data-label="氏名">{e.name}</td>
+                <td data-label="在籍店舗">{e.store ? storeName(e.store) : <span className="mute" title="編集から在籍店舗を選んでください">未設定</span>}</td>
+                <td data-label="役職">{e.position === "なし" ? <span className="mute">–</span> : <span className={"tag pos-" + (e.position === "店長" ? "m" : "s")}>{e.position}</span>}</td>
+                <td className="num gross" data-label="総支給（月額）">{yen(grossPay(e, types))}円<div className="pk">基本給 {yen(e.base)}円{allowanceTotal(e, types) ? ` ＋ 手当 ${yen(allowanceTotal(e, types))}円` : ""}</div></td>
+                <td data-label="入社日・勤続">{e.hired.replace(/-/g, "/")}<div className="pk">勤続 {tenureLabel(e.hired)}</div></td>
+                <td data-label="生年月日・年齢">{e.birth ? e.birth.replace(/-/g, "/") : <span className="mute" title="編集から生年月日を入れてください">未登録</span>}<div className="pk">{ageOf(e)}歳</div></td>
+                <td className="ops">
+                  <button onClick={() => openDet(e)} title="給与の内訳と、手当の選択">詳細・手当</button>
+                  <button onClick={() => setEdit({ id: e.id, f: toForm(e), errs: {} })}>編集</button>
+                  <button className={delArmed === e.id ? "danger" : ""} onClick={() => remove(e)} onBlur={() => setDelArmed(null)}>{delArmed === e.id ? "本当に削除" : "削除"}</button>
+                </td>
+              </tr>
+            ))}</tbody>
+          </table>
         )}
       </section>
 

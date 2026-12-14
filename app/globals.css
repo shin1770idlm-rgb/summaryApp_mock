@@ -1588,3 +1588,32 @@ main.full{max-width:none}
 @media(max-width:1100px){.pay-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.pay-grid{grid-template-columns:1fr}}
 .pay-card .pk.warnc{color:#b7791f}
+/* 社員給与：会社設定の表示・非表示 */
+.co-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.co-top h2{margin:0}
+.co-toggle{margin-left:auto;padding:6px 14px;font-size:13px}
+.co-sec.open .co-toggle{border-color:var(--acc);color:var(--acc)}
+.co-sum{margin:8px 0 0;font-size:12.5px;color:var(--mute);text-align:left}
+.co-sum .warnc{color:#b7791f;margin-left:6px}
+.co-sec.open #company-settings{margin-top:10px}
+/* 社員一覧：住所・性別を出さず、横スクロールしない（幅に合わせる。狭い画面ではカード状） */
+.emp-list{width:100%;table-layout:fixed;border-collapse:collapse}
+.emp-list col.c-nm{width:15%}.emp-list col.c-st{width:13%}.emp-list col.c-pos{width:9%}.emp-list col.c-gr{width:19%}
+.emp-list col.c-hd{width:14%}.emp-list col.c-bd{width:12%}.emp-list col.c-op{width:18%}
+.emp-list th,.emp-list td{white-space:normal;overflow-wrap:anywhere}
+.emp-list th:first-child,.emp-list td:first-child{position:static;min-width:0;padding-right:8px}
+.emp-list td .pk{font-size:11px;color:var(--mute);font-weight:400}
+.emp-list td.gross{white-space:normal}
+.emp-list td.ops{white-space:normal}
+.emp-list td.ops button{margin:2px}
+.emp-list td.ops button+button{margin-left:2px}
+@media(max-width:760px){
+  .emp-list,.emp-list tbody,.emp-list tr,.emp-list td{display:block;width:auto}
+  .emp-list colgroup,.emp-list thead{display:none}
+  .emp-list tbody tr{border:1px solid var(--line);border-radius:10px;margin:0 0 10px;padding:4px 12px;background:var(--card)}
+  .emp-list td{position:relative;padding:7px 0 7px 108px;border:0;border-bottom:1px dashed var(--line);text-align:right}
+  .emp-list td::before{content:attr(data-label);position:absolute;left:0;top:7px;color:var(--mute);font-size:12px;font-weight:600}
+  .emp-list td.nm{padding-left:0;text-align:left;font-size:15px}
+  .emp-list td.nm::before{display:none}
+  .emp-list td.ops{padding-left:0;border-bottom:0;text-align:right}
+}
