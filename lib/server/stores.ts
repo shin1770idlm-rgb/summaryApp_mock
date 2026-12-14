@@ -6,14 +6,15 @@ export const P = "nikkei:v1:";
 /** type: 店舗の区分（direct＝直営店／fc＝フランチャイズ。未設定は undefined） */
 export type StoreType = "direct" | "fc";
 export const STORE_TYPES: StoreType[] = ["direct", "fc"];
-export type StoreRec = { id: string; name: string; pass: string; staffPass?: string; createdAt: number; type?: StoreType };
-export type StorePublic = { id: string; name: string; createdAt: number; hasStaff: boolean; type: StoreType | "" };
+/** hidden: 本部の店舗一覧で非表示にした店舗（データはそのまま残す。「非表示店舗を表示」で見られ、表示に戻せる） */
+export type StoreRec = { id: string; name: string; pass: string; staffPass?: string; createdAt: number; type?: StoreType; hidden?: boolean };
+export type StorePublic = { id: string; name: string; createdAt: number; hasStaff: boolean; type: StoreType | ""; hidden: boolean };
 
 export const ID_RE = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;          // 店舗ID（URLにも使う）
 export const storeKey = (id: string) => `${P}store:${id}`;
 export const dataBase = (id: string) => `${P}s:${id}:`;             // 店舗ごとの日計表データの接頭辞
 
-export const toPublic = (r: StoreRec): StorePublic => ({ id: r.id, name: r.name, createdAt: r.createdAt, hasStaff: !!r.staffPass, type: r.type ?? "" });
+export const toPublic = (r: StoreRec): StorePublic => ({ id: r.id, name: r.name, createdAt: r.createdAt, hasStaff: !!r.staffPass, type: r.type ?? "", hidden: !!r.hidden });
 /** 区分の値を確かめる（direct・fc。それ以外は null） */
 export const parseStoreType = (v: unknown): StoreType | null => (v === "direct" || v === "fc" ? v : null);
 
@@ -37,17 +38,21 @@ export async function createStore(rec: StoreRec): Promise<boolean> {
   return true;
 }
 
-/** 店舗の記録を書き換える（店舗名・パスワード・区分）。店舗がなければ false */
-export async function updateStore(id: string, patch: Partial<Pick<StoreRec, "name" | "pass" | "staffPass" | "type">>): Promise<boolean> {
+/** 店舗の記録を書き換える（店舗名・パスワード・区分・非表示）。店舗がなければ false */
+export async function updateStore(id: string, patch: Partial<Pick<StoreRec, "name" | "pass" | "staffPass" | "type" | "hidden">>): Promise<boolean> {
   const cur = await getStore(id);
   if (!cur) return false;
   const next: StoreRec = { ...cur, ...patch };
   if (patch.staffPass === "") delete next.staffPass; // 空はスタッフログインの停止
+  if (patch.hidden === false) delete next.hidden;    // 表示に戻す
   await redis(["SET", storeKey(id), JSON.stringify(next), "XX"]);
   return true;
 }
 
-/** 店舗と、その店舗のデータ（日計表・シフト・棚卸・シフト希望・パスワード管理）をすべて消す */
+/**
+ * 店舗と、その店舗のデータ（日計表・シフト・棚卸・シフト希望・パスワード管理）をすべて消す。
+ * いまは画面からもAPIからも使わない（店舗は削除せず「非表示」にする）。保守のために残している
+ */
 export async function deleteStore(id: string) {
   const base = dataBase(id);
   const months = (await redis(["SMEMBERS", base + "months"])) as string[];

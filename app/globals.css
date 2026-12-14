@@ -1419,3 +1419,13 @@ main.full{max-width:none}
 .tblbox.oneday .pl{font-size:15px;padding:2px 10px}
 .tblbox.oneday .shbtn{font-size:14px;padding:8px 10px;width:100%}
 .tblbox.oneday .dh{font-size:15px}
+/* 本部の店舗一覧：非表示にした店舗 */
+.hide-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:0 0 10px}
+.hide-head h2{margin:0}
+.hide-n{margin-left:8px;font-size:12px;font-weight:500;color:var(--mute)}
+.hide-toggle{margin-left:auto;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-size:13px;cursor:pointer}
+.hide-toggle.on{border-color:var(--acc);color:var(--acc)}
+.hide-toggle:disabled{opacity:.45;cursor:default}
+.store-card.is-hidden{border-style:dashed;background:color-mix(in srgb,var(--line) 18%,var(--card))}
+.store-card.is-hidden .store-name{color:var(--mute)}
+.hid-badge{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--mute) 22%,transparent);color:var(--mute);font-size:11px;font-weight:700;vertical-align:middle}

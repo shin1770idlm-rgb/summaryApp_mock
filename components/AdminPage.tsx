@@ -24,7 +24,7 @@ const HQ_MENU: { href: string; icon: IconName; label: string; sub: string; c: st
   { href: "/admin/audit", icon: "audit", label: "操作ログ", sub: "だれが・いつ・何を", c: "c6" },
 ];
 
-type Store = { id: string; name: string; createdAt: number; hasStaff: boolean; type: StoreType | "" };
+type Store = { id: string; name: string; createdAt: number; hasStaff: boolean; type: StoreType | ""; hidden?: boolean };
 type Phase = "loading" | "login" | "ready" | "error";
 
 const SETUP: Record<string, string> = {
@@ -48,7 +48,7 @@ async function post(url: string, body?: unknown) {
   return fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
 }
 
-/** 本部画面：全店舗のダッシュボードと、店舗の一覧・追加・削除・パスワード変更 */
+/** 本部画面：全店舗のダッシュボードと、店舗の一覧・追加・非表示・パスワード変更 */
 export default function AdminPage() {
   const [phase, setPhase] = useState<Phase>("loading");
   const [msg, setMsg] = useState("");
@@ -58,6 +58,7 @@ export default function AdminPage() {
   const [warn, setWarn] = useState("");
   const [form, setForm] = useState({ name: "", id: "", password: "", staffPassword: "", type: "" });
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [showHidden, setShowHidden] = useState(false); // 非表示にした店舗も一覧に出す
   const [tab, setTab] = useState<Tab>(() => { try { const v = new URLSearchParams(location.search).get("tab"); return v === "export" || v === "annual" || v === "import" || v === "target" || v === "settings" || v === "stores" ? v : "dash"; } catch { return "dash"; } });
   const [edit, setEdit] = useState<{ id: string; name: string; password: string; staffPassword: string } | null>(null);
   const [editWarn, setEditWarn] = useState("");
@@ -97,13 +98,16 @@ export default function AdminPage() {
     const j = (await r.json().catch(() => ({}))) as { error?: string };
     setWarn(ADD_ERR[j.error ?? ""] ?? "追加できませんでした。");
   }
-  async function remove(id: string) {
-    if (confirmId !== id) { setConfirmId(id); return; } // 1回目は確認だけ、2回目で削除
+  /** 店舗を非表示にする／表示に戻す（削除はしない。日計表などのデータはそのまま残る） */
+  async function setHidden(id: string, hidden: boolean) {
+    if (hidden && confirmId !== id) { setConfirmId(id); return; } // 非表示は、1回目は確認だけ、2回目で実行
     setConfirmId(null);
-    const r = await fetch(`/api/admin/stores/${id}`, { method: "DELETE", credentials: "same-origin" });
+    const r = await fetch(`/api/admin/stores/${id}`, { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hidden }) });
     if (r.status === 401) { setPhase("login"); return; }
     await load();
   }
+  const hiddenN = stores.filter((s) => s.hidden).length;
+  const shownStores = stores.filter((s) => showHidden || !s.hidden);
 
   async function saveEdit() {
     if (!edit) return;
@@ -164,18 +168,24 @@ export default function AdminPage() {
       <div className="hq-tabs" role="tablist" aria-label="表示の切り替え">
         {HQ_TABS.map(([k, icon, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
-            <Icon name={icon} size={17} /><span>{label}</span>{k === "stores" && <em className="hq-n">{stores.length}</em>}
+            <Icon name={icon} size={17} /><span>{label}</span>{k === "stores" && <em className="hq-n">{stores.length - hiddenN}</em>}
           </button>
         ))}
       </div>
       {tab === "dash" ? <Dashboard onUnauthorized={toLogin} /> : tab === "annual" ? <AnnualPanel onUnauthorized={toLogin} /> : tab === "target" ? <TargetPanel onUnauthorized={toLogin} /> : tab === "import" ? <ImportPanel stores={stores} onUnauthorized={toLogin} /> : tab === "export" ? <ExportPanel stores={stores} onUnauthorized={toLogin} /> : tab === "settings" ? <StoreSettingsPanel stores={stores} onUnauthorized={toLogin} onChanged={() => void load()} /> : <>
       <section>
-        <h2>店舗（{stores.length}）</h2>
+        <div className="hide-head">
+          <h2>店舗（{stores.length - hiddenN}）{hiddenN > 0 && <small className="hide-n">ほかに非表示 {hiddenN}</small>}</h2>
+          <button className={"hide-toggle" + (showHidden ? " on" : "")} onClick={() => { setShowHidden(!showHidden); setConfirmId(null); }} disabled={!hiddenN && !showHidden}>
+            {showHidden ? "非表示店舗を隠す" : `非表示店舗を表示（${hiddenN}）`}
+          </button>
+        </div>
         {stores.length === 0 && <p className="sub">まだ店舗がありません。下のフォームから追加してください。</p>}
+        {stores.length > 0 && !shownStores.length && <p className="sub">表示中の店舗はありません。「非表示店舗を表示」で、非表示にした店舗を見られます。</p>}
         <div className="stores">
-          {stores.map((s) => (
-            <div className="store-card" key={s.id}>
-              <div className="store-name">{s.name}<span className={"ss-badge " + (s.type || "none")}>{s.type ? TYPE_LABEL[s.type] : "区分未設定"}</span></div>
+          {shownStores.map((s) => (
+            <div className={"store-card" + (s.hidden ? " is-hidden" : "")} key={s.id}>
+              <div className="store-name">{s.name}<span className={"ss-badge " + (s.type || "none")}>{s.type ? TYPE_LABEL[s.type] : "区分未設定"}</span>{s.hidden && <span className="hid-badge">非表示中</span>}</div>
               {edit?.id === s.id ? (
                 <div className="edit-box">
                   <label>店舗名<input type="text" maxLength={40} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
@@ -189,9 +199,11 @@ export default function AdminPage() {
                   <a className="btnlink primary" href={`/stores/${s.id}`}>本部として開く</a>
                   <button onClick={() => { setEdit({ id: s.id, name: s.name, password: "", staffPassword: "" }); setEditWarn(""); }}>名前・パスワード</button>
                   {s.hasStaff && <button onClick={() => stopStaff(s.id)}>スタッフログイン停止</button>}
-                  <button className={confirmId === s.id ? "danger" : ""} onClick={() => remove(s.id)} onBlur={() => setConfirmId(null)}>
-                    {confirmId === s.id ? "本当に削除（日計表のデータも消えます）" : "削除"}
-                  </button>
+                  {s.hidden
+                    ? <button className="primary" onClick={() => setHidden(s.id, false)}>表示に戻す</button>
+                    : <button className={confirmId === s.id ? "danger" : ""} onClick={() => setHidden(s.id, true)} onBlur={() => setConfirmId(null)}>
+                        {confirmId === s.id ? "本当に非表示にする（データは残ります）" : "非表示"}
+                      </button>}
                 </div>
               )}
             </div>
