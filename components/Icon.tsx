@@ -1,0 +1,34 @@
+import type { ReactNode } from "react";
+/**
+ * 画面で使う簡単なアイコン（線で描いた SVG。文字の色に合わせて色が変わる）
+ */
+export type IconName =
+  | "logo" | "dash" | "annual" | "target" | "stores" | "settings" | "export" | "import"
+  | "accounting" | "tax" | "ingredients" | "vendors" | "employees" | "audit" | "logout" | "user";
+
+const P: Record<IconName, ReactNode> = {
+  logo: <><path d="M3 10l1.5-5h15L21 10" /><path d="M3 10c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3" /><path d="M5 13v7h14v-7" /><path d="M10 20v-4h4v4" /></>,
+  dash: <><rect x="3" y="3" width="7.5" height="9" rx="1.5" /><rect x="13.5" y="3" width="7.5" height="5" rx="1.5" /><rect x="13.5" y="11" width="7.5" height="10" rx="1.5" /><rect x="3" y="15" width="7.5" height="6" rx="1.5" /></>,
+  annual: <><path d="M3 21h18" /><rect x="5" y="12" width="3" height="7" rx=".5" /><rect x="10.5" y="7" width="3" height="12" rx=".5" /><rect x="16" y="3" width="3" height="16" rx=".5" /></>,
+  target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.5" /></>,
+  stores: <><path d="M4 21V10" /><path d="M20 21V10" /><path d="M2.5 10L5 4h14l2.5 6z" /><path d="M2 21h20" /><rect x="9" y="14" width="6" height="7" /></>,
+  settings: <><path d="M4 6h10" /><path d="M18 6h2" /><circle cx="16" cy="6" r="2" /><path d="M4 12h3" /><path d="M11 12h9" /><circle cx="9" cy="12" r="2" /><path d="M4 18h12" /><path d="M20 18h0" /><circle cx="18" cy="18" r="2" /></>,
+  export: <><path d="M12 3v12" /><path d="M7 10l5 5 5-5" /><path d="M4 17v3h16v-3" /></>,
+  import: <><path d="M12 15V3" /><path d="M7 8l5-5 5 5" /><path d="M4 17v3h16v-3" /></>,
+  accounting: <><circle cx="12" cy="12" r="9" /><path d="M8.5 7.5L12 12l3.5-4.5" /><path d="M12 12v5" /><path d="M9 12.5h6" /><path d="M9 15h6" /></>,
+  tax: <><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4" /><path d="M9 12h6" /><path d="M9 15.5h6" /><path d="M9 19h3" /></>,
+  ingredients: <><path d="M5 19c0-8 5-14 15-15-1 10-7 15-15 15z" /><path d="M5 19l7-7" /></>,
+  vendors: <><circle cx="8" cy="14" r="4" /><path d="M11 11l9-9" /><path d="M16 6l2 2" /><path d="M18.5 3.5l2 2" /></>,
+  employees: <><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6" /><circle cx="17" cy="9" r="2.5" /><path d="M16 14.2c2.9.2 5 2.4 5 5.3" /></>,
+  audit: <><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V2.8h6V4" /><path d="M8.5 10h7" /><path d="M8.5 13.5h7" /><path d="M8.5 17h4" /></>,
+  logout: <><path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4" /><path d="M10 16l-4-4 4-4" /><path d="M6 12h10" /></>,
+  user: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7" /></>,
+};
+
+export default function Icon({ name, size = 20, className }: { name: IconName; size?: number; className?: string }) {
+  return (
+    <svg className={"ico" + (className ? " " + className : "")} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {P[name]}
+    </svg>
+  );
+}

@@ -6,6 +6,23 @@ import AnnualPanel from "./AnnualPanel";
 import ImportPanel from "./ImportPanel";
 import TargetPanel from "./TargetPanel";
 import StoreSettingsPanel, { TYPE_LABEL, type StoreType } from "./StoreSettingsPanel";
+import Icon, { type IconName } from "./Icon";
+
+type Tab = "dash" | "annual" | "target" | "stores" | "settings" | "export" | "import";
+/** 全体管理画面のタブ（この画面の中で切り替える） */
+const HQ_TABS: [Tab, IconName, string][] = [
+  ["dash", "dash", "ダッシュボード"], ["annual", "annual", "年間一覧"], ["target", "target", "目標設定"], ["stores", "stores", "店舗管理"],
+  ["settings", "settings", "全店舗設定"], ["export", "export", "データ出力（CSV）"], ["import", "import", "CSV取り込み"],
+];
+/** 管理メニュー（別のページへ移る）。c：アイコンの色 */
+const HQ_MENU: { href: string; icon: IconName; label: string; sub: string; c: string }[] = [
+  { href: "/admin/accounting", icon: "accounting", label: "経理管理", sub: "経費・請求・送金", c: "c1" },
+  { href: "/admin/tax", icon: "tax", label: "税理士提出", sub: "提出シート・棚卸表", c: "c2" },
+  { href: "/admin/employees", icon: "employees", label: "社員給与", sub: "台帳・会社設定・手当", c: "c3" },
+  { href: "/admin/ingredients", icon: "ingredients", label: "食材管理", sub: "食材・単価・分類", c: "c4" },
+  { href: "/admin/vendors", icon: "vendors", label: "業者・パスワード", sub: "連絡先・ログイン情報", c: "c5" },
+  { href: "/admin/audit", icon: "audit", label: "操作ログ", sub: "だれが・いつ・何を", c: "c6" },
+];
 
 type Store = { id: string; name: string; createdAt: number; hasStaff: boolean; type: StoreType | "" };
 type Phase = "loading" | "login" | "ready" | "error";
@@ -41,7 +58,7 @@ export default function AdminPage() {
   const [warn, setWarn] = useState("");
   const [form, setForm] = useState({ name: "", id: "", password: "", staffPassword: "", type: "" });
   const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [tab, setTab] = useState<"dash" | "annual" | "target" | "stores" | "settings" | "export" | "import">(() => { try { const v = new URLSearchParams(location.search).get("tab"); return v === "export" || v === "annual" || v === "import" || v === "target" || v === "settings" || v === "stores" ? v : "dash"; } catch { return "dash"; } });
+  const [tab, setTab] = useState<Tab>(() => { try { const v = new URLSearchParams(location.search).get("tab"); return v === "export" || v === "annual" || v === "import" || v === "target" || v === "settings" || v === "stores" ? v : "dash"; } catch { return "dash"; } });
   const [edit, setEdit] = useState<{ id: string; name: string; password: string; staffPassword: string } | null>(null);
   const [editWarn, setEditWarn] = useState("");
   const toLogin = useCallback(() => setPhase("login"), []);
@@ -126,15 +143,30 @@ export default function AdminPage() {
   }
   return (
     <main className="wide">
-      <div className="top"><h1>本部（全体管理）</h1><div className="topbtns"><a className="btnlink" href="/admin/accounting">経理管理</a><a className="btnlink" href="/admin/tax">税理士提出</a><a className="btnlink" href="/admin/ingredients">食材管理</a><a className="btnlink" href="/admin/vendors">業者・パスワード</a><a className="btnlink" href="/admin/employees">社員給与</a><a className="btnlink" href="/admin/audit">操作ログ</a><button onClick={logout}>ログアウト</button></div></div>
-      <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === "dash"} className={tab === "dash" ? "on" : ""} onClick={() => setTab("dash")}>ダッシュボード</button>
-        <button role="tab" aria-selected={tab === "annual"} className={tab === "annual" ? "on" : ""} onClick={() => setTab("annual")}>年間一覧</button>
-        <button role="tab" aria-selected={tab === "target"} className={tab === "target" ? "on" : ""} onClick={() => setTab("target")}>目標設定</button>
-        <button role="tab" aria-selected={tab === "stores"} className={tab === "stores" ? "on" : ""} onClick={() => setTab("stores")}>店舗管理（{stores.length}）</button>
-        <button role="tab" aria-selected={tab === "settings"} className={tab === "settings" ? "on" : ""} onClick={() => setTab("settings")}>全店舗設定</button>
-        <button role="tab" aria-selected={tab === "export"} className={tab === "export" ? "on" : ""} onClick={() => setTab("export")}>データ出力（CSV）</button>
-        <button role="tab" aria-selected={tab === "import"} className={tab === "import" ? "on" : ""} onClick={() => setTab("import")}>CSV取り込み</button>
+      {/* 見出し：タイトル・担当者・ログアウト */}
+      <header className="hq-head">
+        <div className="hq-title"><span className="hq-logo"><Icon name="logo" size={26} /></span><div><h1>本部（全体管理）</h1><span className="hq-sub">店舗管理システム</span></div></div>
+        <div className="hq-user">
+          {who.trim() && <span className="hq-who"><Icon name="user" size={16} />{who.trim()}</span>}
+          <button className="hq-logout" onClick={logout}><Icon name="logout" size={16} />ログアウト</button>
+        </div>
+      </header>
+      {/* 別のページ（管理メニュー） */}
+      <nav className="hq-menu" aria-label="管理メニュー">
+        {HQ_MENU.map((m) => (
+          <a key={m.href} className={"hq-tile " + m.c} href={m.href}>
+            <span className="hq-ic"><Icon name={m.icon} size={22} /></span>
+            <span className="hq-tx"><b>{m.label}</b><small>{m.sub}</small></span>
+          </a>
+        ))}
+      </nav>
+      {/* この画面の中の切り替え（タブ） */}
+      <div className="hq-tabs" role="tablist" aria-label="表示の切り替え">
+        {HQ_TABS.map(([k, icon, label]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
+            <Icon name={icon} size={17} /><span>{label}</span>{k === "stores" && <em className="hq-n">{stores.length}</em>}
+          </button>
+        ))}
       </div>
       {tab === "dash" ? <Dashboard onUnauthorized={toLogin} /> : tab === "annual" ? <AnnualPanel onUnauthorized={toLogin} /> : tab === "target" ? <TargetPanel onUnauthorized={toLogin} /> : tab === "import" ? <ImportPanel stores={stores} onUnauthorized={toLogin} /> : tab === "export" ? <ExportPanel stores={stores} onUnauthorized={toLogin} /> : tab === "settings" ? <StoreSettingsPanel stores={stores} onUnauthorized={toLogin} onChanged={() => void load()} /> : <>
       <section>
