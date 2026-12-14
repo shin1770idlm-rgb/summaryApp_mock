@@ -5,12 +5,43 @@ import { State, calc, ensureMonth, setMonthTarget, targetsOf } from "@/lib/logic
 import { notify } from "@/lib/notify";
 import { applyShifts } from "@/lib/ops";
 import {
-  CN, JC, PAL, Period, TIMES, WD, cost, hrs, iso, isHoliday, lab, members, nameFs, nh, nowPeriod, pkey,
+  CN, JC, PAL, Period, WD, cleanTimeInput, cost, hrs, iso, isHoliday, lab, members, nameFs, nh, nowPeriod, parseTime, pkey,
   range, removeMember, shiftCost, shiftPeriod, win, yearPay, yenS, ymOf, type Member,
 } from "@/lib/shift";
 import { useStore } from "@/lib/useStore";
 import { AlertBar } from "./NumInput";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
+import TimeField from "./TimeField";
+
+/** 開始・終了の入力（文字）を確かめる。ok なら数値の a・b、だめなら msg */
+function span(sa: string, sb: string): { ok: true; a: number; b: number } | { ok: false; msg: string } {
+  const a = parseTime(sa), b = parseTime(sb);
+  if (a.err) return { ok: false, msg: `開始：${a.err}` };
+  if (b.err) return { ok: false, msg: `終了：${b.err}` };
+  if (b.v! <= a.v!) return { ok: false, msg: "終了は開始より後の時間を入力してください（日をまたぐときは 24 以降：25＝翌1時）。" };
+  return { ok: true, a: a.v!, b: b.v! };
+}
+/** 勤務時間の表示（小数第2位まで） */
+const hrsTxt = (h: number) => String(Math.round(h * 100) / 100);
+
+/**
+ * 全シフト一括設定の入力欄（1つのマスに開始・終了の2つ）。
+ * 全角は半角に直し、数字・小数点以外は受け付けずにアラート（notify）を出す。Enter で次の欄へ（Shift+Enter で前へ）
+ */
+function GridInput({ value, label, bad, onChange, onMove }: { value: string; label: string; bad: boolean; onChange: (v: string) => void; onMove: (el: HTMLInputElement, dir: 1 | -1) => void }) {
+  const composing = useRef(false), before = useRef(value);
+  const apply = (raw: string, prev: string) => {
+    const { text, bad: ng } = cleanTimeInput(raw);
+    if (ng) { notify(`「${[...new Set(ng)].join("")}」は入力できません。シフトの時間は半角数字と小数点（.）で入力してください。`); onChange(cleanTimeInput(prev).text); return; }
+    onChange(text);
+  };
+  return <input data-gi="" type="text" inputMode="decimal" autoComplete="off" spellCheck={false} maxLength={6} value={value} aria-label={label} aria-invalid={bad}
+    onFocus={(e) => e.currentTarget.select()}
+    onCompositionStart={() => { composing.current = true; before.current = value; }}
+    onCompositionEnd={(e) => { composing.current = false; apply(e.currentTarget.value, before.current); }}
+    onChange={(e) => { if (composing.current || (e.nativeEvent as InputEvent).isComposing) onChange(e.target.value); else apply(e.target.value, value); }}
+    onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onMove(e.currentTarget, e.shiftKey ? -1 : 1); } }} />;
+}
 
 const BADGE: Record<string, string> = {
   loading: "読み込み中…", saving: "保存中…", saved: "共有データに保存済み", error: "保存できませんでした（再試行します）",
@@ -73,10 +104,10 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
   });
 
   /* ----- 画面の状態 ----- */
-  const [dlg, setDlg] = useState<{ key: string; d: Date; a: number; b: number; t: string } | null>(null);
+  const [dlg, setDlg] = useState<{ key: string; d: Date; a: string; b: string; t: string } | null>(null); // a・b：入力中の文字（半角数字・小数点）
   const [last, setLast] = useState({ a: 13, b: 22 });
   // 一括入力（1人のスタッフに、選んだ日へ同じ勤務時間を入れる）
-  const [bulk, setBulk] = useState<{ key: string; n: string; a: number; b: number; days: number[] } | null>(null);
+  const [bulk, setBulk] = useState<{ key: string; n: string; a: string; b: string; days: number[] } | null>(null);
   const [ask, setAsk] = useState<{ text: string; run: () => void } | null>(null); // 確認（ブラウザの confirm は使わない）
   const [ed, setEd] = useState<{ key: string; n: string; kind: "st" | "pt"; bg: number | null; fs: number | ""; linked?: boolean } | null>(null);
   const [nn, setNn] = useState(""), [nr, setNr] = useState<"pt" | "st">("pt"), [nw, setNw] = useState("1200"), [nbg, setNbg] = useState<number | null>(null), [nemp, setNemp] = useState("");
@@ -84,6 +115,14 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
   const [sel, setSel] = useState<string[]>([]), [bw, setBw] = useState("");
   const [per, setPer] = useState<number | "">(10);
   const [req, setReq] = useState<Req>({});
+  // 全シフト一括設定：表のマスに直接入力する（g：入力中の文字 キー→日→[開始, 終了]、orig：始めたときの値、err：誤りのあるマス）
+  const [grid, setGrid] = useState<{ g: Record<string, Record<number, [string, string]>>; orig: Record<string, Record<number, string>>; err: string[] } | null>(null);
+  // 全シフト一括設定の途中で、ページを閉じる・移動しようとしたら確認する
+  useEffect(() => {
+    if (!grid) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", h); return () => window.removeEventListener("beforeunload", h);
+  }, [grid]);
   useEffect(() => { try { const v = +(localStorage.getItem("jpgPer:" + id) || ""); if (v >= 1) setPer(v); } catch { /* 無視 */ } }, [id]);
 
   const key = pkey(P.y, P.m, P.h);
@@ -121,7 +160,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
   const open = (p: Member, d: Date) => {
     if (!full) return;
     const v = cell(p, d), [a, b] = v.includes("-") ? v.split("-").map(Number) : [last.a, last.b];
-    setDlg({ key: p.key, d, a, b, t: `${p.n}　${d.getMonth() + 1}月${d.getDate()}日` });
+    setDlg({ key: p.key, d, a: String(a), b: String(b), t: `${p.n}　${d.getMonth() + 1}月${d.getDate()}日` });
   };
   const put = (v: string) => {
     if (!dlg) return;
@@ -132,11 +171,12 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
       if (v) row[k] = v; else delete row[k];
       if (!v.includes("-") && m.duty![day]) delete m.duty![day][k];
     });
-    if (v.includes("-")) setLast({ a: dlg.a, b: dlg.b });
+    const t = span(dlg.a, dlg.b);
+    if (v.includes("-") && t.ok) setLast({ a: t.a, b: t.b });
     setDlg(null);
   };
   /** 一括入力を開く（最後に使った勤務時間を初期値にする） */
-  const openBulk = (p: Member) => setBulk({ key: p.key, n: p.n, a: last.a, b: last.b, days: [] });
+  const openBulk = (p: Member) => setBulk({ key: p.key, n: p.n, a: String(last.a), b: String(last.b), days: [] });
   /** 一括入力を反映する：選んだ日に「開始-終了」を入れる（v が "休" なら休み）。その日の入力は上書き */
   const applyBulk = (v: string) => {
     if (!bulk || !bulk.days.length) return;
@@ -145,8 +185,9 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
       const m = x.data[ym];
       days.forEach((day) => { (m.shifts![day] ??= {})[key] = v; if (v === "休" && m.duty![day]) delete m.duty![day][key]; });
     });
-    if (v.includes("-")) setLast({ a: bulk.a, b: bulk.b });
-    notify(`${bulk.n}さんの${days.length}日分に「${v === "休" ? "休み" : `${lab(bulk.a)}〜${lab(bulk.b)}`}」を入れました。`);
+    const t = span(bulk.a, bulk.b);
+    if (v.includes("-") && t.ok) setLast({ a: t.a, b: t.b });
+    notify(`${bulk.n}さんの${days.length}日分に「${v === "休" ? "休み" : t.ok ? `${lab(t.a)}〜${lab(t.b)}` : v}」を入れました。`);
     setBulk(null);
   };
   const setDuty = (p: Member, d: Date, v: string) => edit((x) => {
@@ -206,6 +247,75 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
     x.duties = x.duties.filter((q) => q.name !== n);
     Object.values(x.data).forEach((m) => Object.values(m.duty ?? {}).forEach((row) => Object.keys(row).forEach((k) => { if (row[k] === n) delete row[k]; })));
   }) });
+
+  /* ----- 全シフト一括設定（表のマスに直接入力し、「登録」でまとめて反映） ----- */
+  const startGrid = () => {
+    const g: Record<string, Record<number, [string, string]>> = {}, orig: Record<string, Record<number, string>> = {};
+    M.forEach((p) => {
+      g[p.key] = {}; orig[p.key] = {};
+      ds.forEach((d) => {
+        const v = cell(p, d), n = d.getDate();
+        orig[p.key][n] = v;
+        g[p.key][n] = v.includes("-") ? (v.split("-") as [string, string]) : ["", ""];
+      });
+    });
+    setGrid({ g, orig, err: [] });
+    setTimeout(() => (document.querySelector(".gmode input[data-gi]") as HTMLInputElement | null)?.focus(), 50);
+  };
+  const setG = (k: string, n: number, i: 0 | 1, v: string) => setGrid((x) => {
+    if (!x) return x;
+    const cur = x.g[k]?.[n] ?? ["", ""], nx: [string, string] = i ? [cur[0], v] : [v, cur[1]]; // 設定中に増えたスタッフも入力できる
+    return { ...x, g: { ...x.g, [k]: { ...x.g[k], [n]: nx } }, err: x.err.filter((e) => e !== `${k}:${n}`) };
+  });
+  /** Enter：右の欄へ（開始→終了→次の日の開始…）。一番右まで行ったら、次のスタッフの一番左へ */
+  const gridMove = (el: HTMLInputElement, dir: 1 | -1) => {
+    const L = [...document.querySelectorAll<HTMLInputElement>(".gmode input[data-gi]")], i = L.indexOf(el), nx = L[i + dir];
+    if (nx) { nx.focus(); nx.select(); }
+    else if (dir === 1) (document.querySelector(".gbar .gsave") as HTMLButtonElement | null)?.focus(); // 最後の欄の次は「登録」
+  };
+  /** マスの入力を確かめて、保存する値にする（null：誤り。"" は空、"休" は休みのまま） */
+  const gridValue = (k: string, n: number): string | null => {
+    const [a, b] = grid!.g[k][n], o = grid!.orig[k]?.[n] ?? "";
+    if (!a && !b) return o === "休" ? "休" : "";
+    if (!a || !b) return null;
+    const t = span(a, b);
+    return t.ok ? `${t.a}-${t.b}` : null;
+  };
+  const gridChanges = () => {
+    if (!grid) return { ch: [] as { k: string; n: number; v: string }[], err: [] as string[] };
+    const ch: { k: string; n: number; v: string }[] = [], err: string[] = [];
+    Object.keys(grid.g).forEach((k) => Object.keys(grid.g[k]).forEach((ns) => {
+      const n = +ns, v = gridValue(k, n);
+      if (v === null) err.push(`${k}:${n}`);
+      else if (v !== (grid.orig[k]?.[n] ?? "")) ch.push({ k, n, v });
+    }));
+    return { ch, err };
+  };
+  /** 登録：誤りがなければ、変わったマスだけをまとめて反映する（「戻る」1回で取り消せる） */
+  const saveGrid = () => {
+    if (!grid) return;
+    const { ch, err } = gridChanges();
+    if (err.length) {
+      setGrid({ ...grid, err });
+      notify(`${err.length}か所のシフトに誤りがあります（赤い枠）。開始と終了を両方入れ、終了は開始より後の時間にしてください（0〜36、25＝翌1時）。`);
+      setTimeout(() => (document.querySelector(".gmode td.gerr input") as HTMLInputElement | null)?.focus(), 30);
+      return;
+    }
+    if (ch.length) edit((x) => {
+      const m = x.data[ym];
+      ch.forEach(({ k, n, v }) => {
+        const row = (m.shifts![n] ??= {});
+        if (v) row[k] = v; else delete row[k];
+        if (!v.includes("-") && m.duty![n]) delete m.duty![n][k];
+      });
+    });
+    setGrid(null);
+    notify(ch.length ? `シフトを登録しました（${ch.length}か所を変更）。` : "変更はありませんでした。");
+  };
+  const cancelGrid = () => {
+    if (gridChanges().ch.length) setAsk({ text: "全シフト一括設定で入力した内容を取り消して、元の表示に戻します。よろしいですか？", run: () => setGrid(null) });
+    else setGrid(null);
+  };
 
   /* ----- 一括操作 ----- */
   const resetFor = (list: Member[], label: string) => {
@@ -376,25 +486,29 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
       )}
 
       <div className="bar">
-        <button onClick={() => go(-1)}>‹ 前へ</button>
+        <button disabled={!!grid} onClick={() => go(-1)}>‹ 前へ</button>
         <div className="t">{P.y}年{P.m + 1}月 {P.h ? `後半（16日〜${ds[ds.length - 1].getDate()}日）` : "前半（1日〜15日）"}</div>
-        <button onClick={() => go(1)}>次へ ›</button>
-        <button onClick={() => setP(nowPeriod())}>現在シフト</button>
+        <button disabled={!!grid} onClick={() => go(1)}>次へ ›</button>
+        <button disabled={!!grid} onClick={() => setP(nowPeriod())}>現在シフト</button>
         {full && <>
-          <button disabled={!hN} onClick={undo} title="直前の操作を取り消します（Ctrl+Z）">↩ 戻る</button>
-          <button disabled={!fN} onClick={redo} title="取り消した操作をやり直します（Ctrl+Y）">進む ↪</button>
+          <span className="bar-br" aria-hidden="true" />
+          <button disabled={!hN || !!grid} onClick={undo} title="直前の操作を取り消します（Ctrl+Z）">↩ 戻る</button>
+          <button disabled={!fN || !!grid} onClick={redo} title="取り消した操作をやり直します（Ctrl+Y）">進む ↪</button>
         </>}
+        <span className="bar-br" aria-hidden="true" />
         <label className="inline">JPG 1枚あたり
           <input className="num" type="number" min="1" max="100" value={per} aria-label="JPG1枚あたりのスタッフ数"
             onChange={(e) => { const v = e.target.value === "" ? "" : Math.min(100, Math.max(1, Math.floor(+e.target.value) || 1)); setPer(v); if (v !== "") { try { localStorage.setItem("jpgPer:" + id, String(v)); } catch { /* 無視 */ } } }} />
           人（{Math.max(1, Math.ceil(M.length / (+per >= 1 ? +per : 10)))}枚）</label>
         <button onClick={exportJpg}>JPG出力</button>
-        {full && <button onClick={() => resetFor(M, "全スタッフ")}>表示中のシフトを一括リセット</button>}
-        {full && <button onClick={toDaily} title="今日までのシフトを、日計表の勤務時間（開始・終了）に写します">日計表に反映</button>}
+        <span className="bar-br" aria-hidden="true" />
+        {full && <button className={grid ? "gon" : ""} disabled={!!grid || !M.length} onClick={startGrid} title="表のマスに開始・終了の時間を直接入力して、まとめて登録します">全シフト一括設定</button>}
+        {full && <button disabled={!!grid} onClick={() => resetFor(M, "全スタッフ")}>表示中のシフトを一括リセット</button>}
+        {full && <button disabled={!!grid} onClick={toDaily} title="今日までのシフトを、日計表の勤務時間（開始・終了）に写します">日計表に反映</button>}
         <a className="btnlink" href={`/stores/${id}/submit`}>シフト希望を提出</a>
       </div>
 
-      {full && (
+      {full && !grid && (
         <div className="bar">
           <b>選択中：{selected.length}人</b>
           <input className="num" type="number" min="0" step="10" value={bw} onChange={(e) => setBw(e.target.value)} placeholder="時給(円)" aria-label="一括で変更する時給" />
@@ -404,7 +518,13 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
         </div>
       )}
 
-      <div className="wrapx scroll"><table className={"shift" + (full ? " mg" : "")}>
+      {grid && (
+        <div className="gbar" role="status">
+          <div className="gmsg"><b>全シフト一括設定中</b>　表のマスに開始（上）と終了（下）の時間を半角数字で入力し、「登録」を押してください。Enter で右の欄へ移り、一番右まで行くと次のスタッフの一番左へ移ります（Shift+Enter で戻る）。30分は .5（17.5＝17:30）、翌1時は 25。両方を空にするとシフトなしになります（「休」はそのまま）。</div>
+          <div className="gacts"><button className="primary gsave" onClick={saveGrid}>登録</button><button onClick={cancelGrid}>キャンセル</button></div>
+        </div>
+      )}
+      <div className={"wrapx scroll" + (grid ? " gmode" : "")}><table className={"shift" + (full ? " mg" : "")}>
         <colgroup><col style={{ width: full ? 250 : 124 }} /><col style={{ width: 72 }} />{ds.map((d) => <col key={+d} />)}<col style={{ width: 50 }} /><col style={{ width: 50 }} /><col style={{ width: 56 }} />{full && <><col style={{ width: 78 }} /><col style={{ width: 98 }} /></>}</colgroup>
         <thead>
           <tr>
@@ -432,7 +552,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
                     {full && <input type="checkbox" checked={sel.includes(p.key)} onChange={() => setSel((v) => (v.includes(p.key) ? v.filter((x) => x !== p.key) : [...v, p.key]))} aria-label={`${p.n}を選択`} />}
                     <span style={{ fontSize: nameFs(p) }}>{p.n}</span>
                   </label>
-                  {full && <div className="nb">
+                  {full && !grid && <div className="nb">
                     <button className="mv" disabled={!i} onClick={() => move(i, i - 1)} aria-label="上へ">▲</button>
                     <button className="mv" disabled={i === M.length - 1} onClick={() => move(i, i + 1)} aria-label="下へ">▼</button>
                     <button className="mv" onClick={() => openBulk(p)} title="勤務時間と日付を選んで、まとめて入力します">一括</button>
@@ -441,7 +561,16 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
                   </div>}
                 </div></td>
                 <td>{full ? (p.kind === "st" ? <span className="h">社員</span> : <input className="num w" type="number" min="0" step="10" value={p.w} onChange={(e) => setWage(p, e.target.value)} />) : <span className="h">{p.kind === "st" ? "社員" : "アルバイト"}</span>}</td>
-                {ds.map((d) => {
+                {grid ? ds.map((d) => {
+                  const n = d.getDate(), [a, b] = grid.g[p.key]?.[n] ?? ["", ""], er = grid.err.includes(`${p.key}:${n}`), off = grid.orig[p.key]?.[n] === "休" && !a && !b;
+                  const md = `${p.n} ${d.getMonth() + 1}月${n}日`;
+                  return (
+                    <td key={+d} className={"gcell" + (er ? " gerr" : "") + (off ? " goff" : "")}><div className="gin">
+                      <GridInput value={a} label={`${md} 開始`} bad={er} onChange={(v) => setG(p.key, n, 0, v)} onMove={gridMove} />
+                      <GridInput value={b} label={`${md} 終了`} bad={er} onChange={(v) => setG(p.key, n, 1, v)} onMove={gridMove} />
+                    </div></td>
+                  );
+                }) : ds.map((d) => {
                   const v = cell(p, d), dn = dutyName(p, d), u = dutyC(dn), w = hrs(v) > 0;
                   const style = w && u ? { background: pal(u.c)[0], color: pal(u.c)[1] } : undefined;
                   return (
@@ -514,16 +643,16 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
         const toggle = (d: number) => setBulk({ ...bulk, days: has(d) ? bulk.days.filter((x) => x !== d) : [...bulk.days, d].sort((a, b) => a - b) });
         const pick = (f: (d: Date) => boolean) => setBulk({ ...bulk, days: ds.filter(f).map((d) => d.getDate()) });
         const byW = (w: number) => { const L = ds.filter((d) => d.getDay() === w).map((d) => d.getDate()); const on = L.every(has); setBulk({ ...bulk, days: on ? bulk.days.filter((x) => !L.includes(x)) : [...new Set([...bulk.days, ...L])].sort((a, b) => a - b) }); };
-        const ok = bulk.b > bulk.a, over = bulk.days.filter((d) => { const v = (S.data[ym]?.shifts?.[d] ?? {})[bulk.key]; return !!v; }).length;
+        const bt = span(bulk.a, bulk.b), ok = bt.ok, over = bulk.days.filter((d) => { const v = (S.data[ym]?.shifts?.[d] ?? {})[bulk.key]; return !!v; }).length;
         return (
           <div className="back" onClick={() => setBulk(null)}><div className="modal bulk" onClick={(e) => e.stopPropagation()}>
             <b>一括入力　{bulk.n}</b>
             <div className="sub">{periodLabel}</div>
-            <div className="row">
-              <label>開始<select value={bulk.a} onChange={(e) => setBulk({ ...bulk, a: +e.target.value })}>{TIMES.map((t) => <option key={t} value={t}>{lab(t)}</option>)}</select></label>
-              <label>終了<select value={bulk.b} onChange={(e) => setBulk({ ...bulk, b: +e.target.value })}>{TIMES.map((t) => <option key={t} value={t}>{lab(t)}</option>)}</select></label>
+            <div className="row tf-row">
+              <TimeField label="開始" value={bulk.a} autoFocus onChange={(t) => setBulk((x) => x && { ...x, a: t })} />
+              <TimeField label="終了" value={bulk.b} onChange={(t) => setBulk((x) => x && { ...x, b: t })} />
             </div>
-            <div className={ok ? "sub" : "warn"}>{ok ? `${bulk.a}-${bulk.b}　勤務 ${bulk.b - bulk.a} 時間` : "終了は開始より後の時間を選んでください"}</div>
+            <div className={ok ? "sub" : "warn"}>{bt.ok ? `${bt.a}-${bt.b}　勤務 ${hrsTxt(bt.b - bt.a)} 時間` : bt.msg}</div>
             <div className="bk-quick">
               <button onClick={() => pick(() => true)}>全日</button>
               <button onClick={() => pick((d) => d.getDay() >= 1 && d.getDay() <= 5 && !isHoliday(d))}>平日</button>
@@ -540,7 +669,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
             ); })}</div>
             <div className="sub">{bulk.days.length}日を選択中{over ? `（うち${over}日はすでに入力があり、上書きします）` : ""}</div>
             <div className="acts">
-              <button className="primary" disabled={!ok || !bulk.days.length} onClick={() => applyBulk(`${bulk.a}-${bulk.b}`)}>選択した日に反映</button>
+              <button className="primary" disabled={!ok || !bulk.days.length} onClick={() => bt.ok && applyBulk(`${bt.a}-${bt.b}`)}>選択した日に反映</button>
               <button disabled={!bulk.days.length} onClick={() => applyBulk("休")}>選択した日を休みにする</button>
               <button onClick={() => setBulk(null)}>キャンセル</button>
             </div>
@@ -550,13 +679,19 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
 
       {dlg && <div className="back" onClick={() => setDlg(null)}><div className="modal" onClick={(e) => e.stopPropagation()}>
         <b>{dlg.t}</b>
-        <div className="row">
-          <label>開始<select value={dlg.a} onChange={(e) => setDlg({ ...dlg, a: +e.target.value })}>{TIMES.map((t) => <option key={t} value={t}>{lab(t)}</option>)}</select></label>
-          <label>終了<select value={dlg.b} onChange={(e) => setDlg({ ...dlg, b: +e.target.value })}>{TIMES.map((t) => <option key={t} value={t}>{lab(t)}</option>)}</select></label>
-        </div>
-        <div className={dlg.b > dlg.a ? "sub" : "warn"}>{dlg.b > dlg.a ? `${dlg.a}-${dlg.b}　勤務 ${dlg.b - dlg.a} 時間${dlg.key.startsWith("p") ? `　給与 ${yenS(cost(`${dlg.a}-${dlg.b}`, M.find((x) => x.key === dlg.key)?.w || 0))}` : ""}` : "終了は開始より後の時間を選んでください"}</div>
+        {(() => {
+          const t = span(dlg.a, dlg.b), save = () => { if (t.ok) put(`${t.a}-${t.b}`); };
+          return <>
+            <div className="row tf-row">
+              <TimeField label="開始" value={dlg.a} autoFocus onChange={(v) => setDlg((x) => x && { ...x, a: v })} onEnter={save} />
+              <TimeField label="終了" value={dlg.b} onChange={(v) => setDlg((x) => x && { ...x, b: v })} onEnter={save} />
+            </div>
+            <div className={t.ok ? "sub" : "warn"}>{t.ok ? `${t.a}-${t.b}　勤務 ${hrsTxt(t.b - t.a)} 時間${dlg.key.startsWith("p") ? `　給与 ${yenS(cost(`${t.a}-${t.b}`, M.find((x) => x.key === dlg.key)?.w || 0))}` : ""}` : t.msg}</div>
+            <div className="sub tf-note">半角数字で入力します（全角は自動で半角に直ります）。30分は .5（例：17.5＝17:30）、24以降は翌日（25＝翌1時）。</div>
+          </>;
+        })()}
         <div className="acts">
-          <button className="primary" disabled={dlg.b <= dlg.a} onClick={() => put(`${dlg.a}-${dlg.b}`)}>保存</button>
+          <button className="primary" disabled={!span(dlg.a, dlg.b).ok} onClick={() => { const t = span(dlg.a, dlg.b); if (t.ok) put(`${t.a}-${t.b}`); }}>保存</button>
           <button onClick={() => put("休")}>休み</button>
           <button onClick={() => put("")}>クリア</button>
           <button onClick={() => setDlg(null)}>キャンセル</button>

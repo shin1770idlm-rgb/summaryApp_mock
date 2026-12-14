@@ -38,7 +38,43 @@ export const nowPeriod = (): Period => { const n = new Date(); return { y: n.get
 
 /** 選べる時刻：13〜29.5（0.5刻み） */
 export const TIMES = Array.from({ length: 34 }, (_, i) => 13 + i / 2);
-export const lab = (v: number) => `${v}（${Math.floor(v)}:${v % 1 ? "30" : "00"}）`;
+export const lab = (v: number) => `${v}（${clock(v)}）`;
+
+/* ---------- シフトの時間の手入力（半角数字・小数点） ---------- */
+/** 入力できる時間の範囲（0＝0時 〜 36＝翌12時。24以降は翌日の時刻：25＝翌1時） */
+export const T_MIN = 0, T_MAX = 36;
+/** 時間（17.5 など）を時刻の表示（17:30）にする。分は四捨五入 */
+export function clock(v: number) {
+  const t = Math.round(v * 60), h = Math.floor(t / 60), m = t % 60;
+  return `${h}:${String(m).padStart(2, "0")}`;
+}
+/** 全角の数字・小数点（．。）を半角にする */
+export const toHalfNum = (s: string) => s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[．。｡]/g, ".");
+/**
+ * 入力中の文字を整える：全角→半角にし、空白を除き、数字と小数点（1つ）以外は取り除く。
+ * bad：入力できない文字（あれば、その入力は受け付けずにアラートを出す）
+ */
+export function cleanTimeInput(raw: string): { text: string; bad: string } {
+  const h = toHalfNum(raw).replace(/[\s\u3000]+/g, ""); // 空白は黙って取り除く
+  let text = "", bad = "", dot = false;
+  for (const ch of h) {
+    if (ch >= "0" && ch <= "9") text += ch;
+    else if (ch === "." && !dot) { text += ch; dot = true; }
+    else bad += ch;
+  }
+  return { text, bad };
+}
+/** 入力した文字を時間にする（空・小数点だけ・範囲外・小数第3位以下は err） */
+export function parseTime(text: string): { v: number; err?: undefined } | { v?: undefined; err: string } {
+  if (!text || text === ".") return { err: "時間を入力してください。" };
+  if (/\.\d{3,}$/.test(text)) return { err: "小数は第2位まで入力できます（例：17.5）。" };
+  const v = Number(text);
+  if (!Number.isFinite(v)) return { err: "時間を半角数字で入力してください。" };
+  if (v < T_MIN || v > T_MAX) return { err: `${T_MIN}〜${T_MAX} の間で入力してください（24以降は翌日：25＝翌1時）。` };
+  return { v };
+}
+/** 30分・15分の区切りでない小数（17.3 など）のときの注意 */
+export const oddMinute = (v: number) => (v * 4) % 1 !== 0;
 const ab = (v?: string) => (v && v.includes("-") ? v.split("-").map(Number) : null);
 /** 勤務時間 */
 export const hrs = (v?: string) => { const r = ab(v); return r ? r[1] - r[0] : 0; };

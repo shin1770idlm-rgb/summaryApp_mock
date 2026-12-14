@@ -395,6 +395,7 @@ main.sx.narrow{max-width:560px}
 .sx .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
 .sx .bar button,.sx .bar .btnlink{padding:6px 12px;font-size:14px}
 .sx .bar .t{font-size:18px;font-weight:700;min-width:12em;text-align:center}
+.sx .bar .bar-br{flex-basis:100%;height:0;margin-top:-8px} /* ここで改行する（行の間を1つ分だけにする） */
 .sx input.num{width:80px;text-align:right}
 .sx .add input[type=text]{text-align:left}
 .sx td.name .mv{color:inherit;opacity:.85}
@@ -814,7 +815,7 @@ main.full{max-width:none}
 .sx .bulk .bk-d .dn{flex:1}
 .sx .bulk .bk-d .cv{font-size:11px;color:var(--mute)}
 /* シフト表：行を低くして一覧を見やすく（名前と操作ボタンは1行、勤務時間とポジションは上下） */
-.sx .wrapx.scroll{max-height:none}
+.sx .wrapx.scroll{max-height:calc(100vh - 90px);overscroll-behavior:contain} /* 表の中で縦にスクロールし、日付の行（と目標売上の行）を上に固定する */
 .sx .shift th,.sx .shift td{padding:1px 1px;border-bottom-width:1px}
 .sx .shift thead th{font-size:12px}
 .sx .shift thead th b{font-size:14px}
@@ -978,6 +979,7 @@ main.full{max-width:none}
 /* シフト表：前半・後半・月合計の勤務時間 */
 .sx .shift th.hh{font-size:11px;line-height:1.2}
 .sx .shift .curh{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.sx .shift thead th.curh{background:color-mix(in srgb,var(--acc) 12%,var(--card))} /* 固定した見出しは透けないように（下の行が重ならない） */
 .sx .shift td.mt{font-weight:700}
 @media (max-width:1354px){.sx table.shift{min-width:1324px}}
 @media (max-width:1480px){.sx table.shift.mg{min-width:1450px}}
@@ -1273,3 +1275,36 @@ main.full{max-width:none}
 .simwarn{text-align:left}
 .simbtns{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
 .simbtns button{font-size:13px;padding:5px 12px}
+
+/* シフト：時間の手入力 */
+.sx .row.tf-row{align-items:flex-start}
+.sx .row .tf{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;text-align:left}
+.sx .row .tf input{width:100%;margin-top:4px;font-size:18px;font-variant-numeric:tabular-nums;text-align:right;padding:6px 8px;color:var(--ink)}
+.sx .row .tf input[aria-invalid="true"]{border-color:var(--ng);outline-color:var(--ng)}
+.sx .tf-clock{font-size:12px;color:var(--mute);min-height:16px;text-align:right}
+.sx .tf-alert{display:block;font-size:12px;font-weight:700;color:#fff;background:var(--ng);border-radius:6px;padding:4px 8px;line-height:1.4}
+.sx .tf-hint{display:block;font-size:11px;color:#b45309;line-height:1.4}
+.sx .tf-note{font-size:11px!important;margin-top:4px}
+
+/* シフト：全シフト一括設定（表に直接入力。表の色を変えて設定中だとわかるようにする） */
+:root{--gm-bar:#fff7e6;--gm-ink:#7c2d12;--gm-em:#b45309;--gm-head:#fde7c2;--gm-cell:#fff7e6;--gm-in:#fff;--gm-in-ink:#111;--gm-in-line:#e3b26b;--gm-err:#fde2e2}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--gm-bar:#3b2a12;--gm-ink:#fde7c2;--gm-em:#fbbf24;--gm-head:#4a3512;--gm-cell:#2f2414;--gm-in:#1f1a12;--gm-in-ink:#fde7c2;--gm-in-line:#8a6420;--gm-err:#4a1f1f}}
+:root[data-theme="dark"]{--gm-bar:#3b2a12;--gm-ink:#fde7c2;--gm-em:#fbbf24;--gm-head:#4a3512;--gm-cell:#2f2414;--gm-in:#1f1a12;--gm-in-ink:#fde7c2;--gm-in-line:#8a6420;--gm-err:#4a1f1f}
+.sx .bar button.gon{background:#d97706;border-color:#d97706;color:#fff}
+.sx .gbar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;background:var(--gm-bar);border:2px solid #d97706;border-radius:8px;padding:8px 12px;margin:8px 0 6px;color:var(--gm-ink)}
+.sx .gbar .gmsg{flex:1 1 520px;font-size:12.5px;line-height:1.5;text-align:left}
+.sx .gbar .gmsg b{font-size:14px;color:var(--gm-em)}
+.sx .gbar .gacts{display:flex;gap:8px}
+.sx .gbar .gacts button{padding:8px 18px;font-size:14px}
+.sx .gbar .gsave{background:#d97706;border-color:#d97706;color:#fff}
+.sx .wrapx.gmode{border-color:#d97706;box-shadow:0 0 0 3px rgba(217,119,6,.25)}
+.sx .gmode .shift thead th,.sx .gmode .shift thead td{background:var(--gm-head)}
+.sx .gmode .shift tbody td,.sx .gmode .shift tbody td.name{background:var(--gm-cell)}
+.sx .gmode .shift td.gcell{padding:1px}
+.sx .gmode .gin{display:flex;flex-direction:column;gap:1px;position:relative}
+.sx .gmode .gin input{width:100%;min-width:0;height:20px;margin:0;padding:0 2px;font-size:12px;text-align:center;font-variant-numeric:tabular-nums;border:1px solid var(--gm-in-line);border-radius:3px;background:var(--gm-in);color:var(--gm-in-ink)}
+.sx .gmode .gin input:focus{outline:2px solid #d97706;outline-offset:0}
+.sx .gmode td.goff .gin::after{content:"休";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--mute);pointer-events:none}
+.sx .gmode td.goff .gin:focus-within::after{display:none}
+.sx .gmode .shift tbody td.gerr{background:var(--gm-err)}
+.sx .gmode td.gerr .gin input{border-color:var(--ng);background:var(--gm-err)}
