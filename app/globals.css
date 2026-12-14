@@ -1312,3 +1312,7 @@ main.full{max-width:none}
 .sx .gmode td.goff .gin:focus-within::after{display:none}
 .sx .gmode .shift tbody td.gerr{background:var(--gm-err)}
 .sx .gmode td.gerr .gin input{border-color:var(--ng);background:var(--gm-err)}
+/* 本部のパスワード管理：店舗管理画面のログイン情報 */
+.pv-login{border-color:color-mix(in srgb,var(--acc) 45%,var(--line))}
+.pv-login .pv-open{font-size:12px;padding:2px 10px}
+.pv-unk{font-size:12px;color:#b45309}

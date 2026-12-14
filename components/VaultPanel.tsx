@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { REVEAL_MS, UNLOCK_TTL, VAULT_LIMITS, VaultPublic, genPassword, safeUrl } from "@/lib/vault";
 import { telHref } from "@/lib/vendors";
 import { notify } from "@/lib/notify";
-import { copyText } from "./StoreSettingsPanel";
+import { copyText, storeUrl } from "./StoreSettingsPanel";
 
 /**
  * パスワード管理の画面（店舗と本部で共通）。
@@ -12,6 +12,8 @@ import { copyText } from "./StoreSettingsPanel";
  * どちらも、見るにはロック解除（店長用パスワード／管理者コードをもう一度入れる）が必要
  */
 type StoreGroup = { id: string; name: string; entries: VaultPublic[] };
+/** 店舗のログイン情報（本部だけ）：pass＝店長用パスワードの控えがあるか、staff＝known（控えあり）／off（停止中）／unknown（控えなし） */
+type Login = { id: string; name: string; pass: boolean; staff: "known" | "off" | "unknown"; at: number };
 type Form = { service: string; loginId: string; password: string; url: string; email: string; phone: string; note: string };
 const EMPTY: Form = { service: "", loginId: "", password: "", url: "", email: "", phone: "", note: "" };
 const norm = (s: string) => s.normalize("NFKC").toLowerCase();
@@ -57,6 +59,7 @@ export default function VaultPanel({ base, hq = false }: { base: string; hq?: bo
   const [pw, setPw] = useState(""), [uErr, setUErr] = useState(""), [busy, setBusy] = useState(false);
   const [list, setList] = useState<VaultPublic[]>([]);
   const [groups, setGroups] = useState<StoreGroup[]>([]); // 本部：各店舗のパスワード（見るだけ）
+  const [logins, setLogins] = useState<Login[]>([]); // 本部：各店舗の店舗管理画面のログイン情報
   const [dataKey, setDataKey] = useState(true);
   const [q, setQ] = useState("");
   const [scopeF, setScopeF] = useState("*"); // 本部：表示する範囲（* すべて／hq 本部／店舗ID）
@@ -71,7 +74,7 @@ export default function VaultPanel({ base, hq = false }: { base: string; hq?: bo
 
   /** ロックした状態にする（画面に残っている内容も消す） */
   const lockLocal = useCallback((msg?: string) => {
-    setSt((s) => (s ? { ...s, unlocked: false } : s)); setList([]); setGroups([]); setShown({}); setEdit(null); setForm(EMPTY); setLeft(0);
+    setSt((s) => (s ? { ...s, unlocked: false } : s)); setList([]); setGroups([]); setLogins([]); setShown({}); setEdit(null); setForm(EMPTY); setLeft(0);
     if (msg) notify(msg);
   }, []);
   const handle = useCallback((r: Response) => { if (r.status === 423) { lockLocal("一定時間が過ぎたため、パスワード管理をロックしました。"); return true; } return false; }, [lockLocal]);
@@ -80,8 +83,8 @@ export default function VaultPanel({ base, hq = false }: { base: string; hq?: bo
     const r = await send(base, "GET");
     if (handle(r)) return;
     if (!r.ok) { notify("パスワード管理を読み込めませんでした。"); return; }
-    const j = (await r.json()) as { entries: VaultPublic[]; stores?: StoreGroup[]; ttl: number; dataKey: boolean };
-    setList(j.entries); setGroups(j.stores ?? []); setLeft(j.ttl); setDataKey(j.dataKey);
+    const j = (await r.json()) as { entries: VaultPublic[]; stores?: StoreGroup[]; logins?: Login[]; ttl: number; dataKey: boolean };
+    setList(j.entries); setGroups(j.stores ?? []); setLogins(j.logins ?? []); setLeft(j.ttl); setDataKey(j.dataKey);
   }, [base, handle]);
 
   useEffect(() => {
@@ -151,6 +154,30 @@ export default function VaultPanel({ base, hq = false }: { base: string; hq?: bo
     notify(`「${e.service}」のパスワードをコピーしました。30秒後にクリップボードを空にします。`);
   }
 
+  /** 店舗のログイン情報のパスワードを取り出す（表示・コピー） */
+  async function revealLogin(id: string, field: "pass" | "staffPass", purpose: "show" | "copy"): Promise<string | null> {
+    const r = await send(`${base}/reveal`, "POST", { scope: "login", store: id, field, purpose });
+    if (handle(r)) return null;
+    if (r.status === 429) { notify("パスワードの表示が続いたため、しばらく受け付けません。"); return null; }
+    if (!r.ok) { notify("パスワードを取り出せませんでした。"); return null; }
+    return ((await r.json()) as { password: string }).password;
+  }
+  async function toggleLogin(id: string, field: "pass" | "staffPass") {
+    const k = `login:${id}:${field}`;
+    if (shown[k] !== undefined) { hide(k); return; }
+    const p = await revealLogin(id, field, "show");
+    if (p === null) return;
+    setShown((s) => ({ ...s, [k]: p }));
+    timers.current.push(window.setTimeout(() => hide(k), REVEAL_MS));
+  }
+  async function copyLogin(l: Login, field: "pass" | "staffPass") {
+    const k = `login:${l.id}:${field}`;
+    const p = shown[k] ?? (await revealLogin(l.id, field, "copy"));
+    if (p === null || !(await copy(k + ":pw", p))) return;
+    timers.current.push(window.setTimeout(() => { navigator.clipboard?.writeText("").catch(() => {}); }, REVEAL_MS));
+    notify(`「${l.name}」の${field === "pass" ? "店長用" : "スタッフ用"}パスワードをコピーしました。30秒後にクリップボードを空にします。`);
+  }
+
   async function add() {
     if (busy) return;
     setBusy(true); setErrs({});
@@ -188,6 +215,17 @@ export default function VaultPanel({ base, hq = false }: { base: string; hq?: bo
   const gview = useMemo(() => groups.filter((g) => scopeF === "*" || scopeF === g.id).map((g) => ({ ...g, entries: g.entries.filter((e) => hit(e, qq, g.name)) })), [groups, scopeF, qq]);
   const showOwn = !hq || scopeF === "*" || scopeF === "hq";
   const storeTotal = groups.reduce((a, g) => a + g.entries.length, 0);
+  const lview = logins.filter((l) => (scopeF === "*" || scopeF === l.id) && (!qq || norm(`${l.name} ${l.id} 店舗管理画面 ログイン`).includes(qq)));
+  /** 店舗のログイン情報の1行（パスワード） */
+  const loginPw = (l: Login, field: "pass" | "staffPass") => {
+    const k = `login:${l.id}:${field}`, has = field === "pass" ? l.pass : l.staff === "known";
+    if (!has) return field === "staffPass" && l.staff === "off" ? <span className="mute">スタッフのログインは停止中</span> : <span className="pv-unk" title="この機能より前に設定したパスワードは、元に戻せない形で保存されているため表示できません。店舗管理でパスワードを設定し直すと、ここに登録されます。">未登録（店舗管理で設定し直すと登録されます）</span>;
+    return <>
+      <code className="pv-secret">{shown[k] ?? "••••••••••"}</code>
+      <button className="pv-mini" onClick={() => toggleLogin(l.id, field)}>{shown[k] !== undefined ? "隠す" : "表示"}</button>
+      <button className="pv-mini" onClick={() => copyLogin(l, field)}>{copied === k + ":pw" ? "✓" : "コピー"}</button>
+    </>;
+  };
 
   /** 1件分のカード。editable なら編集・削除ボタンを出す */
   const card = (scope: string, e: VaultPublic, editable: boolean, storeName?: string) => {
@@ -272,6 +310,23 @@ export default function VaultPanel({ base, hq = false }: { base: string; hq?: bo
         </>}
 
         {hq && scopeF !== "hq" && <>
+          <div className="pv-sec"><h3>店舗管理画面のログイン情報<span className="pv-cnt">{lview.length}店舗</span></h3></div>
+          <p className="sub pv-hint">各店舗の店舗管理画面に入るための店舗IDとパスワードです。店舗を追加したとき・パスワードを変えたとき（本部・店長のどちらが変えても）に自動で登録されます。店舗には表示されません。</p>
+          <div className="pv-list">
+            {lview.map((l) => (
+              <div className="pv-card pv-login" key={"login:" + l.id}>
+                <div className="pv-title"><b>{l.name}</b><a className="btnlink pv-open" href={`/stores/${l.id}`} target="_blank" rel="noopener noreferrer">開く</a></div>
+                <dl className="pv-dl">
+                  <dt>URL</dt><dd><code>{storeUrl(l.id)}</code><button className="pv-mini" onClick={() => copy(`login:${l.id}:url`, storeUrl(l.id))}>{copied === `login:${l.id}:url` ? "✓" : "コピー"}</button></dd>
+                  <dt>店舗ID</dt><dd><code>{l.id}</code><button className="pv-mini" onClick={() => copy(`login:${l.id}:id`, l.id)}>{copied === `login:${l.id}:id` ? "✓" : "コピー"}</button></dd>
+                  <dt>店長用</dt><dd>{loginPw(l, "pass")}</dd>
+                  <dt>スタッフ用</dt><dd>{loginPw(l, "staffPass")}</dd>
+                </dl>
+              </div>
+            ))}
+            {!lview.length && <p className="sub">{q ? "当てはまる店舗はありません。" : "店舗がありません。"}</p>}
+          </div>
+
           <div className="pv-sec"><h3>各店舗のパスワード<span className="pv-cnt">{gview.reduce((a, g) => a + g.entries.length, 0)}件</span></h3></div>
           <p className="sub pv-hint">各店舗の「業者・パスワード」画面で登録されたものです。本部では見るだけで、追加・変更は各店舗の画面で行います。</p>
           {gview.map((g) => (

@@ -3,6 +3,7 @@ import { json, readJson } from "@/lib/server/http";
 import { hashPassword } from "@/lib/server/password";
 import { isAdmin } from "@/lib/server/session";
 import { ID_RE, createStore, listStores, parseStoreType } from "@/lib/server/stores";
+import { saveCred } from "@/lib/server/storecred";
 import { auditReq } from "@/lib/server/audit";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +37,8 @@ export async function POST(req: Request) {
   try {
     if ((await listStores()).length >= 100) return json({ error: "too_many" }, 400);
     const ok = await createStore({ id, name, pass: hashPassword(password), ...(staffPassword ? { staffPass: hashPassword(staffPassword) } : {}), ...(type ? { type } : {}), createdAt: Date.now() });
+    // 本部のパスワード管理に、ログイン情報の控えを暗号化して登録する
+    if (ok) await saveCred(id, { pass: password, staffPass: staffPassword || "" }).catch(() => {});
     if (!ok) return json({ error: "exists" }, 409);
     await auditReq(req, "店舗を追加", `${id} ${name}`);
     return json({ ok: true, store: { id, name } }, 201);

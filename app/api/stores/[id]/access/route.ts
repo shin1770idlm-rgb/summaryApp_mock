@@ -4,6 +4,7 @@ import { hashPassword } from "@/lib/server/password";
 import { bumpStore, canManage, readSession, renew, revoke, sessionCookie, storeRole } from "@/lib/server/session";
 import { clashes, getStore, updateStore } from "@/lib/server/stores";
 import { auditReq } from "@/lib/server/audit";
+import { saveCred } from "@/lib/server/storecred";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -29,6 +30,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     if (clashes(cur, kind, pw)) return json({ error: "same_password" }, 400);
     const ok = await updateStore(id, kind === "manager" ? { pass: hashPassword(pw) } : { staffPass: off ? "" : hashPassword(pw) });
     if (!ok) return json({ error: "not_found" }, 404);
+    await saveCred(id, kind === "manager" ? { pass: pw } : { staffPass: off ? "" : pw }).catch(() => {}); // 本部のパスワード管理の控えも新しくする
     // パスワードを変えたら、この店舗のほかのログイン（店長・スタッフ）をすべて無効にする。変えた本人は新しい Cookie でそのまま使える
     const old = await readSession(req);
     const gen = await bumpStore(id);

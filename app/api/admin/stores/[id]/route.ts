@@ -1,6 +1,7 @@
 import { configError } from "@/lib/server/guard";
 import { json, readJson } from "@/lib/server/http";
 import { hashPassword } from "@/lib/server/password";
+import { saveCred } from "@/lib/server/storecred";
 import { bumpStore, isAdmin } from "@/lib/server/session";
 import { auditReq } from "@/lib/server/audit";
 import { StoreRec, clashes, deleteStore, getStore, parseStoreType, updateStore } from "@/lib/server/stores";
@@ -41,7 +42,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (typeof b?.password === "string" && b.password && (clashes(cur, "manager", b.password) || b.password === b?.staffPassword)) return json({ error: "same_password" }, 400);
     if (typeof b?.staffPassword === "string" && clashes(cur, "staff", b.staffPassword) && !(typeof b?.password === "string" && b.password)) return json({ error: "same_password" }, 400);
     if (!(await updateStore(id, patch))) return json({ error: "not_found" }, 404);
-    if (patch.pass !== undefined || patch.staffPass !== undefined) await bumpStore(id); // パスワードを変えたら、その店舗のログインをすべて無効にする
+    if (patch.pass !== undefined || patch.staffPass !== undefined) {
+      await bumpStore(id); // パスワードを変えたら、その店舗のログインをすべて無効にする
+      // 本部のパスワード管理の、ログイン情報の控えも新しくする
+      await saveCred(id, { ...(patch.pass !== undefined ? { pass: b!.password as string } : {}), ...(patch.staffPass !== undefined ? { staffPass: b!.staffPassword as string } : {}) }).catch(() => {});
+    }
     await auditReq(req, "店舗を変更", `${id}${patch.name ? " 名前" : ""}${patch.pass ? " 店長用パスワード" : ""}${patch.staffPass !== undefined ? " スタッフ用パスワード" : ""}${patch.type ? ` 区分→${patch.type === "fc" ? "フランチャイズ" : "直営店"}` : ""}`);
     return json({ ok: true });
   } catch { return json({ error: "redis_error" }, 502); }
