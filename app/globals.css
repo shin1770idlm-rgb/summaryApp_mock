@@ -1385,3 +1385,8 @@ main.full{max-width:none}
 .sb-tx{display:flex;flex-direction:column;flex:1;min-width:0;text-align:left}
 .sb-tx b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sb-tx small{font-size:11px;color:var(--mute)}
 .sb-head .hq-logout{flex:0 0 auto}
+/* 店舗ページのメニュー：縦2×横4に並べる（どの画面幅でも横4列） */
+.st-menu{grid-template-columns:repeat(4,minmax(0,1fr))}
+.st-tx{min-width:0}
+@media(max-width:1000px){.st-menu .st-tile{flex-direction:column;align-items:flex-start;gap:8px;padding:12px}.st-menu .st-tile .hq-ic{width:42px;height:42px}}
+@media(max-width:600px){.st-menu{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.st-menu .st-tile{align-items:center;text-align:center;padding:10px 4px;gap:6px}.st-menu .st-tile .hq-ic{width:38px;height:38px}.st-menu .st-tx b{font-size:12px;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere}.st-menu .st-tx small{display:none}}
