@@ -90,8 +90,10 @@ export default function EmployeesPage() {
   const [edit, setEdit] = useState<{ id: string; f: Form; errs: Record<string, string> } | null>(null);
   const [delArmed, setDelArmed] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort>("created");
-  // 手当の詳細（その社員の手当の一覧を編集中の写し）
+  // 社員の詳細（給与の内訳と、手当の選択）
   const [det, setDet] = useState<string | null>(null); // 詳細を開いている社員のID
+  const [dSel, setDSel] = useState<Record<string, string>>({}); // 詳細で選んでいる手当（手当ID → 金額の入力値）。保存を押すまで反映しない
+  const [dMsg, setDMsg] = useState<{ t: string; bad?: boolean } | null>(null);
   // 用意している手当（会社共通）
   const [types, setTypes] = useState<AllowanceType[]>([]);
   const [tForm, setTForm] = useState({ name: "", amount: "" });
@@ -99,7 +101,6 @@ export default function EmployeesPage() {
   const [tMsg, setTMsg] = useState<{ t: string; bad?: boolean } | null>(null);
   const [sim, setSim] = useState<string[] | null>(null), [tSim, setTSim] = useState<string[] | null>(null); // 似た名前の注意（社員・手当）
   const [tDel, setTDel] = useState<string | null>(null);
-  const [amtDraft, setAmtDraft] = useState<Record<string, string>>({}); // 支給額の入力中の値（"社員ID:手当ID"）
   const [busy, setBusy] = useState(false);
   const toLogin = useCallback(() => setPhase("login"), []);
 
@@ -162,7 +163,7 @@ export default function EmployeesPage() {
     if (!Number.isInteger(amount) || amount < 0) { setTMsg({ t: "標準の月額を0以上の整数で入力してください。", bad: true }); return; }
     if (!force) { const s = findSimilar(name, types, (t) => t.name, (t) => `${t.name}（月 ${yen(t.amount)}円）`); if (s.length) { setTSim(s); return; } } // 似た名前の手当があれば、まず注意を出す
     setTSim(null);
-    if (await saveTypes([...types, { name, amount }], `「${name}」を追加しました。下の「手当の支給」で社員に付けてください。`)) setTForm({ name: "", amount: "" });
+    if (await saveTypes([...types, { name, amount }], `「${name}」を追加しました。社員一覧の「詳細・手当」で、社員ごとに選んでください。`)) setTForm({ name: "", amount: "" });
   }
   async function saveTypeEdit() {
     if (!tEdit) return;
@@ -177,22 +178,32 @@ export default function EmployeesPage() {
   }
   const moveType = (i: number, d: number) => { const L = [...types], j = i + d; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; void saveTypes(L); };
   /* ----- 社員に手当を付ける・外す・金額を変える（すぐに保存） ----- */
-  async function saveEmpAllow(e: Employee, allow: EmpAllowance[]) {
+  async function saveEmpAllow(e: Employee, allow: EmpAllowance[]): Promise<boolean> {
     const prev = list;
     setList((L) => L.map((x) => (x.id === e.id ? { ...x, allow } : x)));
     const r = await send(`/api/admin/employees/${e.id}/allowances`, "PUT", { allow });
-    if (r.status === 401) { setPhase("login"); return; }
-    if (!r.ok) { setList(prev); setTMsg({ t: `${e.name}さんの手当を保存できませんでした。`, bad: true }); }
+    if (r.status === 401) { setPhase("login"); return false; }
+    if (!r.ok) { setList(prev); setDMsg({ t: "保存できませんでした。もう一度お試しください。", bad: true }); return false; }
+    return true;
   }
-  const toggleAllow = (e: Employee, t: AllowanceType, on: boolean) =>
-    saveEmpAllow(e, on ? [...(e.allow ?? []).filter((a) => a.aid !== t.id), { aid: t.id, amount: t.amount }] : (e.allow ?? []).filter((a) => a.aid !== t.id));
-  function commitAmt(e: Employee, t: AllowanceType) {
-    const k = e.id + ":" + t.id, v = amtDraft[k];
-    if (v === undefined) return;
-    setAmtDraft((D) => { const n = { ...D }; delete n[k]; return n; });
-    const a = amt(v);
-    if (!Number.isInteger(a) || a < 0 || a > 10_000_000) { setTMsg({ t: "金額は0以上の整数で入力してください。", bad: true }); return; }
-    void saveEmpAllow(e, (e.allow ?? []).map((x) => (x.aid === t.id ? { ...x, amount: a } : x)));
+  /** 詳細を開く：今付いている手当にチェックを入れた状態で始める */
+  function openDet(e: Employee) {
+    setDet(e.id); setDMsg(null);
+    setDSel(Object.fromEntries((e.allow ?? []).filter((a) => types.some((t) => t.id === a.aid)).map((a) => [a.aid, String(a.amount)])));
+  }
+  /** チェックを入れると標準の月額で入り、外すと消える（保存を押すまで反映しない） */
+  const pickAllow = (t: AllowanceType, on: boolean) =>
+    setDSel((D) => { const n = { ...D }; if (on) n[t.id] = n[t.id] ?? String(t.amount); else delete n[t.id]; return n; });
+  /** 詳細で選んだ手当を保存する（金額を確かめてから、まとめて保存） */
+  async function saveDet(e: Employee) {
+    const allow: EmpAllowance[] = [];
+    for (const t of types) {
+      if (dSel[t.id] === undefined) continue;
+      const a = amt(dSel[t.id]);
+      if (!Number.isInteger(a) || a < 0 || a > 10_000_000) { setDMsg({ t: `「${t.name}」の金額は、0以上の整数（円）で入力してください。`, bad: true }); return; }
+      allow.push({ aid: t.id, amount: a });
+    }
+    if (await saveEmpAllow(e, allow)) setDMsg({ t: `${e.name}さんの手当を保存しました。` });
   }
   async function remove(e: Employee) {
     if (delArmed !== e.id) { setDelArmed(e.id); return; } // 1回目は確認だけ、2回目で削除
@@ -257,7 +268,7 @@ export default function EmployeesPage() {
                   <td>{e.gender}</td>
                   <td className="addr">{e.address}</td>
                   <td className="ops">
-                    <button onClick={() => setDet(e.id)}>詳細</button>
+                    <button onClick={() => openDet(e)} title="給与の内訳と、手当の選択">詳細・手当</button>
                     <button onClick={() => setEdit({ id: e.id, f: toForm(e), errs: {} })}>編集</button>
                     <button className={delArmed === e.id ? "danger" : ""} onClick={() => remove(e)} onBlur={() => setDelArmed(null)}>{delArmed === e.id ? "本当に削除" : "削除"}</button>
                   </td>
@@ -302,29 +313,7 @@ export default function EmployeesPage() {
         <SimilarWarn what="手当" names={tSim} onGo={() => void addType(true)} onCancel={() => setTSim(null)} />
         {tMsg && <div className={tMsg.bad ? "warn" : "okmsg"}>{tMsg.t}</div>}
 
-        {types.length > 0 && list.length > 0 && (<>
-          <h3>手当の支給</h3>
-          <div className="wrap">
-            <table className="atable allowmx">
-              <thead><tr><th>氏名</th>{types.map((t) => <th key={t.id}>{t.name}</th>)}<th>手当の合計</th><th>総支給</th></tr></thead>
-              <tbody>{sorted.map((e) => (
-                <tr key={e.id}>
-                  <td className="nm">{e.name}</td>
-                  {types.map((t) => { const a = (e.allow ?? []).find((x) => x.aid === t.id), k = e.id + ":" + t.id; return (
-                    <td key={t.id} className={a ? "on" : ""}>
-                      <label className="ck"><input type="checkbox" checked={!!a} onChange={(ev) => toggleAllow(e, t, ev.target.checked)} aria-label={`${e.name}さんに${t.name}を支給する`} /></label>
-                      {a && <input type="text" inputMode="numeric" className="amt" aria-label={`${e.name}さんの${t.name}の金額`} value={amtDraft[k] ?? String(a.amount)}
-                        onChange={(ev) => setAmtDraft({ ...amtDraft, [k]: ev.target.value })} onBlur={() => commitAmt(e, t)} onKeyDown={(ev) => { if (ev.key === "Enter") (ev.target as HTMLInputElement).blur(); }} />}
-                    </td>
-                  ); })}
-                  <td className="num">{yen(allowanceTotal(e, types))}円</td>
-                  <td className="num b">{yen(grossPay(e, types))}円</td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
-          <p className="note">チェックを入れるとその社員に手当を付け、金額は標準の月額で入ります（社員ごとに金額を変えられます。入力欄から離れると保存します）。手当を削除すると、付けていた社員の総支給からも外れます。</p>
-        </>)}
+        <p className="note">社員への手当の支給は、社員一覧の <b>「詳細・手当」</b> を押して開く詳細画面で、チェックボックスで選びます（金額は標準の月額で入り、社員ごとに変えられます）。手当を削除すると、付けていた社員の総支給からも外れます。</p>
       </section>
 
       <section>
@@ -332,7 +321,7 @@ export default function EmployeesPage() {
         <Fields f={form} set={(f) => { if (f.name !== form.name) setSim(null); setForm(f); setMsg(""); }} errs={errs} />
         <SimilarWarn what="社員" names={sim} onGo={() => void add(true)} onCancel={() => setSim(null)} />
         <div className="tools"><button className="primary" disabled={busy || !!sim} onClick={() => void add()}>追加</button></div>
-        <p className="note">勤続年数は入社日から、年齢は生年月日から、今日の時点で自動で計算します。ここで登録した社員は、各店舗の日計表の「社員勤怠」の＋から選んで追加でき、給与はこの基本給を使います（手当は日計表の人件費には入りません）。手当は「手当」で用意し、「手当の支給」で社員に付けます。住所・年齢・性別などの個人情報は、本部としてログインした人だけが見られます。</p>
+        <p className="note">勤続年数は入社日から、年齢は生年月日から、今日の時点で自動で計算します。ここで登録した社員は、各店舗の日計表の「社員勤怠」の＋から選んで追加でき、給与はこの基本給を使います（手当は日計表の人件費には入りません）。手当は「手当」で用意し、社員一覧の「詳細・手当」で社員ごとに選びます。住所・年齢・性別などの個人情報は、本部としてログインした人だけが見られます。</p>
       </section>
 
       {edit && (
@@ -348,26 +337,45 @@ export default function EmployeesPage() {
       {det && (() => {
         const emp = list.find((x) => x.id === det);
         if (!emp) return null;
-        const al = empAllowances(emp, types), sum = al.reduce((q, a) => q + a.amount, 0);
+        // 詳細で選んでいる手当（金額は入力中の値。数字でなければ 0 として合計する）
+        const picked = types.filter((t) => dSel[t.id] !== undefined);
+        const val = (t: AllowanceType) => { const a = amt(dSel[t.id] ?? ""); return Number.isFinite(a) && a > 0 ? Math.floor(a) : 0; };
+        const sum = picked.reduce((q, t) => q + val(t), 0);
+        const saved = empAllowances(emp, types);
+        const dirty = picked.length !== saved.length || picked.some((t) => { const s0 = saved.find((a) => a.id === t.id); return !s0 || String(s0.amount) !== String(amt(dSel[t.id]) ); });
+        const close = () => { if (dirty && !window.confirm("保存していない手当の変更があります。閉じてよいですか？")) return; setDet(null); };
         return (
-          <div className="emp-back" onClick={() => setDet(null)}>
-            <div className="emp-modal allow" onClick={(e) => e.stopPropagation()}>
-              <h2>{emp.name}さんの給与の詳細</h2>
+          <div className="emp-back" onClick={close}>
+            <div className="emp-modal allow" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`${emp.name}さんの詳細`}>
+              <h2>{emp.name}さんの詳細</h2>
               <p className="sub">{emp.position === "なし" ? "" : emp.position + "　"}入社 {emp.hired.replace(/-/g, "/")}（勤続 {tenureLabel(emp.hired)}）</p>
+              <h3 className="al-h">手当の選択</h3>
+              {types.length === 0 ? <p className="sub">用意している手当がありません。社員給与ページの「手当」で、先に手当を追加してください。</p> : (
+                <ul className="al-pick">
+                  {types.map((t) => { const on = dSel[t.id] !== undefined; return (
+                    <li key={t.id} className={on ? "on" : ""}>
+                      <label className="al-ck"><input type="checkbox" checked={on} onChange={(ev) => { pickAllow(t, ev.target.checked); setDMsg(null); }} /><span className="al-nm">{t.name}</span><small>標準 {yen(t.amount)}円</small></label>
+                      {on && <span className="al-amt"><input type="text" inputMode="numeric" className="amt" aria-label={`${t.name}の金額`} value={dSel[t.id]}
+                        onChange={(ev) => { setDSel({ ...dSel, [t.id]: ev.target.value }); setDMsg(null); }} />円</span>}
+                    </li>
+                  ); })}
+                </ul>
+              )}
               <table className="allow-table">
                 <thead><tr><th>項目</th><th className="num">月額</th></tr></thead>
                 <tbody>
                   <tr className="basep"><td>基本給</td><td className="num">{yen(emp.base)}円</td></tr>
-                  {al.map((a) => <tr key={a.id}><td>{a.name}</td><td className="num">{yen(a.amount)}円</td></tr>)}
-                  {al.length === 0 && <tr><td colSpan={2} className="mute">支給している手当はありません。</td></tr>}
+                  {picked.map((t) => <tr key={t.id}><td>{t.name}</td><td className="num">{yen(val(t))}円</td></tr>)}
+                  {picked.length === 0 && <tr><td colSpan={2} className="mute">支給する手当はありません。</td></tr>}
                 </tbody>
                 <tfoot>
                   <tr><th>諸手当の合計</th><th className="num">{yen(sum)}円</th></tr>
                   <tr className="grossrow"><th>総支給（月額）</th><th className="num">{yen(emp.base + sum)}円</th></tr>
                 </tfoot>
               </table>
-              <div className="tools"><button onClick={() => setDet(null)}>閉じる</button></div>
-              <p className="note">手当の付け外しと金額は、社員給与ページの「手当の支給」で変えます。基本給は「編集」で変えられます。</p>
+              {dMsg && <div className={dMsg.bad ? "warn" : "okmsg"}>{dMsg.t}</div>}
+              <div className="tools"><button onClick={close}>閉じる</button>{types.length > 0 && <button className="primary" disabled={!dirty} onClick={() => void saveDet(emp)}>手当を保存</button>}</div>
+              <p className="note">チェックを入れた手当を支給します。金額は標準の月額で入り、この社員だけ変えることもできます。「手当を保存」を押すと反映します。基本給は「編集」で変えられます。</p>
             </div>
           </div>
         );
