@@ -1473,3 +1473,33 @@ main.full{max-width:none}
 .al-amt{display:inline-flex;align-items:center;gap:4px;font-size:13px}
 .al-amt input.amt{width:110px;text-align:right;margin:0}
 .emp-modal .tools button:disabled{opacity:.45;cursor:default}
+/* 社員給与：給与計算（月ごと） */
+.pay-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin:0 0 10px}
+.pay-head h2{margin:0}
+.pay-month{display:flex;align-items:center;gap:6px;margin-left:auto}
+.pay-month input{width:auto}
+.pay-month button{padding:6px 10px}
+.pay-kpis{grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-bottom:10px}
+.paytable{width:100%;border-collapse:collapse;min-width:1100px}
+.paytable th,.paytable td{border-bottom:1px solid var(--line);padding:7px 8px;font-size:13px;vertical-align:top;text-align:left}
+.paytable thead th{font-size:12px;color:var(--mute);font-weight:600;white-space:nowrap;background:color-mix(in srgb,var(--line) 25%,var(--card))}
+.paytable .num{text-align:right;white-space:nowrap}
+.paytable .nm{font-weight:700;white-space:nowrap}
+.paytable .b{font-weight:700}
+.paytable .pk{font-size:11px;color:var(--mute);font-weight:400;white-space:normal}
+.paytable tr.editing>td{background:color-mix(in srgb,var(--acc) 6%,var(--card))}
+.paytable tfoot th{font-size:13px;color:var(--ink);border-top:2px solid var(--line);border-bottom:0}
+.paytable td.ex{min-width:220px}
+.pay-ex{list-style:none;margin:0 0 4px;padding:0;display:flex;flex-direction:column;gap:2px}
+.pay-ex li{display:flex;justify-content:space-between;gap:10px;font-size:12.5px}
+.pay-ex li b{font-weight:600;white-space:nowrap}
+.pay-ex li b.ng{color:var(--ng)}
+.pay-add{font-size:12px;padding:4px 10px}
+.pay-edit>td{background:color-mix(in srgb,var(--acc) 6%,var(--card))}
+.pay-ed{display:flex;flex-direction:column;gap:8px;max-width:620px;margin:0 auto;padding:6px 0}
+.pay-line{display:flex;align-items:center;gap:6px;font-size:13px}
+.pay-line input[type=text]{flex:1;min-width:0;margin:0}
+.pay-line input.amt{flex:0 0 130px;text-align:right}
+.pay-line button{padding:5px 10px;font-size:12px}
+.pay-addline{align-self:flex-start;font-size:12.5px;padding:5px 12px}
+.pay-ed .tools{justify-content:flex-end}

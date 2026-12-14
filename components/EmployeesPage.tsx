@@ -2,25 +2,32 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { findSimilar } from "@/lib/dupcheck";
 import SimilarWarn from "./SimilarWarn";
+import PayrollPanel from "./PayrollPanel";
 import { COMPANY_FIELDS, Company } from "@/lib/company";
 import { ALLOWANCE_SUGGEST, AllowanceType, EmpAllowance, allowanceTotal, empAllowances, grossPay, Employee, GENDERS, POSITIONS, ageOf, ageOn, tenure, tenureLabel, todayJst } from "@/lib/employees";
 
 type Phase = "loading" | "login" | "ready" | "error";
-type Form = { name: string; base: string; hired: string; address: string; birth: string; gender: string; position: string };
-const EMPTY: Form = { name: "", base: "", hired: "", address: "", birth: "", gender: "", position: "なし" };
+type Form = { name: string; base: string; hired: string; address: string; birth: string; gender: string; position: string; store: string };
+const EMPTY: Form = { name: "", base: "", hired: "", address: "", birth: "", gender: "", position: "なし", store: "" };
+type StoreOpt = { id: string; name: string; hidden?: boolean };
 const yen = (n: number) => Math.round(n).toLocaleString("ja-JP");
-const toForm = (e: Employee): Form => ({ name: e.name, base: String(e.base), hired: e.hired, address: e.address, birth: e.birth ?? "", gender: e.gender, position: e.position });
+const toForm = (e: Employee): Form => ({ name: e.name, base: String(e.base), hired: e.hired, address: e.address, birth: e.birth ?? "", gender: e.gender, position: e.position, store: e.store ?? "" });
 const toBody = (f: Form) => ({ ...f, base: f.base === "" ? NaN : Number(f.base.normalize("NFKC").replace(/[,\s]/g, "")) });
 const POS_ORDER: Record<string, number> = { 店長: 0, 副店長: 1, なし: 2 };
-type Sort = "created" | "position" | "tenure" | "base" | "gross";
+type Sort = "created" | "store" | "position" | "tenure" | "base" | "gross";
 
 /** 社員の入力欄（追加と編集で共通） */
-function Fields({ f, set, errs }: { f: Form; set: (f: Form) => void; errs: Record<string, string> }) {
+function Fields({ f, set, errs, stores }: { f: Form; set: (f: Form) => void; errs: Record<string, string>; stores: StoreOpt[] }) {
   const t = f.hired ? tenureLabel(f.hired) : "";
   const E = ({ k }: { k: string }) => (errs[k] ? <span className="ferr">{errs[k]}</span> : null);
   return (
     <div className="emp-form">
       <label>氏名<input type="text" maxLength={30} value={f.name} onChange={(e) => set({ ...f, name: e.target.value })} /><E k="name" /></label>
+      <label>在籍店舗<select value={f.store} onChange={(e) => set({ ...f, store: e.target.value })}>
+        <option value="">選んでください</option>
+        {stores.filter((s) => !s.hidden || s.id === f.store).map((s) => <option key={s.id} value={s.id}>{s.name}{s.hidden ? "（非表示中）" : ""}</option>)}
+        {f.store && !stores.some((s) => s.id === f.store) && <option value={f.store}>{f.store}（見つからない店舗）</option>}
+      </select><E k="store" /></label>
       <label>役職<select value={f.position} onChange={(e) => set({ ...f, position: e.target.value })}>{POSITIONS.map((p) => <option key={p} value={p}>{p === "なし" ? "なし（一般社員）" : p}</option>)}</select><E k="position" /></label>
       <label>基本給（月額・円）<input type="text" inputMode="numeric" value={f.base} onChange={(e) => set({ ...f, base: e.target.value })} placeholder="250000" /><E k="base" /></label>
       <label>入社日<input type="date" max={todayJst()} value={f.hired} onChange={(e) => set({ ...f, hired: e.target.value })} />
@@ -102,6 +109,8 @@ export default function EmployeesPage() {
   const [sim, setSim] = useState<string[] | null>(null), [tSim, setTSim] = useState<string[] | null>(null); // 似た名前の注意（社員・手当）
   const [tDel, setTDel] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [stores, setStores] = useState<StoreOpt[]>([]); // 在籍店舗の選択肢
+  const storeName = useCallback((id?: string) => stores.find((s) => s.id === id)?.name ?? (id || "–"), [stores]);
   const toLogin = useCallback(() => setPhase("login"), []);
 
   const load = useCallback(async () => {
@@ -111,6 +120,7 @@ export default function EmployeesPage() {
       if (!r.ok) { setPhase("error"); return; }
       const j = (await r.json()) as { employees: Employee[]; allowTypes?: AllowanceType[] };
       setList(j.employees); setTypes(j.allowTypes ?? []);
+      fetch("/api/admin/stores", { cache: "no-store", credentials: "same-origin" }).then(async (s) => { if (s.ok) setStores(((await s.json()) as { stores: StoreOpt[] }).stores); }).catch(() => {});
       setPhase("ready");
     } catch { setPhase("error"); }
   }, []);
@@ -216,12 +226,13 @@ export default function EmployeesPage() {
 
   const sorted = useMemo(() => {
     const L = [...list];
+    if (sort === "store") L.sort((a, b) => storeName(a.store).localeCompare(storeName(b.store), "ja") || POS_ORDER[a.position] - POS_ORDER[b.position] || a.createdAt - b.createdAt);
     if (sort === "position") L.sort((a, b) => POS_ORDER[a.position] - POS_ORDER[b.position] || a.createdAt - b.createdAt);
     if (sort === "tenure") L.sort((a, b) => a.hired.localeCompare(b.hired));
     if (sort === "base") L.sort((a, b) => b.base - a.base);
     if (sort === "gross") L.sort((a, b) => grossPay(b, types) - grossPay(a, types));
     return L;
-  }, [list, sort, types]);
+  }, [list, sort, types, storeName]);
   const total = list.reduce((q, e) => q + grossPay(e, types), 0), totalBase = list.reduce((q, e) => q + e.base, 0);
   const avgMonths = list.length ? list.reduce((q, e) => q + tenure(e.hired).months, 0) / list.length : 0;
   const count = (p: string) => list.filter((e) => e.position === p).length;
@@ -247,7 +258,7 @@ export default function EmployeesPage() {
           <h2>社員一覧（{list.length}）</h2>
           <label className="inline">並び順
             <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-              <option value="created">登録順</option><option value="position">役職順</option><option value="tenure">勤続年数が長い順</option><option value="gross">総支給が高い順</option><option value="base">基本給が高い順</option>
+              <option value="created">登録順</option><option value="store">在籍店舗順</option><option value="position">役職順</option><option value="tenure">勤続年数が長い順</option><option value="gross">総支給が高い順</option><option value="base">基本給が高い順</option>
             </select>
           </label>
         </div>
@@ -255,10 +266,11 @@ export default function EmployeesPage() {
         {list.length === 0 ? <p className="sub">社員がまだ登録されていません。下のフォームから追加してください。</p> : (
           <div className="wrap">
             <table className="etable">
-              <thead><tr><th>氏名</th><th>役職</th><th className="num">総支給（月額）</th><th>入社日</th><th>勤続年数</th><th>生年月日</th><th>年齢</th><th>性別</th><th>住所</th><th></th></tr></thead>
+              <thead><tr><th>氏名</th><th>在籍店舗</th><th>役職</th><th className="num">総支給（月額）</th><th>入社日</th><th>勤続年数</th><th>生年月日</th><th>年齢</th><th>性別</th><th>住所</th><th></th></tr></thead>
               <tbody>{sorted.map((e) => (
                 <tr key={e.id}>
                   <td className="nm">{e.name}</td>
+                  <td>{e.store ? storeName(e.store) : <span className="mute" title="編集から在籍店舗を選んでください">未設定</span>}</td>
                   <td>{e.position === "なし" ? <span className="mute">–</span> : <span className={"tag pos-" + (e.position === "店長" ? "m" : "s")}>{e.position}</span>}</td>
                   <td className="num gross">{yen(grossPay(e, types))}円<div className="pk">基本給 {yen(e.base)}円{allowanceTotal(e, types) ? ` ＋ 手当 ${yen(allowanceTotal(e, types))}円` : ""}</div></td>
                   <td>{e.hired.replace(/-/g, "/")}</td>
@@ -318,17 +330,19 @@ export default function EmployeesPage() {
 
       <section>
         <h2>社員を追加</h2>
-        <Fields f={form} set={(f) => { if (f.name !== form.name) setSim(null); setForm(f); setMsg(""); }} errs={errs} />
+        <Fields stores={stores} f={form} set={(f) => { if (f.name !== form.name) setSim(null); setForm(f); setMsg(""); }} errs={errs} />
         <SimilarWarn what="社員" names={sim} onGo={() => void add(true)} onCancel={() => setSim(null)} />
         <div className="tools"><button className="primary" disabled={busy || !!sim} onClick={() => void add()}>追加</button></div>
         <p className="note">勤続年数は入社日から、年齢は生年月日から、今日の時点で自動で計算します。ここで登録した社員は、各店舗の日計表の「社員勤怠」の＋から選んで追加でき、給与はこの基本給を使います（手当は日計表の人件費には入りません）。手当は「手当」で用意し、社員一覧の「詳細・手当」で社員ごとに選びます。住所・年齢・性別などの個人情報は、本部としてログインした人だけが見られます。</p>
       </section>
 
+      <PayrollPanel list={sorted} types={types} storeName={storeName} onUnauthorized={toLogin} />
+
       {edit && (
         <div className="emp-back" onClick={() => setEdit(null)}>
           <div className="emp-modal" onClick={(e) => e.stopPropagation()}>
             <h2>社員情報を編集</h2>
-            <Fields f={edit.f} set={(f) => setEdit({ ...edit, f })} errs={edit.errs} />
+            <Fields stores={stores} f={edit.f} set={(f) => setEdit({ ...edit, f })} errs={edit.errs} />
             <div className="tools"><button onClick={() => setEdit(null)}>キャンセル</button><button className="primary" disabled={busy} onClick={saveEdit}>保存</button></div>
           </div>
         </div>

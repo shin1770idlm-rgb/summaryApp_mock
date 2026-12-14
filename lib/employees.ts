@@ -17,6 +17,7 @@ export type Employee = {
   gender: Gender;    // 性別
   position: Position; // 役職
   allow?: EmpAllowance[];   // 支給している手当（用意している手当のID と、その社員の月額）
+  store?: string;          // 在籍店舗の店舗ID（在籍店舗を追加する前に登録した社員にはない）
   createdAt: number;
 };
 /** 用意している手当（会社共通）。amount は標準の月額（社員に付けるときの初期値） */
@@ -60,6 +61,28 @@ export function checkEmpAllowances(v: unknown): EmpAllowance[] | null {
   return out;
 }
 export type EmployeeInput = Omit<Employee, "id" | "createdAt">;
+/** 店舗ID の形（lib/server/stores.ts の ID_RE と同じ） */
+const STORE_ID = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
+
+/* ===== 月ごとの給与計算：登録手当以外の支給（インセンティブなど） ===== */
+/** その月だけの支給・控除（インセンティブ・調整など）。amount はマイナスも可（控除・差し引き） */
+export type PayExtra = { name: string; amount: number };
+export const EXTRA_SUGGEST = ["インセンティブ", "売上達成賞与", "残業手当", "休日出勤手当", "交通費（実費）", "調整", "控除"];
+/** その月の追加の支給を確かめて整える（20件まで。名前は20文字まで、金額は −10,000,000〜10,000,000 円の整数） */
+export function checkPayExtras(v: unknown): { ok: true; value: PayExtra[] } | { ok: false; error: string } {
+  if (!Array.isArray(v) || v.length > 20) return { ok: false, error: "追加の支給は20件までにしてください。" };
+  const out: PayExtra[] = [];
+  for (const x of v) {
+    const r = (x ?? {}) as Record<string, unknown>;
+    const name = typeof r.name === "string" ? r.name.trim() : "";
+    const n = typeof r.amount === "number" ? r.amount : typeof r.amount === "string" && r.amount.trim() !== "" ? Number(r.amount.normalize("NFKC").replace(/[,\s円¥]/g, "").replace(/^[−ー－]/, "-")) : NaN;
+    if (!name || name.length > 20) return { ok: false, error: "項目名を入力してください（20文字まで）。" };
+    if (!Number.isInteger(n) || Math.abs(n) > 10_000_000) return { ok: false, error: `${name}：金額は −10,000,000〜10,000,000 円の整数で入力してください。` };
+    out.push({ name, amount: n });
+  }
+  return { ok: true, value: out };
+}
+export const extrasTotal = (L: PayExtra[] | undefined) => (L ?? []).reduce((q, x) => q + x.amount, 0);
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const validDate = (s: string) => {
@@ -83,6 +106,7 @@ export function checkEmployee(b: Record<string, unknown> | null): { ok: true; va
   const numOf = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v.normalize("NFKC").replace(/[,\s]/g, "")) : NaN);
   const base = numOf(b?.base);
   const gender = str("gender") as Gender, position = str("position") as Position;
+  const store = str("store");
   if (!name || name.length > 30) e.name = "氏名を入力してください（30文字まで）。";
   if (!Number.isInteger(base) || base < 0 || base > 10_000_000) e.base = "基本給は0〜10,000,000円の整数で入力してください。";
   if (!validDate(hired)) e.hired = "入社日を正しく入力してください。";
@@ -96,7 +120,8 @@ export function checkEmployee(b: Record<string, unknown> | null): { ok: true; va
   else if (validDate(hired) && hired <= birth) e.hired = "入社日が生年月日より前になっています。";
   if (!GENDERS.includes(gender)) e.gender = "性別を選んでください。";
   if (!POSITIONS.includes(position)) e.position = "役職を選んでください。";
-  return Object.keys(e).length ? { ok: false, errors: e } : { ok: true, value: { name, base, hired, address, birth, age, gender, position } };
+  if (!STORE_ID.test(store)) e.store = "在籍店舗を選んでください。";
+  return Object.keys(e).length ? { ok: false, errors: e } : { ok: true, value: { name, base, hired, address, birth, age, gender, position, store } };
 }
 
 /** 年齢（生年月日から、today の時点の満年齢） */

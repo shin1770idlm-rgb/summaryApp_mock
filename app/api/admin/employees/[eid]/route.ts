@@ -5,6 +5,7 @@ import { redis } from "@/lib/server/redis";
 import { isAdmin } from "@/lib/server/session";
 import { EMP, readEmployee, writeEmployee } from "@/lib/server/employees";
 import { auditReq } from "@/lib/server/audit";
+import { getStore } from "@/lib/server/stores";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,11 +23,12 @@ export async function PUT(req: Request, ctx: Ctx) {
   const r = checkEmployee(await readJson(req));
   if (!r.ok) return json({ error: "invalid", errors: r.errors }, 400);
   try {
+    if (!(await getStore(r.value.store!))) return json({ error: "invalid", errors: { store: "選んだ在籍店舗が見つかりません。" } }, 400);
     const old = await readEmployee(eid);
     if (!old) return json({ error: "not_found" }, 404);
     const emp: Employee = { ...old, ...r.value, id: old.id, createdAt: old.createdAt };
     await writeEmployee(emp);
-    await auditReq(req, "社員情報を変更", `${eid} ${emp.name}${old.base !== emp.base ? `（基本給 ${old.base}→${emp.base}）` : ""}`);
+    await auditReq(req, "社員情報を変更", `${eid} ${emp.name}${old.base !== emp.base ? `（基本給 ${old.base}→${emp.base}）` : ""}${old.store !== emp.store ? `（在籍店舗 ${old.store ?? "未設定"}→${emp.store}）` : ""}`);
     return json({ ok: true, employee: emp });
   } catch { return json({ error: "redis_error" }, 502); }
 }

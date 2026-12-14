@@ -5,6 +5,7 @@ import { redis } from "@/lib/server/redis";
 import { isAdmin } from "@/lib/server/session";
 import { EMP, readAllowanceTypes, readEmployees, writeEmployee } from "@/lib/server/employees";
 import { auditReq } from "@/lib/server/audit";
+import { getStore } from "@/lib/server/stores";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -29,6 +30,7 @@ export async function POST(req: Request) {
   const r = checkEmployee(await readJson(req));
   if (!r.ok) return json({ error: "invalid", errors: r.errors }, 400);
   try {
+    if (!(await getStore(r.value.store!))) return json({ error: "invalid", errors: { store: "選んだ在籍店舗が見つかりません。" } }, 400);
     const n = (await redis(["INCR", EMP + ":seq"])) as number;
     const emp: Employee = { id: "e" + n, ...r.value, createdAt: Date.now() };
     const count = (await redis(["HLEN", EMP])) as number;
