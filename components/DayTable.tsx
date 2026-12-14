@@ -40,8 +40,35 @@ const COL_L1 = 24, COL_L2A = 78, COL_L2B = 46, COL_L2 = COL_L2A + COL_L2B, COL_D
 const wk = (w: number) => (w === 0 ? "sun" : w === 6 ? "sat" : "");
 const okp = (v: number) => (Number.isFinite(v) ? <span className={v >= 1 ? "ok" : "ng"}>{pct(v)}</span> : "–");
 
+/** スマートフォンなど幅の狭い画面か（1日ずつの表示を最初から使う） */
+const narrow = () => { try { return window.matchMedia("(max-width: 700px)").matches; } catch { return false; } };
+
 export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, onVendor, onPerson, onBreak, moveVendor, movePerson, onShift, shiftDays }: Props) {
   const t = c.t, mo = +S.month.split("-")[1], month = S.data[S.month];
+  /**
+   * 1日ずつの表示（スマートフォン向け）。null なら全日を横に並べる。
+   * 1日ずつのときは、選んだ日の列だけを画面の幅いっぱいに出し、表の中の縦スクロールもなくす（入力中に画面が動かないように）
+   */
+  const [one, setOne] = useState<number | null>(null);
+  const days = c.rows.map((r) => r.d);
+  const last = days[days.length - 1] ?? 1;
+  const today = () => { const n = new Date(); const ym = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; return ym === S.month ? n.getDate() : 1; };
+  useEffect(() => { if (narrow()) setOne(today()); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  /**
+   * iPhone・iPad では、文字の小さい入力欄を押すと画面が自動で拡大され、表示位置がずれる。
+   * 日計表を開いている間だけ自動の拡大を止める（指での拡大・縮小はそのまま使えます）
+   */
+  useEffect(() => {
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const m = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    if (!ios || !m) return;
+    const before = m.content;
+    if (!/maximum-scale/.test(before)) m.content = before + ", maximum-scale=1";
+    return () => { m.content = before; };
+  }, []);
+  useEffect(() => { setOne((d) => (d == null ? d : Math.min(Math.max(d, 1), last))); }, [last]);
+  const shown = one == null ? c.rows : c.rows.filter((r) => r.d === one);
+  const goDay = (d: number) => setOne(Math.min(Math.max(d, 1), last));
   const x = (r: any, k: string) => +r.a[k] || 0; // eslint-disable-line @typescript-eslint/no-explicit-any
   const sumKey = (k: string) => c.rows.reduce((s, r) => s + (+r.a[k] || 0), 0);
 
@@ -239,8 +266,8 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
 
   const head = (label: string, cell: (r: any) => ReactNode, isDate = true, cls?: string) => ( // eslint-disable-line @typescript-eslint/no-explicit-any
     <tr className={cls}><th colSpan={3} className={isDate ? "dh" : undefined}>{label}</th>
-      {c.rows.map((r) => <th key={r.d} className={(isDate ? "dh " : "") + wk(r.w)}>{cell(r)}</th>)}
-      <th className="tot">{label === "日付" ? "月合計" : ""}</th></tr>
+      {shown.map((r) => <th key={r.d} className={(isDate ? "dh " : "") + wk(r.w)}>{cell(r)}</th>)}
+      {one == null && <th className="tot">{label === "日付" ? "月合計" : ""}</th>}</tr>
   );
 
   // 表の上にも横スクロールバーを出す（下のバーと同期）
@@ -255,7 +282,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
     ro.observe(el);
     setW(el.scrollWidth);
     return () => ro.disconnect();
-  }, []);
+  }, [one]);
   /**
    * Enter で、同じ日の次の入力欄（下の行）へ移る。Shift+Enter で前の入力欄へ。
    * 日本語入力の変換を確定する Enter では動かない
@@ -281,15 +308,33 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
   };
 
   return (
-    <div className="tblbox">
-      <div className="topscroll" ref={topRef} onScroll={sync("top")}><div style={{ width: w, height: 1 }} /></div>
+    <div className={"tblbox" + (one != null ? " oneday" : "")}>
+      <div className="dt-mode">
+        {one != null ? (
+          <div className="dt-days" role="group" aria-label="表示する日">
+            <button type="button" className="dt-step" onClick={() => goDay(one - 1)} disabled={one <= 1} aria-label="前の日">◀</button>
+            <select value={one} onChange={(e) => goDay(+e.target.value)} aria-label="日付">
+              {c.rows.map((r) => <option key={r.d} value={r.d}>{mo}/{r.d}（{DOW[r.w]}）{r.cl ? " 休" : ""}</option>)}
+            </select>
+            <button type="button" className="dt-step" onClick={() => goDay(one + 1)} disabled={one >= last} aria-label="次の日">▶</button>
+          </div>
+        ) : <span className="dt-hint">全日を横に並べて表示しています</span>}
+        <button type="button" className="dt-toggle" onClick={() => setOne(one == null ? today() : null)}>{one == null ? "1日ずつ表示" : "全日表示"}</button>
+      </div>
+      {one == null && <div className="topscroll" ref={topRef} onScroll={sync("top")}><div style={{ width: w, height: 1 }} /></div>}
       <div className="wrap" ref={botRef} onScroll={sync("bot")}>
-        <table ref={tblRef} onKeyDown={onEnter} style={{ tableLayout: "fixed", width: COL_L1 + COL_L2 + COL_DAY * c.rows.length + COL_TOT }}>
-          <colgroup>
-            <col style={{ width: COL_L1 }} /><col style={{ width: COL_L2A }} /><col style={{ width: COL_L2B }} />
-            {c.rows.map((r) => <col key={r.d} style={{ width: COL_DAY }} />)}
-            <col style={{ width: COL_TOT }} />
-          </colgroup>
+        <table ref={tblRef} onKeyDown={onEnter} style={{ tableLayout: "fixed", width: one != null ? "100%" : COL_L1 + COL_L2 + COL_DAY * c.rows.length + COL_TOT }}>
+          {one != null ? (
+            <colgroup>
+              <col style={{ width: 24 }} /><col style={{ width: "25%" }} /><col style={{ width: "19%" }} /><col />
+            </colgroup>
+          ) : (
+            <colgroup>
+              <col style={{ width: COL_L1 }} /><col style={{ width: COL_L2A }} /><col style={{ width: COL_L2B }} />
+              {c.rows.map((r) => <col key={r.d} style={{ width: COL_DAY }} />)}
+              <col style={{ width: COL_TOT }} />
+            </colgroup>
+          )}
           <thead>
             {head("日付", (r) => `${mo}/${r.d}`, true, "hd1")}
             {head("曜日", (r) => DOW[r.w], true, "hd2")}
@@ -303,7 +348,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
           <tbody>
             {rows.map((s, i) =>
               s.sp ? (
-                <tr key={i} className="sp"><th colSpan={c.rows.length + 4} /></tr>
+                <tr key={i} className="sp"><th colSpan={shown.length + (one == null ? 4 : 3)} /></tr>
               ) : (
                 <tr key={i} className={[s.g ? "grp" : "", s.bk ? "bk bk-" + s.bk : ""].filter(Boolean).join(" ") || undefined}>
                   {s.l2 !== undefined ? (
@@ -315,8 +360,8 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
                   ) : (
                     <th colSpan={3}>{s.label}</th>
                   )}
-                  {c.rows.map((r) => <td key={r.d} data-d={r.d} className={wk(r.w)}>{s.cell?.(r)}</td>)}
-                  <td className="tot">{s.tot}</td>
+                  {shown.map((r) => <td key={r.d} data-d={r.d} className={wk(r.w)}>{s.cell?.(r)}</td>)}
+                  {one == null && <td className="tot">{s.tot}</td>}
                 </tr>
               ),
             )}
