@@ -15,7 +15,18 @@ export const ERR: Record<string, string> = {
 };
 
 /**
- * 請求金額の入力欄と「請求なし」ボタン。入力中は文字のまま持ち、欄を離れたとき（Enter）に保存する。
+ * Enter で、画面の中の次の金額の入力欄（次の行）へ移る。Shift+Enter で前の行へ。最後の行では入力欄から離れる。
+ * 移る前の欄は、離れたときに保存される（日本語入力の変換を確定する Enter では動かない）
+ */
+function moveAmt(el: HTMLInputElement, dir: 1 | -1) {
+  const scope = el.closest("main") ?? document;
+  const list = Array.from(scope.querySelectorAll<HTMLInputElement>("input[data-amt]")).filter((x) => !x.disabled && x.offsetParent !== null);
+  const next = list[list.indexOf(el) + dir];
+  if (next) { next.focus(); next.scrollIntoView({ block: "nearest" }); } else el.blur();
+}
+
+/**
+ * 請求金額の入力欄と「請求なし」ボタン。入力中は文字のまま持ち、欄を離れたとき（Enter で次の行へ移ったときも）に保存する。
  * 「請求なし」にすると金額は消え、欄には「請求なし」と出る。金額を入れると「請求なし」は外れる
  */
 export function AmountInput({ value, none, onSave, onNone, state, label = "請求金額（円）", noNone }: {
@@ -31,9 +42,12 @@ export function AmountInput({ value, none, onSave, onNone, state, label = "請�
   };
   return (
     <span className={"amt" + (none ? " is-none" : "")}>
-      <input type="text" inputMode="numeric" value={shown} placeholder={none ? "請求なし" : "未入力"} aria-label={label}
-        onFocus={() => setDraft(none || value === null ? "" : String(value))} onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { setDraft(null); (e.target as HTMLInputElement).blur(); } }} />
+      <input type="text" inputMode="numeric" value={shown} placeholder={none ? "請求なし" : "未入力"} aria-label={label} data-amt="" enterKeyHint="next"
+        onFocus={(e) => { setDraft(none || value === null ? "" : String(value)); const el = e.currentTarget; setTimeout(() => el.select(), 0); }} onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit} onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); moveAmt(e.currentTarget, e.shiftKey ? -1 : 1); }
+          if (e.key === "Escape") { setDraft(null); (e.target as HTMLInputElement).blur(); }
+        }} />
       {!noNone && <button type="button" className={"nobill" + (none ? " on" : "")} aria-pressed={none} title={none ? "「請求なし」を取り消して、未入力に戻します" : "この月は請求がない（0円）として入力済みにします"}
         onClick={() => onNone(!none)}>{none ? "請求なし ✓" : "請求なし"}</button>}
       <span className={"st st-" + (state ?? "")}>{state === "saving" ? "保存中…" : state === "saved" ? "保存済み" : state === "error" ? "失敗" : ""}</span>

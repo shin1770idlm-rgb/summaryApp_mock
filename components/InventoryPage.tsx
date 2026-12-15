@@ -65,7 +65,37 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
   const saveSort = (k: SortKey[]) => { setSortKeys(k); try { localStorage.setItem(sortKeyLS, JSON.stringify(k)); } catch { /* 保存できなくても並び替えはできる */ } };
   const setPrimary = (k: SortKey) => saveSort([k, ...sortKeys.filter((x) => x !== k)]);
   const moveSort = (i: number, d: number) => { const L = [...sortKeys], j = i + d; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; saveSort(L); };
-  const items = useMemo(() => sortItems(S.items, sortKeys, ingCats, ITEM_CATS), [S.items, sortKeys, ingCats]);
+  /* ----- 自由な順番（店舗で共通。品目の並びをそのまま使う）。店長・本部が「並べ替え」で ▲ ▼ やドラッグで動かす ----- */
+  const custom = S.stockOrder === "custom";
+  const items = useMemo(() => (custom ? S.items : sortItems(S.items, sortKeys, ingCats, ITEM_CATS)), [custom, S.items, sortKeys, ingCats]);
+  const [arrange, setArrange] = useState(false); // 並べ替え中（▲ ▼ を出す）
+  const [dragId, setDragId] = useState<number | null>(null);
+  /** 品目の並び（保存される配列）を、ids の順にそろえる */
+  const reorderBy = (d: State, ids: number[]) => { const pos = new Map(ids.map((x, i) => [x, i])); d.items.sort((a, b) => (pos.get(a.id) ?? 1e9) - (pos.get(b.id) ?? 1e9)); };
+  /** 並び方を選ぶ。「自由な順番」を初めて選んだときは、今の並びをそのまま自由な順番の始まりにする */
+  const chooseOrder = (v: string) => {
+    if (v === "custom") {
+      const ids = items.map((x) => x.id);
+      update((d) => { if (d.stockOrder !== "keys") reorderBy(d, ids); d.stockOrder = "custom"; });
+      return;
+    }
+    if (custom) update((d) => { d.stockOrder = "keys"; });
+    setArrange(false);
+    setPrimary(v as SortKey);
+  };
+  /** 自由な順番を、条件（分類ごと・業者ごと…）で並べ直してから、細かく直せるようにする */
+  const resortCustom = (k: SortKey) => {
+    if (!window.confirm(`今の自由な順番を、「${SORT_LABEL[k]}」で並べ直します。よろしいですか？`)) return;
+    const ids = sortItems(S.items, [k, ...SORT_KEYS.filter((x) => x !== k)], ingCats, ITEM_CATS).map((x) => x.id);
+    update((d) => reorderBy(d, ids));
+  };
+  /** 品目を to 番目（0から）へ動かす */
+  const moveItem = (iid: number, to: number) => update((d) => {
+    const i = d.items.findIndex((x) => x.id === iid);
+    if (i < 0) return;
+    const [x] = d.items.splice(i, 1);
+    d.items.splice(Math.max(0, Math.min(to, d.items.length)), 0, x);
+  });
 
   /* ----- 棚卸の入力 ----- */
   const counts = S.data[S.month]?.stock?.counts[countDay] ?? {};
@@ -144,21 +174,42 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
           </div>
           <div className="sortbar">
             <label className="inline">並び順
-              <select value={sortKeys[0]} onChange={(e) => setPrimary(e.target.value as SortKey)}>{SORT_KEYS.map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}</select>
+              <select value={custom ? "custom" : sortKeys[0]} onChange={(e) => chooseOrder(e.target.value)} disabled={custom && !full} title={custom && !full ? "自由な順番は、店長が決めています" : undefined}>
+                {(full || custom) && <option value="custom">自由な順番（店舗で共通）</option>}
+                {SORT_KEYS.map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
+              </select>
             </label>
-            <div className="sortchips" aria-label="並び替えの優先順">{sortKeys.map((k, i) => (
+            {custom ? (full && <div className="arr-tools">
+              <button className={arrange ? "primary" : ""} aria-pressed={arrange} onClick={() => setArrange(!arrange)}>{arrange ? "並べ替えを終える" : "↕ 並べ替える"}</button>
+              {arrange && <label className="inline">条件で並べ直す
+                <select value="" onChange={(e) => e.target.value && resortCustom(e.target.value as SortKey)}><option value="">選ぶ…</option>{SORT_KEYS.map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}</select>
+              </label>}
+            </div>) : <div className="sortchips" aria-label="並び替えの優先順">{sortKeys.map((k, i) => (
               <span key={k} className={"sortchip" + (i === 0 ? " on" : "")}>
                 <button aria-label={`${SORT_LABEL[k]}の優先を上げる`} disabled={i === 0} onClick={() => moveSort(i, -1)}>←</button>
                 <b>{i + 1}</b>{SORT_LABEL[k]}
                 <button aria-label={`${SORT_LABEL[k]}の優先を下げる`} disabled={i === sortKeys.length - 1} onClick={() => moveSort(i, 1)}>→</button>
               </span>
-            ))}</div>
+            ))}</div>}
           </div>
-          <div className="stgrid">{items.map((it, idx) => { const prev = lastCount(S, it.id, here); const v = counts[it.id];
-            const gk = sortKeys[0], g = groupOf(gk, it), newGroup = gk !== "name" && (idx === 0 || groupOf(gk, items[idx - 1]) !== g);
+          {custom && arrange && <p className="note arr-note">▲ ▼ で1つずつ、「⤒先頭」「⤓末尾」で端へ動かせます。パソコンでは品目を押したまま動かして（ドラッグして）入れ替えることもできます。並べ替えた順番はすぐ保存され、この店舗の全員の棚卸と、本部の棚卸表（PDF）に使われます。</p>}
+          <div className={"stgrid" + (custom && arrange ? " arranging" : "")}>{items.map((it, idx) => { const prev = lastCount(S, it.id, here); const v = counts[it.id];
+            const gk = sortKeys[0], g = groupOf(gk, it), newGroup = !custom && gk !== "name" && (idx === 0 || groupOf(gk, items[idx - 1]) !== g);
             const ng = newGroup ? items.filter((x) => groupOf(gk, x) === g).length : 0;
             return [newGroup && <div key={"g" + it.id} className="stgh">{g}<span>{ng}品目</span></div>, (
-            <div key={it.id} className={"stc" + (v !== undefined ? " done" : "")}>
+            <div key={it.id} className={"stc" + (v !== undefined ? " done" : "") + (dragId === it.id ? " dragging" : "")}
+              draggable={custom && arrange} onDragStart={(e) => { setDragId(it.id); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => setDragId(null)}
+              onDragOver={(e) => { if (custom && arrange && dragId !== null) e.preventDefault(); }}
+              onDrop={(e) => { e.preventDefault(); if (dragId !== null && dragId !== it.id) moveItem(dragId, S.items.findIndex((x) => x.id === it.id)); setDragId(null); }}>
+              {custom && arrange && (
+                <div className="arr">
+                  <span className="arr-no">{idx + 1}</span>
+                  <button aria-label={`${it.n}を上へ`} disabled={idx === 0} onClick={() => moveItem(it.id, idx - 1)}>▲</button>
+                  <button aria-label={`${it.n}を下へ`} disabled={idx === items.length - 1} onClick={() => moveItem(it.id, idx + 1)}>▼</button>
+                  <button className="arr-end" aria-label={`${it.n}を先頭へ`} title="先頭へ" disabled={idx === 0} onClick={() => moveItem(it.id, 0)}>⤒先頭</button>
+                  <button className="arr-end" aria-label={`${it.n}を末尾へ`} title="末尾へ" disabled={idx === items.length - 1} onClick={() => moveItem(it.id, items.length - 1)}>⤓末尾</button>
+                </div>
+              )}
               <div className="stn">
                 <div className="nm">{it.n || "（名前なし）"}</div>
                 <div className="stm"><span className="nw">前回 {prev ? `${fmtDate(prev.date)} ${fmtQty(prev.qty)}${it.unit}` : "–"}</span></div>

@@ -1698,3 +1698,12 @@ main.full{max-width:none}
 .yrtable td.c.pick:hover,.yrtable td.c.pick:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .acc-open{background:none;border:0;padding:0;margin:0;color:var(--acc);font-weight:700;text-align:left;cursor:pointer;text-decoration:underline;text-underline-offset:3px;font-size:inherit}
 .acd-tbl td:first-child{position:static;border-right:0;min-width:0;padding-right:4px;text-align:left}
+/* 棚卸：自由な順番の並べ替え */
+.arr-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.arr-note{margin:4px 0 8px}
+.stgrid.arranging .stc{flex-wrap:wrap;cursor:grab;border-style:dashed}
+.stgrid.arranging .stc.dragging{opacity:.45}
+.stc .arr{display:flex;align-items:center;gap:4px;width:100%;margin:0 0 6px;padding-bottom:6px;border-bottom:1px dashed var(--line)}
+.stc .arr button{padding:3px 7px;font-size:12px;min-width:30px;white-space:nowrap}
+.stc .arr .arr-end{font-size:11px;padding:3px 5px}
+.stc .arr .arr-no{font-weight:700;color:var(--acc);min-width:26px;font-size:13px}

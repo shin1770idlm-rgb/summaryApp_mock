@@ -159,7 +159,8 @@ export function stockSheet(S: State, month: string) {
     lines.push({ id: it.id, cat: it.cat, name: it.n || "（名前なし）", vendor: it.vendor, unit: it.unit, price: it.price || 0, qty, value: qty * (it.price || 0), day: d });
   });
   const order = (c: string) => { const i = ITEM_CATS.indexOf(c); return i < 0 ? 99 : i; };
-  lines.sort((a, b) => order(a.cat) - order(b.cat) || a.name.localeCompare(b.name, "ja"));
+  // 棚卸の並びを「自由な順番」にしている店舗は、その順番のまま（それ以外は分類 → 品目名の順）
+  if (S.stockOrder !== "custom") lines.sort((a, b) => order(a.cat) - order(b.cat) || a.name.localeCompare(b.name, "ja"));
   const byCat: Record<string, { n: number; value: number }> = {};
   lines.forEach((l) => { const q = (byCat[l.cat] ??= { n: 0, value: 0 }); q.n++; q.value += l.value; });
   return { lines, byCat, total: lines.reduce((q, l) => q + l.value, 0), days: days.slice().sort((a, b) => a - b), uncounted: S.items.length - lines.length };

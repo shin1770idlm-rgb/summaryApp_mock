@@ -36,6 +36,7 @@ export type State = {
   minH: number; maxOT: number; maxMOT: number; otRate: number; holPay: number; holiday: number;
   staffs: Person[]; parts: Person[]; pw: string;
   items: Item[];
+  stockOrder?: "custom" | "keys";        // 棚卸表の並び：custom＝自由な順番（items の並びのまま。店舗の全員で共通）、keys＝条件で並べる（自由な順番を一度使ったことがある）、なし＝条件で並べる
   duties: { name: string; c: number }[]; // シフトのポジション（c は色の番号 0〜9）
   order?: string[];                      // シフト表の並び順（"s1", "p2" …）
   mt?: Record<string, MonthTarget>;      // 月ごとの目標（"YYYY-MM" → 売上・来客・客単価）。ない月は salesT・custT・unitT を使う
