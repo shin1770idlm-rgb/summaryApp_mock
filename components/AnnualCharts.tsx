@@ -40,7 +40,7 @@ function LineChart({ title, labels, series, fmt, axisFmt, zero = true, extra, en
     <figure className="chart">
       <figcaption>{title}</figcaption>
       {series.length > 1 && <div className="legend">{series.map((s) => <span key={s.name}>{s.dash ? <i className="dash" style={{ borderColor: s.color }} /> : <i style={{ background: s.color }} />}{s.name}</span>)}</div>}
-      <div className="plot" onMouseLeave={() => setHi(null)}>
+      <div className="plot-x"><div className="plot" onMouseLeave={() => setHi(null)}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title}>
           {tk.map((v) => <g key={v}><line className={"gl" + (v === 0 ? " zero" : "")} x1={L} x2={W - R} y1={y(v)} y2={y(v)} /><text className="ax" x={L - 6} y={y(v) + 4} textAnchor="end">{axisFmt(v)}</text></g>)}
           {labels.map((m, i) => <text key={m} className="ax" x={x(i)} y={H - 8} textAnchor="middle">{m}</text>)}
@@ -57,7 +57,7 @@ function LineChart({ title, labels, series, fmt, axisFmt, zero = true, extra, en
             {extra?.[hi] && <div className="ex">{extra[hi]}</div>}
           </div>
         )}
-      </div>
+      </div></div>
     </figure>
   );
 }

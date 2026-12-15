@@ -473,7 +473,7 @@ main.sx.narrow{max-width:560px}
 .atable td.acc-vn{font-weight:700}
 .atable td.num{text-align:right;font-variant-numeric:tabular-nums}
 .atable td.b{font-weight:700}
-.atable tr.empty td{background:color-mix(in srgb,var(--ng) 6%,transparent)}
+.atable tr.empty td{background:color-mix(in srgb,var(--ng) 6%,var(--card))}
 .atable tfoot td{font-weight:700;border-top:2px solid var(--line);text-align:right}
 .atable.acc-sum{table-layout:auto;margin:0 auto}
 .atable .amt{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -557,7 +557,7 @@ section > h2{line-height:1.4}
 .acc .tabs{margin-bottom:14px}
 .ctable{min-width:860px}
 .atable col.c-num{width:130px}.atable col.c-st{width:90px}
-.atable tr.diff td{background:color-mix(in srgb,var(--ng) 9%,transparent)}
+.atable tr.diff td{background:color-mix(in srgb,var(--ng) 9%,var(--card))}
 .atable .pk{font-size:11px;color:var(--mute);font-weight:400}
 .atable td .ok{color:var(--ok);font-weight:700}.atable td .ng{color:var(--ng)}.atable td .b{font-weight:700}
 .acc-bar select{min-width:9.5em}
@@ -597,7 +597,7 @@ section > h2{line-height:1.4}
 .ingtag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:11px;background:color-mix(in srgb,var(--acc) 12%,transparent);color:var(--ink);border:1px solid var(--line);vertical-align:middle;white-space:nowrap}
 .ingnote{margin-top:3px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ingnote .ingtag{margin-left:0}
 .warn-s{font-size:12px;color:#b91c1c}
-.itable tr.linked td{background:color-mix(in srgb,var(--line) 18%,transparent)}
+.itable tr.linked td{background:color-mix(in srgb,var(--line) 18%,var(--card))}
 .ingpick{border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}
 /* 棚卸：品目を複数列に並べる（画面の幅いっぱいまで列を増やす） */
 main.full{max-width:none}
@@ -726,7 +726,7 @@ main.full{max-width:none}
 .allowmx th,.allowmx td{padding:5px 10px;white-space:nowrap;font-size:13px}
 .allowmx td{text-align:center}
 .allowmx td.nm{text-align:left;font-weight:600}
-.allowmx td.on{background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.allowmx td.on{background:color-mix(in srgb,var(--acc) 8%,var(--card))}
 .allowmx label.ck{display:inline-flex;margin:0;vertical-align:middle}.allowmx label.ck input{width:auto;margin:0}
 .allowmx input.amt{width:84px;margin:0 0 0 6px;padding:3px 6px;text-align:right;vertical-align:middle}
 /* 社員一覧の表 */
@@ -787,18 +787,18 @@ main.full{max-width:none}
 .yr-sum .ng{color:#b91c1c;font-weight:700}.yr-sum .ok{color:#15803d}
 .yrtable{border-collapse:collapse;width:100%;min-width:1100px;font-size:12px}
 .yrtable th,.yrtable td{border:1px solid var(--line);padding:4px 5px;white-space:nowrap}
-.yrtable th{font-weight:600;background:color-mix(in srgb,var(--line) 30%,transparent)}
+.yrtable th{font-weight:600;background:color-mix(in srgb,var(--line) 30%,var(--card))}
 .yrtable th a{color:inherit}
-.yrtable th.cur{background:color-mix(in srgb,var(--acc) 22%,transparent)}
+.yrtable th.cur{background:color-mix(in srgb,var(--acc) 22%,var(--card))}
 .yrtable .yy{font-size:10px;font-weight:400;color:var(--mute)}
 .yrtable .l{text-align:left}
 .yrtable td.nm{white-space:normal;min-width:110px;font-weight:600}
 .yrtable .kk{display:inline-block;margin-left:4px;font-size:10px;padding:0 4px;border:1px solid var(--line);border-radius:3px}
 .yrtable td.c{text-align:right;font-variant-numeric:tabular-nums;min-width:64px}
-.yrtable td.st-empty{background:color-mix(in srgb,#ef4444 14%,transparent);color:#b91c1c;font-weight:700;text-align:center}
+.yrtable td.st-empty{background:color-mix(in srgb,#ef4444 14%,var(--card));color:#b91c1c;font-weight:700;text-align:center}
 .yrtable td.st-nobill{color:var(--mute);text-align:center}
-.yrtable td.st-diff{background:color-mix(in srgb,#f59e0b 20%,transparent)}
-.yrtable td.st-none{background:color-mix(in srgb,var(--line) 15%,transparent)}
+.yrtable td.st-diff{background:color-mix(in srgb,#f59e0b 20%,var(--card))}
+.yrtable td.st-none{background:color-mix(in srgb,var(--line) 15%,var(--card))}
 .yrtable td .dd{font-size:10px;color:#b45309}
 .yrtable td.tot,.yrtable tfoot th.c{font-weight:700;text-align:right}
 .yrtable tr.gap td{border-top:2px solid var(--mute)}
@@ -860,8 +860,8 @@ main.full{max-width:none}
 .antable td.ok{color:#15803d}.antable td.ng{color:#b91c1c}
 .antable td.none{color:var(--mute);text-align:center}
 .antable tbody tr,.antable tfoot tr{cursor:pointer}
-.antable tr.on td,.antable tr.on th{background:color-mix(in srgb,var(--acc) 14%,transparent)}
-.antable tr.cur td{background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.antable tr.on td,.antable tr.on th{background:color-mix(in srgb,var(--acc) 14%,var(--card))}
+.antable tr.cur td{background:color-mix(in srgb,var(--acc) 8%,var(--card))}
 .antable tfoot th{text-align:right}
 /* 日計表：下の横スクロールバーを出さない（横の移動は上のスクロールバー・Shift＋ホイール・トラックパッドで。縦のスクロールバーは残す） */
 .tblbox .wrap::-webkit-scrollbar{height:0;width:10px}
@@ -933,9 +933,9 @@ main.full{max-width:none}
 .tgp .tg-yoy .lb{color:var(--mute);margin-right:3px}
 .tgp .tg-yoy .tg-d{font-size:10px}
 .tgp .tg-yoy .tg-d small{display:block;margin-left:0}
-.tgp .tg-table td.tg-pm{background:color-mix(in srgb,var(--acc) 4%,transparent)}
+.tgp .tg-table td.tg-pm{background:color-mix(in srgb,var(--acc) 4%,var(--card))}
 .tgp .tg-table td.c{vertical-align:top;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.tgp .tg-table th.tg-in,.tgp .tg-table td.tg-in{background:color-mix(in srgb,var(--acc) 7%,transparent)}
+.tgp .tg-table th.tg-in,.tgp .tg-table td.tg-in{background:color-mix(in srgb,var(--acc) 7%,var(--card))}
 .tgp .tg-table td.tg-in{white-space:nowrap}
 .tgp .tg-table td.tg-in input{width:110px;text-align:right;font-weight:700;padding:4px 6px}
 .tgp .tg-table td.tg-in .u{margin-left:3px;font-size:12px;color:var(--mute)}
@@ -974,7 +974,7 @@ main.full{max-width:none}
 .rmt-table thead .dcol{z-index:3}
 .rmt-table .tot{font-weight:700}
 .rmt-table tr.sun td.dcol{color:#dc2626}.rmt-table tr.sat td.dcol{color:#2563eb}
-.rmt-table tr.cur td{background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.rmt-table tr.cur td{background:color-mix(in srgb,var(--acc) 10%,var(--card))}
 .rmt-table .mute{color:var(--mute)}
 /* シフト表：前半・後半・月合計の勤務時間 */
 .sx .shift th.hh{font-size:11px;line-height:1.2}
@@ -995,11 +995,11 @@ main.full{max-width:none}
 .rmt-cell:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .rmt-cell .mk{display:inline-block;width:14px;margin-right:4px;font-weight:700;text-align:center}
 .rmt-cell small{display:block;font-size:10px;color:var(--mute)}
-.rmt-table td.st-ok,.rmt-table td.st-match{background:color-mix(in srgb,#16a34a 9%,transparent)}
+.rmt-table td.st-ok,.rmt-table td.st-match{background:color-mix(in srgb,#16a34a 9%,var(--card))}
 .rmt-table td.st-ok .mk,.rmt-table td.st-match .mk{color:#15803d}
-.rmt-table td.st-diff{background:color-mix(in srgb,#dc2626 10%,transparent)}
+.rmt-table td.st-diff{background:color-mix(in srgb,#dc2626 10%,var(--card))}
 .rmt-table td.st-diff .mk,.rmt-table td.st-diff small{color:#b91c1c}
-.rmt-table td.st-stale{background:color-mix(in srgb,#f59e0b 14%,transparent)}
+.rmt-table td.st-stale{background:color-mix(in srgb,#f59e0b 14%,var(--card))}
 .rmt-table td.st-stale .mk,.rmt-table td.st-stale small{color:#b45309}
 .rmt-day{font-size:10px;padding:1px 5px;margin-left:6px;vertical-align:1px}
 .rmt-table tfoot tr.rmt-chk th{font-size:11px;font-weight:600}
@@ -1069,10 +1069,10 @@ main.full{max-width:none}
 .hc-table .nt{width:24%;text-align:left;font-size:11px;overflow-wrap:anywhere}
 .hc-table .by{width:72px;font-size:11px}
 .hc-table td.mk.o{color:#15803d;font-weight:700}
-.hc-table td.mk.x,.hc-table td.tp.x{color:#b91c1c;font-weight:700;background:color-mix(in srgb,#dc2626 8%,transparent)}
+.hc-table td.mk.x,.hc-table td.tp.x{color:#b91c1c;font-weight:700;background:color-mix(in srgb,#dc2626 8%,var(--card))}
 .hc-table tbody tr{cursor:pointer}
-.hc-table tbody tr:hover td{background:color-mix(in srgb,var(--acc) 5%,transparent)}
-.hc-table tr.sel td{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.hc-table tbody tr:hover td{background:color-mix(in srgb,var(--acc) 5%,var(--card))}
+.hc-table tr.sel td{background:color-mix(in srgb,var(--acc) 12%,var(--card))}
 .hc-table tr.sun td.d{color:#dc2626}.hc-table tr.sat td.d{color:#2563eb}
 .hc-signbox{display:flex;gap:12px;align-items:center;margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;text-align:left}
 .hc-cfg{text-align:left}
@@ -1115,7 +1115,7 @@ main.full{max-width:none}
 .hc-table thead .d{z-index:3}
 .hc-table tbody tr{cursor:default}
 .hc-table tbody tr:hover td{background:none}
-.hc-table tr.today td{background:color-mix(in srgb,var(--acc) 9%,transparent)}
+.hc-table tr.today td{background:color-mix(in srgb,var(--acc) 9%,var(--card))}
 .hc-table tr.today td.d{background:color-mix(in srgb,var(--acc) 14%,var(--card))}
 .hc-table td.d .dl{display:inline-block;min-width:58px}
 .hc-all{font-size:10px;padding:1px 5px;margin-left:2px;vertical-align:1px}
@@ -1127,7 +1127,7 @@ main.full{max-width:none}
 .hc-mk:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .hc-mk:disabled{cursor:default}
 .hc-table td.mk.o .hc-mk{color:#15803d}
-.hc-table td.mk.x{background:color-mix(in srgb,#dc2626 10%,transparent)}
+.hc-table td.mk.x{background:color-mix(in srgb,#dc2626 10%,var(--card))}
 .hc-table td.mk.x .hc-mk{color:#b91c1c}
 .hc-table td input{box-sizing:border-box;width:100%;min-width:0;border:0;border-radius:0;background:transparent;padding:4px 4px;font-size:12px;height:30px}
 .hc-table td.tp input{text-align:center;font-weight:700}
@@ -1144,7 +1144,7 @@ main.full{max-width:none}
 }
 @media screen and (max-width:1000px){.hc-table{min-width:980px}}
 /* HACCP：記入例の行 */
-.hc-table tr.hc-ex td{background:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--line) 35%,transparent) 6px 7px);color:var(--mute);font-style:italic}
+.hc-table tr.hc-ex td{background:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--line) 35%,var(--card)) 6px 7px);color:var(--mute);font-style:italic}
 .hc-table tr.hc-ex td.mk.o .hc-mk{color:color-mix(in srgb,#15803d 60%,var(--mute))}
 .hc-table tr.hc-ex td.mk.x .hc-mk{color:color-mix(in srgb,#b91c1c 70%,var(--mute))}
 .hc-table tr.hc-ex .hc-mk{cursor:default}
@@ -1660,7 +1660,7 @@ main.full{max-width:none}
 @media(max-width:600px){.tr-sel{width:100%}.tr-sel select{min-width:0;width:100%;max-width:none}.tr .acc-bar label.inline{flex-wrap:wrap}.tr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.tr-kpis .kpi{min-width:0;padding:10px 8px}.tr-kpis .sv{font-size:17px}.tr-kpis .ss{white-space:normal}}
 /* 経理管理：照合の自動チェック（一致で ✓） */
 .chk-ok{display:inline-flex;align-items:center;gap:3px;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok);font-weight:700;font-size:12.5px;white-space:nowrap}
-.ctable tr.match>td{background:color-mix(in srgb,var(--ok) 5%,transparent)}
+.ctable tr.match>td{background:color-mix(in srgb,var(--ok) 5%,var(--card))}
 .yrtable td .ck{display:block;color:var(--ok);font-size:10px;font-weight:700;line-height:1}
 /* 経理：取引先・月の入力と確認のダイアログ */
 .acd{max-width:720px;text-align:left}
@@ -1710,3 +1710,47 @@ main.full{max-width:none}
 /* 並べ替えボタン：パソコン・タブレット（横に並ぶ）は ◀ ▶、スマホ（品目が1列になる幅）は ▲ ▼ */
 .arr-v{display:none}
 @media (max-width:510px){.arr-h{display:none}.arr-v{display:inline}}
+
+/* ===== スマートフォン（幅640px以下）だけの表示調整 =====
+   表は列を詰めて文字が重ならないように「中身の幅」で並べ、入りきらない分は横スクロールにします。
+   グラフは文字が小さくなりすぎないように、幅を保って横スクロールにします。 */
+@media (max-width:640px){
+  /* 表：列幅を中身に合わせる（固定幅で詰めない） */
+  .atable,.atable.auditt,.tgp .tg-table,.yrtable.rmt-table{table-layout:auto;width:auto;min-width:100%}
+  .atable th,.atable td,.yrtable th,.yrtable td,.tgp .tg-table th,.tgp .tg-table td{font-size:12.5px;padding:5px 7px}
+  .atable td,.yrtable td,.tgp .tg-table td,.tgp .tg-table td.c{white-space:nowrap;overflow-wrap:normal}
+  .atable th,.yrtable th,.tgp .tg-table th{white-space:normal;min-width:4.5em;line-height:1.35}
+  /* 1列目（店舗名・日付など）：横スクロールしても左に残る。幅は控えめにして2行まで折り返す */
+  .atable th:first-child,.atable td:first-child,.tgp .tg-table th:first-child,.tgp .tg-table td:first-child{min-width:5.5em;max-width:8.5em;white-space:normal;padding-right:8px}
+  /* 取引先名・内容など文字の多い列は、適度な幅で折り返す */
+  .atable td.acc-vn,.atable th.acc-vn{white-space:normal;min-width:9em;max-width:15em}
+  .atable td.acc-vn *{white-space:normal}
+  .atable.auditt td:first-child{white-space:nowrap;max-width:none}
+  .tgp .tg-table col.c0{width:auto}
+  .tgp .tg-table td.tg-in input{width:96px}
+  /* シフト希望の表：名前の列が1文字ずつ折り返さないように */
+  table.req th:first-child,table.req td:first-child{min-width:5.5em}
+  /* 数字カード：画面幅より広がらないように */
+  .kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+  .kpi{min-width:0}
+  .kpi .ss{white-space:normal}
+  .pv-list{grid-template-columns:minmax(0,1fr)}
+  /* 日計表「月の設定」など：項目名が隣と重ならないよう2列で折り返す */
+  .one{grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}
+  .one label,.cmp label{white-space:normal;line-height:1.35}
+  .one input,.one select{width:100%;font-size:16px}
+  /* 円グラフ：文字が読める大きさを保ち、はみ出す分は横スクロール */
+  .pie{overflow-x:auto}
+  .pie-svg{width:480px;max-width:none;margin:0 auto}
+  /* 年間一覧の折れ線グラフ：同じく幅を保って横スクロール */
+  .chart .plot-x{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .chart .plot-x .plot{min-width:600px}
+}
+
+/* 横スクロールの表で左に残る列（1列目など）：背景は不透明（上の color-mix は var(--card) と混ぜて透けないようにしています）。
+   表の線は横スクロールで一緒に流れてしまうので、残る列の右端の線は影で描いて、後ろを流れる文字と区切ります */
+th:first-child,td:first-child,.rmt-table .dcol,.hc-table .d,.yrtable .l{box-shadow:inset -1px 0 0 var(--line)}
+/* 横スクロールの端で、後ろを流れる文字が残る列の左に1pxはみ出して見えないように、残る位置を1px左にする */
+.wrap th:first-child,.wrap td:first-child,.wrap .rmt-table .dcol,.wrap .yrtable .l{left:-1px}
+.tblbox .wrap th:first-child,.tblbox .wrap td:first-child{left:0}
+.paytable th:first-child,.paytable td:first-child,.emp-list th:first-child,.emp-list td:first-child,.acd-tbl td:first-child{box-shadow:none}
