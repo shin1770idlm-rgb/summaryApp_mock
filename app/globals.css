@@ -1707,3 +1707,6 @@ main.full{max-width:none}
 .stc .arr button{padding:3px 7px;font-size:12px;min-width:30px;white-space:nowrap}
 .stc .arr .arr-end{font-size:11px;padding:3px 5px}
 .stc .arr .arr-no{font-weight:700;color:var(--acc);min-width:26px;font-size:13px}
+/* 並べ替えボタン：パソコン・タブレット（横に並ぶ）は ◀ ▶、スマホ（品目が1列になる幅）は ▲ ▼ */
+.arr-v{display:none}
+@media (max-width:510px){.arr-h{display:none}.arr-v{display:inline}}

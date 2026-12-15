@@ -65,10 +65,10 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
   const saveSort = (k: SortKey[]) => { setSortKeys(k); try { localStorage.setItem(sortKeyLS, JSON.stringify(k)); } catch { /* 保存できなくても並び替えはできる */ } };
   const setPrimary = (k: SortKey) => saveSort([k, ...sortKeys.filter((x) => x !== k)]);
   const moveSort = (i: number, d: number) => { const L = [...sortKeys], j = i + d; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; saveSort(L); };
-  /* ----- 自由な順番（店舗で共通。品目の並びをそのまま使う）。店長・本部が「並べ替え」で ▲ ▼ やドラッグで動かす ----- */
+  /* ----- 自由な順番（店舗で共通。品目の並びをそのまま使う）。店長・本部が「並べ替え」で ◀ ▶ やドラッグで動かす ----- */
   const custom = S.stockOrder === "custom";
   const items = useMemo(() => (custom ? S.items : sortItems(S.items, sortKeys, ingCats, ITEM_CATS)), [custom, S.items, sortKeys, ingCats]);
-  const [arrange, setArrange] = useState(false); // 並べ替え中（▲ ▼ を出す）
+  const [arrange, setArrange] = useState(false); // 並べ替え中（◀ ▶ を出す）
   const [dragId, setDragId] = useState<number | null>(null);
   /** 品目の並び（保存される配列）を、ids の順にそろえる */
   const reorderBy = (d: State, ids: number[]) => { const pos = new Map(ids.map((x, i) => [x, i])); d.items.sort((a, b) => (pos.get(a.id) ?? 1e9) - (pos.get(b.id) ?? 1e9)); };
@@ -192,7 +192,7 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
               </span>
             ))}</div>}
           </div>
-          {custom && arrange && <p className="note arr-note">▲ ▼ で1つずつ、「⤒先頭」「⤓末尾」で端へ動かせます。パソコンでは品目を押したまま動かして（ドラッグして）入れ替えることもできます。並べ替えた順番はすぐ保存され、この店舗の全員の棚卸と、本部の棚卸表（PDF）に使われます。</p>}
+          {custom && arrange && <p className="note arr-note"><span className="arr-h">◀ ▶ で1つ前・1つ後へ、「⇤先頭」「末尾⇥」で端へ</span><span className="arr-v">▲ ▼ で1つ上・1つ下へ、「⤒先頭」「⤓末尾」で端へ</span>動かせます。パソコンでは品目を押したまま動かして（ドラッグして）入れ替えることもできます。並べ替えた順番はすぐ保存され、この店舗の全員の棚卸と、本部の棚卸表（PDF）に使われます。</p>}
           <div className={"stgrid" + (custom && arrange ? " arranging" : "")}>{items.map((it, idx) => { const prev = lastCount(S, it.id, here); const v = counts[it.id];
             const gk = sortKeys[0], g = groupOf(gk, it), newGroup = !custom && gk !== "name" && (idx === 0 || groupOf(gk, items[idx - 1]) !== g);
             const ng = newGroup ? items.filter((x) => groupOf(gk, x) === g).length : 0;
@@ -204,10 +204,10 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
               {custom && arrange && (
                 <div className="arr">
                   <span className="arr-no">{idx + 1}</span>
-                  <button aria-label={`${it.n}を上へ`} disabled={idx === 0} onClick={() => moveItem(it.id, idx - 1)}>▲</button>
-                  <button aria-label={`${it.n}を下へ`} disabled={idx === items.length - 1} onClick={() => moveItem(it.id, idx + 1)}>▼</button>
-                  <button className="arr-end" aria-label={`${it.n}を先頭へ`} title="先頭へ" disabled={idx === 0} onClick={() => moveItem(it.id, 0)}>⤒先頭</button>
-                  <button className="arr-end" aria-label={`${it.n}を末尾へ`} title="末尾へ" disabled={idx === items.length - 1} onClick={() => moveItem(it.id, items.length - 1)}>⤓末尾</button>
+                  <button aria-label={`${it.n}を前へ`} title="前へ" disabled={idx === 0} onClick={() => moveItem(it.id, idx - 1)}><span className="arr-h">◀</span><span className="arr-v">▲</span></button>
+                  <button aria-label={`${it.n}を後ろへ`} title="後ろへ" disabled={idx === items.length - 1} onClick={() => moveItem(it.id, idx + 1)}><span className="arr-h">▶</span><span className="arr-v">▼</span></button>
+                  <button className="arr-end" aria-label={`${it.n}を先頭へ`} title="先頭へ" disabled={idx === 0} onClick={() => moveItem(it.id, 0)}><span className="arr-h">⇤先頭</span><span className="arr-v">⤒先頭</span></button>
+                  <button className="arr-end" aria-label={`${it.n}を末尾へ`} title="末尾へ" disabled={idx === items.length - 1} onClick={() => moveItem(it.id, items.length - 1)}><span className="arr-h">末尾⇥</span><span className="arr-v">⤓末尾</span></button>
                 </div>
               )}
               <div className="stn">
