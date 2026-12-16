@@ -776,9 +776,11 @@ main.full{max-width:none}
 }
 @media print{.stp-page{overflow:visible}}
 /* 操作ログ */
-.atable.auditt{min-width:0}
-.auditt td{font-size:13px;white-space:nowrap}
-.auditt td.acc-vn{white-space:normal}
+/* 操作ログ：列の幅を中身に合わせ（固定幅で詰めない）、長い操作名・内容は折り返して隣の列と重ならないようにする */
+.atable.auditt{min-width:0;table-layout:auto;width:100%}
+.auditt td{font-size:13px;white-space:nowrap;vertical-align:top}
+.auditt td:nth-child(3){white-space:normal;min-width:10em;overflow-wrap:anywhere}
+.auditt td.acc-vn{white-space:normal;min-width:10em;overflow-wrap:anywhere;width:40%}
 .auditt tr.bad td{color:#b91c1c}
 /* 経理管理：入力確認（年間） */
 .yrnav{display:inline-flex;align-items:center;gap:8px}.yrnav b{font-size:15px;white-space:nowrap}.yrnav button{padding:3px 10px;font-size:13px}
