@@ -1,4 +1,4 @@
-import { AccRow, ACC_CATS, CASH_CATS, CashRow, CREDIT_CATS, CreditRow, MONTH_RE, vendorMonthTotal } from "@/lib/accounting";
+import { AccRow, CashRow, CreditRow, MONTH_RE, accRowsOf } from "@/lib/accounting";
 import type { MonthData } from "@/lib/logic";
 import { configError } from "@/lib/server/guard";
 import { json } from "@/lib/server/http";
@@ -22,18 +22,8 @@ export async function GET(req: Request) {
     const rows: AccRow[] = [], credit: CreditRow[] = [], cash: CashRow[] = [];
     stores.forEach((s, i) => {
       const m = res[i] ? (JSON.parse(res[i] as string) as MonthData) : null;
-      ACC_CATS.forEach(({ key, name }) => (m?.vends?.[key] ?? []).forEach((v) => {
-        const a = m?.monthly?.[key + "_" + v.id];
-        rows.push({ store: s.id, storeName: s.name, cat: key, catName: name, vid: v.id, name: v.n, pm: v.pm ?? "", amount: a === undefined || a === null ? null : +a, none: (a === undefined || a === null) && !!m?.noBill?.[key + "_" + v.id] }); // 日計表で金額が入れられたら、金額を優先
-      }));
-      CREDIT_CATS.forEach(({ key, name }) => (m?.vends?.[key] ?? []).forEach((v) => {
-        const t = vendorMonthTotal(m, key, v.id), inv = m?.invoices?.[key + "_" + v.id];
-        credit.push({ store: s.id, storeName: s.name, cat: key, catName: name, vid: v.id, name: v.n, pm: v.pm ?? "", daily: t.sum, days: t.days, invoice: inv === undefined || inv === null ? null : +inv, none: !!m?.noBill?.[key + "_" + v.id] });
-      }));
-      CASH_CATS.forEach(({ key, name }) => (m?.vends?.[key] ?? []).forEach((v) => {
-        const t = vendorMonthTotal(m, key, v.id), acc = m?.cashAcc?.[key + "_" + v.id];
-        cash.push({ store: s.id, storeName: s.name, cat: key, catName: name, vid: v.id, name: v.n, daily: t.sum, days: t.days, acc: acc === undefined || acc === null ? null : +acc });
-      }));
+      const r = accRowsOf(s, m);
+      rows.push(...r.rows); credit.push(...r.credit); cash.push(...r.cash);
     });
     return json({ month, stores: stores.map((s) => ({ id: s.id, name: s.name })), rows, credit, cash });
   } catch { return json({ error: "redis_error" }, 502); }

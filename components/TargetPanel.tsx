@@ -19,7 +19,7 @@ const Yoy = ({ c, k, unit }: { c: TgCell | undefined; k: "sales" | "cust" | "uni
   if (!c) return null;
   const a = k === "unit" ? unitOf(c) : c[k], b = k === "unit" ? (c.lyCust ? c.lySales / c.lyCust : NaN) : k === "sales" ? c.lySales || NaN : c.lyCust || NaN;
   if (!Number.isFinite(b)) return null;
-  return <div className="tg-yoy"><span className="lb">前年比</span><Delta a={a} b={b} unit={unit} /></div>;
+  return <div className="tg-yoy"><span className="lb">昨年比</span><Delta a={a} b={b} unit={unit} /></div>;
 };
 /** 実績のセル（途中の月は「◯日まで」） */
 const Val = ({ c, k, unit }: { c: TgCell | undefined; k: "sales" | "cust" | "unit"; unit: string }) => {
@@ -101,7 +101,7 @@ export default function TargetPanel({ onUnauthorized }: { onUnauthorized: () => 
       </div>
       <p className="sub">
         {jm(month)}の目標を、2年前までの実績（一昨年・昨年の同月と前月）と、前月（{jm(pm)}）が昨年の前月からどれだけ増減したかを見ながら決めます。
-        各月の「前年比」は1年前の同じ月との比較（入力途中の月は同じ日数どうし）です。「目安」は 昨年同月 × 前月の前年比 です。目標は各店舗の「編集」から入力します。
+        各月の「昨年比」は1年前の同じ月との比較（入力途中の月は同じ日数どうし）です。「目安」は 昨年同月 × 前月の昨年比 です。目標は各店舗の「編集」から入力します。
       </p>
       {err && <p className="warn">{err}</p>}
       {!stores && !err && <p className="sub">読み込み中…</p>}
@@ -164,7 +164,7 @@ export default function TargetPanel({ onUnauthorized }: { onUnauthorized: () => 
           <div className="emp-modal tg-modal" role="dialog" aria-modal="true" aria-label={`${es.name}の目標を編集`} onClick={(e) => e.stopPropagation()}>
             <h2>{es.name}：{jm(month)}の目標を編集</h2>
             <table className="yrtable tg-ref">
-              <thead><tr><th className="l">参考</th><th>一昨年同月<div className="rt">{jm(shiftMonth(month, -24))}</div></th><th>昨年同月<div className="rt">{jm(ly)}</div></th><th>前月の前年比</th><th>目安</th></tr></thead>
+              <thead><tr><th className="l">参考</th><th>一昨年同月<div className="rt">{jm(shiftMonth(month, -24))}</div></th><th>昨年同月<div className="rt">{jm(ly)}</div></th><th>前月の昨年比</th><th>目安</th></tr></thead>
               <tbody>
                 {([["sales", "売上（税抜）", "円", es.ly?.sales ?? NaN, es.pm?.sales ?? NaN, es.pm?.lySales || NaN, eg.sales, es.ly2?.sales ?? NaN], ["cust", "来客", "人", es.ly?.cust ?? NaN, es.pm?.cust ?? NaN, es.pm?.lyCust || NaN, eg.cust, es.ly2?.cust ?? NaN], ["unit", "客単価（税抜）", "円", unitOf(es.ly), unitOf(es.pm), es.pm && es.pm.lyCust ? es.pm.lySales / es.pm.lyCust : NaN, eg.unit, unitOf(es.ly2)]] as const).map(([k, label, u, lyv, pmv, pmly, sg, ly2v]) => (
                   <tr key={k}><td className="nm l">{label}</td><td className="c">{Number.isFinite(ly2v) ? yen(ly2v) + u : "–"}</td><td className="c">{Number.isFinite(lyv) ? yen(lyv) + u : "–"}</td><td className="c"><Delta a={pmv} b={pmly} unit={u} /></td><td className="c">{Number.isFinite(sg) ? yen(sg) + u : "–"}</td></tr>

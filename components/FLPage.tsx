@@ -4,13 +4,10 @@ import { applyExt } from "@/lib/company";
 import { FL, flCompare } from "@/lib/fl";
 import { calc, pct, yen } from "@/lib/logic";
 import { useStore } from "@/lib/useStore";
+import SyncBadge from "./SyncBadge";
 import { AlertBar } from "./NumInput";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
 
-const BADGE: Record<string, string> = {
-  loading: "読み込み中…", saving: "保存中…", saved: "共有データに保存済み", error: "保存できませんでした（再試行します）",
-  locked: "ログインが必要です", local: "この端末だけに保存",
-};
 
 /** FL確認（店長・本部のみ）：日計表のコストと請求金額のそれぞれで、FL比率を出して比べる */
 export default function FLPage({ id }: { id: string }) {
@@ -70,7 +67,7 @@ function FLView({ id, name, role }: { id: string; name: string; role: Role }) {
       <div className="top">
         <h1>{name} FL確認　{y}年{mo}月</h1>
         <div className="topbtns">
-          <span className={"sync sync-" + status}>{BADGE[status]}</span>
+          <SyncBadge status={status} />
           <label className="topmonth">対象月<input type="month" value={S.month} onChange={(e) => e.target.value && update((x) => { x.month = e.target.value; })} /></label>
         </div>
       </div>

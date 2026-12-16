@@ -1756,3 +1756,85 @@ th:first-child,td:first-child,.rmt-table .dcol,.hc-table .d,.yrtable .l{box-shad
 .wrap th:first-child,.wrap td:first-child,.wrap .rmt-table .dcol,.wrap .yrtable .l{left:-1px}
 .tblbox .wrap th:first-child,.tblbox .wrap td:first-child{left:0}
 .paytable th:first-child,.paytable td:first-child,.emp-list th:first-child,.emp-list td:first-child,.acd-tbl td:first-child{box-shadow:none}
+
+/* ===== 店舗ページの「今日やること」 ===== */
+.todo{margin:0 0 14px;padding:14px 16px}
+.todo h2{display:flex;align-items:baseline;gap:8px;justify-content:flex-start;text-align:left;margin:0 0 10px;font-size:17px}
+.todo h2 small{font-size:13px;font-weight:400;color:var(--mute)}
+.todo-done{margin:0;color:var(--ok);font-weight:600}
+.todo-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.todo-it{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-left-width:5px;border-radius:10px;background:var(--card);color:var(--ink);text-decoration:none;min-height:48px}
+.todo-it:hover{border-color:var(--acc)}
+.todo-it.lv-late{border-left-color:var(--ng)}
+.todo-it.lv-today{border-left-color:#d99a00}
+.todo-it.lv-info{border-left-color:var(--acc)}
+.todo-ic{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:color-mix(in srgb,var(--acc) 10%,var(--card));color:var(--acc);flex:none}
+.todo-tx{display:flex;flex-direction:column;min-width:0;flex:1;text-align:left}
+.todo-tx b{font-size:14.5px;line-height:1.4}
+.todo-tx small{font-size:12.5px;color:var(--mute);line-height:1.45;overflow-wrap:anywhere}
+.todo-lv{flex:none;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px;border:1px solid}
+.todo-lv.lv-late{color:var(--ng);border-color:var(--ng)}
+.todo-lv.lv-today{color:#9a6a00;border-color:#d99a00}
+:root[data-theme="dark"] .todo-lv.lv-today{color:#f5c542}
+.todo-lv.lv-info{color:var(--acc);border-color:var(--acc)}
+.todo-go{flex:none;font-size:22px;color:var(--mute);line-height:1}
+@media (max-width:560px){.todo{padding:12px}.todo-it{gap:9px;padding:9px 10px}.todo-ic{width:30px;height:30px}.todo-lv{font-size:11px;padding:1px 7px}}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .todo-lv.lv-today{color:#f5c542}}
+
+/* 日計表の「↩ 戻る」「進む ↪」 */
+.undo-btns{display:inline-flex;gap:4px}
+.undo-btns button{padding:4px 10px;font-size:13px;min-height:34px}
+.undo-btns button:disabled{opacity:.45}
+
+/* 棚卸：分類へ移るボタン（並び順の見出しへ） */
+.stjump{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:4px 0 10px}
+.stjump button{padding:4px 12px;border-radius:999px;font-size:13px;min-height:34px}
+.stgh{scroll-margin-top:12px}
+
+/* ===== 本部ダッシュボードの「要対応」 ===== */
+.hqtodo{padding:14px 16px;margin-bottom:14px}
+.hqtodo h2{display:flex;align-items:baseline;gap:8px;text-align:left;justify-content:flex-start;margin:0 0 8px;font-size:17px}
+.hqtodo h2 small{font-size:12.5px;font-weight:400;color:var(--mute)}
+.hqt-sum{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px}
+.hqt-stores{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:10px;align-items:start}
+.hqt-store{border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--card)}
+.hqt-sh{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;padding:4px 4px 6px;text-align:left;cursor:pointer;min-height:36px;color:var(--ink)}
+.hqt-sh b{font-size:15px;flex:1}
+.hqt-badges{display:flex;gap:4px}
+.hqt-arrow{color:var(--mute)}
+.hqt-store .todo-list{gap:6px}
+.hqt-store .todo-it{min-height:40px;padding:7px 10px}
+.hqt-store .todo-tx b{font-size:13.5px}
+
+/* 経理管理：まとめて「請求なし」 */
+.bulkbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 8px;font-size:13px}
+.bulkbar button{min-height:32px;padding:4px 10px;font-size:13px}
+.bulk-ck{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.bulk-ck input{width:18px;height:18px;margin:0}
+
+/* 保存の状態（日計表・シフト表・棚卸・FL確認で共通） */
+.sync{font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);background:var(--card)}
+.sync-saved{border-color:color-mix(in srgb,var(--ok) 45%,var(--card))}
+.sync-saving{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 45%,var(--card))}
+.sync-error{font-weight:700;color:var(--ng);border-color:var(--ng);background:color-mix(in srgb,var(--ng) 8%,var(--card));white-space:normal}
+.sync-local{border-color:#e0b25c}
+
+/* ホーム画面に追加の案内（スマートフォン） */
+.install-tip{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:0 0 14px;padding:10px 12px;border:1px dashed var(--acc);border-radius:12px;background:color-mix(in srgb,var(--acc) 6%,var(--card));font-size:13px;text-align:left}
+.install-tip b{flex-basis:100%;font-size:14px}
+.install-tip span{flex:1;min-width:0;color:var(--mute)}
+.install-tip button{min-height:36px}
+
+/* ===== スマートフォンでの押しやすさ（指で押す大きさ：約40〜44px） ===== */
+@media (max-width:640px){
+  main button,main .btnlink,main select,.tabs button{min-height:40px}
+  main input[type="text"],main input[type="month"],main input[type="date"],main input[type="password"],main input[type="number"]{min-height:40px}
+  /* 表の中の小さなボタン・入力欄は、表が崩れないよう元の大きさのまま（＋は少し大きく） */
+  table button,table select,table input[type="text"],.tblbox button,.tblbox select,.tblbox input,.arr button,.hc-table button,.sx button,.acc-bar label input[type="checkbox"]{min-height:0}
+  .tblbox .pl,table .pl{min-width:28px;min-height:28px}
+  main input[type="checkbox"]{width:20px;height:20px}
+  .st-nav a,.st-nav b,.st-home{min-height:40px;display:inline-flex;align-items:center}
+  .todo-it{min-height:52px}
+}
+.bulkbar button:disabled{opacity:.45;cursor:default}
+.bulk-ck{color:var(--ink)}

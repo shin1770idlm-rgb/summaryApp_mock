@@ -1,16 +1,13 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { Item, State, calc, pct, yen } from "@/lib/logic";
 import { BASIS_LABEL, Basis, IngRef, Ingredient, SORT_KEYS, SORT_LABEL, STORAGES, SortKey, applyIngredients, groupOf, ingPrice, ingUnit, itemCat, itemSt, sortItems } from "@/lib/ingredients";
 import { ITEM_CATS, actualCost, countValue, daysIn, dayValue, lastCount, prevMonth, ymd } from "@/lib/ops";
 import { useStore } from "@/lib/useStore";
+import SyncBadge from "./SyncBadge";
 import NumInput, { AlertBar } from "./NumInput";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
 
-const BADGE: Record<string, string> = {
-  loading: "読み込み中…", saving: "保存中…", saved: "共有データに保存済み", error: "保存できませんでした（再試行します）",
-  locked: "ログインが必要です", local: "この端末だけに保存",
-};
 const today = () => { const n = new Date(); return { month: `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`, day: n.getDate() }; };
 const fmtDate = (date: string) => { const [, m, d] = date.split("-"); return `${+m}/${+d}`; };
 const fmtQty = (v: number) => String(Math.round(v * 100) / 100);
@@ -68,6 +65,17 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
   /* ----- 自由な順番（店舗で共通。品目の並びをそのまま使う）。店長・本部が「並べ替え」で ◀ ▶ やドラッグで動かす ----- */
   const custom = S.stockOrder === "custom";
   const items = useMemo(() => (custom ? S.items : sortItems(S.items, sortKeys, ingCats, ITEM_CATS)), [custom, S.items, sortKeys, ingCats]);
+  /** 分類などの見出し（「分類へ移る」のボタン用。並びの順） */
+  const groups = useMemo(() => (custom || sortKeys[0] === "name" ? [] : [...new Set(items.map((it) => groupOf(sortKeys[0], it)))]), [custom, items, sortKeys]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** 数量の欄で Enter：次の品目の欄へ（Shift+Enter で前へ）。最後の品目では欄から離れる */
+  const onGridKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const el = e.target as HTMLInputElement;
+    if (e.key !== "Enter" || e.nativeEvent.isComposing || !el.classList?.contains("qin")) return;
+    e.preventDefault();
+    const L = Array.from(e.currentTarget.querySelectorAll<HTMLInputElement>("input.qin"));
+    const nx = L[L.indexOf(el) + (e.shiftKey ? -1 : 1)];
+    if (nx) { nx.focus(); nx.select(); nx.scrollIntoView({ block: "center", behavior: "smooth" }); } else el.blur();
+  };
   const [arrange, setArrange] = useState(false); // 並べ替え中（◀ ▶ を出す）
   const [dragId, setDragId] = useState<number | null>(null);
   /** 品目の並び（保存される配列）を、ids の順にそろえる */
@@ -153,7 +161,7 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
       <div className="top">
         <h1>{name} 棚卸　{y}年{mo}月</h1>
         <div className="topbtns">
-          <span className={"sync sync-" + status}>{BADGE[status]}</span>
+          <SyncBadge status={status} />
           <label className="topmonth">対象月
             <input type="month" value={S.month} onChange={(e) => e.target.value && update((d) => { d.month = e.target.value; })} />
           </label>
@@ -193,10 +201,15 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
             ))}</div>}
           </div>
           {custom && arrange && <p className="note arr-note"><span className="arr-h">◀ ▶ で1つ前・1つ後へ、「⇤先頭」「末尾⇥」で端へ</span><span className="arr-v">▲ ▼ で1つ上・1つ下へ、「⤒先頭」「⤓末尾」で端へ</span>動かせます。パソコンでは品目を押したまま動かして（ドラッグして）入れ替えることもできます。並べ替えた順番はすぐ保存され、この店舗の全員の棚卸と、本部の棚卸表（PDF）に使われます。</p>}
-          <div className={"stgrid" + (custom && arrange ? " arranging" : "")}>{items.map((it, idx) => { const prev = lastCount(S, it.id, here); const v = counts[it.id];
+          {!custom && sortKeys[0] !== "name" && groups.length > 1 && (
+            <nav className="stjump" aria-label="分類へ移る">
+              {groups.map((g, i) => <button key={g} type="button" onClick={() => document.getElementById("stg-" + i)?.scrollIntoView({ behavior: "smooth", block: "start" })}>{g}</button>)}
+            </nav>
+          )}
+          <div className={"stgrid" + (custom && arrange ? " arranging" : "")} onKeyDown={onGridKey}>{items.map((it, idx) => { const prev = lastCount(S, it.id, here); const v = counts[it.id];
             const gk = sortKeys[0], g = groupOf(gk, it), newGroup = !custom && gk !== "name" && (idx === 0 || groupOf(gk, items[idx - 1]) !== g);
             const ng = newGroup ? items.filter((x) => groupOf(gk, x) === g).length : 0;
-            return [newGroup && <div key={"g" + it.id} className="stgh">{g}<span>{ng}品目</span></div>, (
+            return [newGroup && <div key={"g" + it.id} id={"stg-" + groups.indexOf(g)} className="stgh">{g}<span>{ng}品目</span></div>, (
             <div key={it.id} className={"stc" + (v !== undefined ? " done" : "") + (dragId === it.id ? " dragging" : "")}
               draggable={custom && arrange} onDragStart={(e) => { setDragId(it.id); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => setDragId(null)}
               onDragOver={(e) => { if (custom && arrange && dragId !== null) e.preventDefault(); }}
@@ -216,7 +229,7 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
                 <div className="stm sub2">{[itemCat(it), it.st, it.vendor].filter(Boolean).join("・")}</div>
               </div>
               <div className="stq">
-                <NumInput className="qin" value={v as number | undefined} onChange={(x) => setCount(it.id, x)} /><span className="u">{it.unit}</span>
+                <NumInput className="qin" mode="sum" enterKeyHint="next" label={`${it.n}の数量`} value={v as number | undefined} onChange={(x) => setCount(it.id, x)} /><span className="u">{it.unit}</span>
                 {full && <div className="amt">{v !== undefined ? yen((+v || 0) * it.price) + "円" : ""}</div>}
               </div>
             </div>

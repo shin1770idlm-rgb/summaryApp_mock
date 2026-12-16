@@ -160,6 +160,21 @@ export function normalizeNum(raw: string): string | null {
   return /^\d*\.?\d*$/.test(s) ? s : null;
 }
 
+/**
+ * 足し算・引き算の式（"1200+850"、"３０００−５００" など）を計算する。数字だけならその値。
+ * 全角・カンマ・空白・「円」は直して読む。式として読めない・結果がマイナスのときは null（小数は第2位まで）
+ */
+export function sumExpr(raw: string): number | null {
+  const s = raw.normalize("NFKC").replace(/[−ー―‐]/g, "-").replace(/[,\s円¥]/g, "");
+  if (!/^\d*\.?\d+([+-]\d*\.?\d+)*$/.test(s)) return null;
+  let v = 0;
+  for (const t of s.match(/[+-]?[^+-]+/g) ?? []) v += Number(t);
+  if (!Number.isFinite(v) || v < 0) return null;
+  return Math.round(v * 100) / 100;
+}
+/** 式（+ か - を含む）かどうか */
+export const isExpr = (raw: string) => /\d\s*[+\-＋－−]\s*\d/.test(raw.normalize("NFKC"));
+
 /* ---------- 取引先名の類似チェック ---------- */
 const norm = (s: string) =>
   s.normalize("NFKC").toLowerCase()

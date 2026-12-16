@@ -73,7 +73,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
   const sumKey = (k: string) => c.rows.reduce((s, r) => s + (+r.a[k] || 0), 0);
 
   const inp = (r: any, k: string, cls?: string) => ( // eslint-disable-line @typescript-eslint/no-explicit-any
-    <NumInput className={cls} value={r.a[k] as number | string | undefined} onChange={(v) => setVal(r.d, k, v)} />
+    <NumInput className={cls} mode={/^[sp]\d+(st|en)$/.test(k) ? "time" : "sum"} value={r.a[k] as number | string | undefined} onChange={(v) => setVal(r.d, k, v)} />
   );
   /** 前半・後半を横に並べた入力欄（pays があれば、その下に給与を出す） */
   const pair = (r: any, k1: string, k2: string, _step?: string, pays?: [number, number]) => ( // eslint-disable-line @typescript-eslint/no-explicit-any

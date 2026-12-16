@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { pct, yen } from "@/lib/logic";
 import type { StoreKpi } from "@/lib/ops";
+import type { HqItem } from "@/lib/todo";
 
 type Row = StoreKpi & { id: string; name: string; hasData: boolean };
 const thisMonth = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; };
@@ -67,6 +68,7 @@ export default function Dashboard({ onUnauthorized }: { onUnauthorized: () => vo
 
   return (
     <>
+      <HqTodo onUnauthorized={onUnauthorized} />
       <div className="dash-head">
         <h2>{y}年{+m}月の全店舗</h2>
         <label className="topmonth">対象月<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></label>
@@ -137,5 +139,58 @@ export default function Dashboard({ onUnauthorized }: { onUnauthorized: () => vo
         </section>
       </>}
     </>
+  );
+}
+
+const LV = { late: "遅れ・差異", today: "要対応", info: "確認" } as const;
+/**
+ * 要対応：全店舗の、日計表・HACCP・棚卸・シフトの遅れ、前月の経理の未入力・差異、入金チェックの残り、原価率・人件費率の目標超え。
+ * 押すとその画面へ移る。店舗ごとに開いたり閉じたりできる
+ */
+function HqTodo({ onUnauthorized }: { onUnauthorized: () => void }) {
+  const [data, setData] = useState<{ today: string; stores: { id: string; name: string; items: HqItem[] }[] } | null>(null);
+  const [err, setErr] = useState("");
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/admin/todo", { cache: "no-store", credentials: "same-origin" })
+      .then(async (r) => {
+        if (r.status === 401) { onUnauthorized(); return; }
+        if (!r.ok) { if (alive) setErr("要対応を読み込めませんでした。"); return; }
+        if (alive) setData(await r.json());
+      })
+      .catch(() => alive && setErr("サーバーに接続できません。"));
+    return () => { alive = false; };
+  }, [onUnauthorized]);
+  if (err) return <section className="hqtodo"><h2>要対応</h2><p className="warn">{err}</p></section>;
+  if (!data) return <section className="hqtodo"><h2>要対応</h2><p className="sub">確認しています…</p></section>;
+  const S = data.stores.filter((s) => s.items.length);
+  const all = S.flatMap((s) => s.items), n = (lv: HqItem["level"]) => all.filter((i) => i.level === lv).length;
+  const isOpen = (id: string) => open[id] ?? S.length <= 3; // 店舗が少なければ最初から開く
+  return (
+    <section className="hqtodo" aria-label="要対応">
+      <h2>要対応<small>{+data.today.slice(5, 7)}月{+data.today.slice(8)}日 時点</small></h2>
+      {all.length === 0 ? <p className="todo-done">✓ いま対応が必要なものはありません。</p> : <>
+        <div className="hqt-sum">
+          {(["late", "today", "info"] as const).map((lv) => n(lv) > 0 && <span key={lv} className={"todo-lv lv-" + lv}>{LV[lv]} {n(lv)}件</span>)}
+          <span className="sub">{S.length}店舗</span>
+        </div>
+        <div className="hqt-stores">{S.map((s) => (
+          <div key={s.id} className="hqt-store">
+            <button type="button" className="hqt-sh" aria-expanded={isOpen(s.id)} onClick={() => setOpen({ ...open, [s.id]: !isOpen(s.id) })}>
+              <b>{s.name}</b>
+              <span className="hqt-badges">{(["late", "today", "info"] as const).map((lv) => { const k = s.items.filter((i) => i.level === lv).length; return k > 0 && <span key={lv} className={"todo-lv lv-" + lv}>{k}</span>; })}</span>
+              <span className="hqt-arrow" aria-hidden="true">{isOpen(s.id) ? "▾" : "▸"}</span>
+            </button>
+            {isOpen(s.id) && <ul className="todo-list">{s.items.map((t) => (
+              <li key={t.key}><a className={"todo-it lv-" + t.level} href={t.href}>
+                <span className="todo-tx"><b>{t.title}</b>{t.detail && <small>{t.detail}</small>}</span>
+                <span className="todo-go" aria-hidden="true">›</span>
+              </a></li>
+            ))}</ul>}
+          </div>
+        ))}</div>
+      </>}
+    </section>
   );
 }

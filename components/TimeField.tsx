@@ -15,7 +15,7 @@ export default function TimeField({ label, value, onChange, onEnter, autoFocus }
   const apply = (raw: string, prev: string) => {
     const { text, bad } = cleanTimeInput(raw);
     if (bad) {
-      setAlert(`「${[...new Set(bad)].join("")}」は入力できません。半角数字と小数点（.）だけで入力してください。`);
+      setAlert(`「${[...new Set(bad)].join("")}」は入力できません。半角数字と小数点（.）か、「17:30」のように入力してください。`);
       onChange(cleanTimeInput(prev).text);
       return;
     }
@@ -27,7 +27,7 @@ export default function TimeField({ label, value, onChange, onEnter, autoFocus }
     <label className="tf">
       <span>{label}</span>
       <input type="text" inputMode="decimal" autoComplete="off" spellCheck={false} maxLength={8} value={value} autoFocus={autoFocus}
-        aria-invalid={!!alert || (!!value && !!p.err)} placeholder="例：17.5"
+        aria-invalid={!!alert || (!!value && !!p.err)} placeholder="例：17.5 / 17:30"
         onFocus={(e) => e.currentTarget.select()}
         onCompositionStart={() => { composing.current = true; before.current = value; }}
         onCompositionEnd={(e) => { composing.current = false; apply(e.currentTarget.value, before.current); }}

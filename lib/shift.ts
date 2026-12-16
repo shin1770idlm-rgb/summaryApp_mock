@@ -60,13 +60,31 @@ export function cleanTimeInput(raw: string): { text: string; bad: string } {
   for (const ch of h) {
     if (ch >= "0" && ch <= "9") text += ch;
     else if (ch === "." && !dot) { text += ch; dot = true; }
+    else if ((ch === ":" || ch === "：") && !dot && !text.includes(":")) text += ":"; // 「17:30」の書き方も受け付ける
     else bad += ch;
   }
   return { text, bad };
 }
-/** 入力した文字を時間にする（空・小数点だけ・範囲外・小数第3位以下は err） */
+/**
+ * 時刻の書き方（「17:30」「17：30」「1730」「930」）を時間の数（17.5・9.5）の文字にする。
+ * それ以外（「17.5」「25」など）はそのまま返す。分が60以上など読めないときは null
+ */
+export function timeText(raw: string): string | null {
+  const s = toHalfNum(raw).normalize("NFKC").replace(/[\s]+/g, "");
+  let h: number, m: number;
+  const c = s.match(/^(\d{1,2}):(\d{1,2})$/), d = s.match(/^(\d{1,2})(\d{2})$/);
+  if (c) { h = +c[1]; m = +c[2]; } else if (d && s.length >= 3) { h = +d[1]; m = +d[2]; } else return s.includes(":") ? null : s;
+  if (m >= 60) return null;
+  return String(Math.round((h + m / 60) * 100) / 100);
+}
+/** 入力した文字を時間にする（空・小数点だけ・範囲外・小数第3位以下は err）。「17:30」「1730」の書き方も受け付ける */
 export function parseTime(text: string): { v: number; err?: undefined } | { v?: undefined; err: string } {
   if (!text || text === ".") return { err: "時間を入力してください。" };
+  if (/[:：]/.test(text) || /^\d{3,4}$/.test(text)) {
+    const t = timeText(text);
+    if (t === null) return { err: "時刻は「17:30」のように、分を60未満で入力してください。" };
+    text = t;
+  }
   if (/\.\d{3,}$/.test(text)) return { err: "小数は第2位まで入力できます（例：17.5）。" };
   const v = Number(text);
   if (!Number.isFinite(v)) return { err: "時間を半角数字で入力してください。" };

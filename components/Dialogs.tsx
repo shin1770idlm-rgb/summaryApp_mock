@@ -225,13 +225,13 @@ export function BreakDialog({ S, kind, id, day, update, onClose }: {
 
   return (
     <Modal title={`${person?.n ?? ""}　${+mm}/${day} の休憩時間`}>
-      <div className="note" style={{ margin: 0 }}>休憩開始〜休憩終了の時刻を入力します（例：18 〜 18.5）。休憩が複数あるときは、行を追加します。</div>
+      <div className="note" style={{ margin: 0 }}>休憩開始〜休憩終了の時刻を入力します（例：18 〜 18.5。18:00 〜 18:30 のようにも入れられます）。休憩が複数あるときは、行を追加します。</div>
       <div className="brk-rows">
         {rows.map((r, i) => (
           <div className="brk-row" key={i}>
-            <NumInput value={r.s} onChange={(v) => edit(i, "s", v)} />
+            <NumInput mode="time" label="休憩開始" value={r.s} onChange={(v) => edit(i, "s", v)} />
             <span>〜</span>
-            <NumInput value={r.e} onChange={(v) => edit(i, "e", v)} />
+            <NumInput mode="time" label="休憩終了" value={r.e} onChange={(v) => edit(i, "e", v)} />
             <button title="この行を削除" onClick={() => setRows((x) => (x.length > 1 ? x.filter((_, j) => j !== i) : [{ s: "", e: "" }]))}>×</button>
           </div>
         ))}

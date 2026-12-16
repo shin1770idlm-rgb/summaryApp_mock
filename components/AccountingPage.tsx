@@ -1,8 +1,8 @@
 "use client";
 import SimilarWarn from "./SimilarWarn";
 import AccCellDialog, { CellTarget } from "./AccCellDialog";
-import { useMemo, useState } from "react";
-import { ACC_CATS, CASH_CATS, CREDIT_CATS, PAY, cashDiff, cashState, creditDiff, creditState, needsPm, pendingCash, pendingCredit, pendingMonthly } from "@/lib/accounting";
+import { useEffect, useMemo, useState } from "react";
+import { type AccRow, type CreditRow, ACC_CATS, CASH_CATS, CREDIT_CATS, PAY, cashDiff, cashState, creditDiff, creditState, needsPm, pendingCash, pendingCredit, pendingMonthly } from "@/lib/accounting";
 import { AmountInput, Diff, ERR, rk, thisMonth, useAccounting, yen } from "./AccParts";
 
 const STATE = creditState;
@@ -13,7 +13,7 @@ function Check({ st }: { st: string }) {
 }
 
 /** 経理管理画面（本部のみ）：月次経費の請求金額の入力と取引先の登録、掛け払いの取引先の請求書の照合 */
-export default function AccountingPage({ initialMonth }: { initialMonth?: string }) {
+export default function AccountingPage({ initialMonth, initialTab }: { initialMonth?: string; initialTab?: string }) {
   const [month, setMonth] = useState(() => (initialMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(initialMonth) ? initialMonth : thisMonth()));
   const { phase, setPhase, stores, rows, credit, cash, msg, setMsg, load, save, saveState } = useAccounting(month);
   const [fStore, setFStore] = useState(""), [fCat, setFCat] = useState(""), [q, setQ] = useState(""), [onlyEmpty, setOnlyEmpty] = useState(false);
@@ -23,10 +23,42 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
   const [busy, setBusy] = useState(false);
   const [vOpen, setVOpen] = useState(false); // 取引先の登録ダイアログ
   const [cell, setCell] = useState<CellTarget | null>(null); // 入力と確認のダイアログで開いている取引先
-  const [tab, setTab] = useState<"monthly" | "credit" | "cash">("monthly");
+  const [tab, setTab] = useState<"monthly" | "credit" | "cash">(() => (initialTab === "credit" || initialTab === "cash" ? initialTab : "monthly"));
   const [kStore, setKStore] = useState(""), [kCat, setKCat] = useState(""), [kq, setKq] = useState(""), [kOnly, setKOnly] = useState<"" | "diff" | "empty" | "ok">("");
   const [cStore, setCStore] = useState(""), [cCat, setCCat] = useState(""), [cq, setCq] = useState(""), [cOnly, setCOnly] = useState<"" | "diff" | "empty" | "ok">("");
   const pendingN = rows.filter(pendingMonthly).length + credit.filter(pendingCredit).length;
+  /* ----- まとめて「請求なし」：未入力の取引先を選んで、一度に請求なしにする（月次の経費・掛け払い） ----- */
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  useEffect(() => { setSel(new Set()); }, [tab, month]);
+  const toggleSel = (k: string) => setSel((x) => { const n = new Set(x); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  async function bulkNone(kind: "amount" | "invoice", L: (AccRow | CreditRow)[]) {
+    const targets = L.filter((r) => sel.has(rk(r)) && (kind === "amount" ? pendingMonthly(r as AccRow) : pendingCredit(r as CreditRow)));
+    if (!targets.length || bulkBusy) return;
+    if (!window.confirm(`選んだ ${targets.length}件 を「請求なし」（この月は請求がない）にします。よろしいですか？\n（あとで1件ずつ取り消せます）`)) return;
+    setBulkBusy(true);
+    try { for (const r of targets) await save(kind, r, null, true); } finally { setBulkBusy(false); }
+    setSel(new Set());
+    setMsg({ t: `${targets.length}件を「請求なし」にしました。` });
+  }
+  /** 選ぶ・まとめて請求なし のバー */
+  const BulkBar = ({ kind, L }: { kind: "amount" | "invoice"; L: (AccRow | CreditRow)[] }) => {
+    const pend = L.filter((r) => (kind === "amount" ? pendingMonthly(r as AccRow) : pendingCredit(r as CreditRow)));
+    const n = pend.filter((r) => sel.has(rk(r))).length;
+    if (!pend.length) return null;
+    return (
+      <div className="bulkbar">
+        <span>未入力 {pend.length}件：</span>
+        <button type="button" onClick={() => setSel(new Set(pend.map(rk)))}>表示中の未入力をすべて選ぶ</button>
+        {n > 0 && <button type="button" onClick={() => setSel(new Set())}>選択を外す</button>}
+        <button type="button" className="primary" disabled={!n || bulkBusy} onClick={() => void bulkNone(kind, L)}>{bulkBusy ? "保存中…" : `選んだ ${n}件を「請求なし」にする`}</button>
+      </div>
+    );
+  };
+  /** 店舗名のマス：未入力の行にはチェックボックスを付ける */
+  const StoreCell = ({ r, pend }: { r: AccRow | CreditRow; pend: boolean }) => (
+    <td>{pend ? <label className="bulk-ck"><input type="checkbox" checked={sel.has(rk(r))} onChange={() => toggleSel(rk(r))} aria-label={`${r.storeName}・${r.name}を選ぶ`} />{r.storeName}</label> : r.storeName}</td>
+  );
 
   async function addVendor(confirm = false) {
     if (busy) return;
@@ -162,6 +194,7 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
           <div className="kpi"><div className="sl">差異（請求書 − 日計表）</div><div className={"sv " + (cInv - cDailyIn === 0 ? "ok" : "ng")}>{cInv - cDailyIn > 0 ? "+" : cInv - cDailyIn < 0 ? "−" : ""}{yen(Math.abs(cInv - cDailyIn))}円</div><div className="ss">差異がある取引先 {cDiffN}件（請求書が入力済みのものだけで比べます）</div></div>
         </div>
         {msg && <div className={msg.bad ? "warn" : "okmsg"}>{msg.t}</div>}
+        <BulkBar kind="invoice" L={cview} />
         {cview.length === 0 ? <p className="sub">{credit.length ? "条件に合う取引先はありません。" : `${y}年${+mo}月の掛け払いの取引先は、まだどの店舗の日計表にもありません。`}</p> : (
           <div className="wrap">
             <table className="atable ctable">
@@ -169,7 +202,7 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
               <thead><tr><th>店舗名</th><th>分類</th><th className="acc-vn">取引先</th><th>日計表の合計</th><th>請求書の金額（円）</th><th>差異</th><th>照合</th></tr></thead>
               <tbody>{cview.map((r) => { const st = STATE(r); return (
                 <tr key={rk(r)} className={st === "差異あり" ? "diff" : st === "未入力" ? "empty" : st === "一致" ? "match" : ""}>
-                  <td>{r.storeName}</td><td>{r.catName}</td>
+                  <StoreCell r={r} pend={pendingCredit(r)} /><td>{r.catName}</td>
                   <td className="acc-vn"><Open r={r} />{r.pm && <div className="pk">{r.pm}</div>}</td>
                   <td className="num">{yen(r.daily)}円<div className="pk">{r.days}日分</div></td>
                   <td><AmountInput label="請求書の金額（円）" value={r.invoice} none={r.none} state={saveState("invoice", r)} onSave={(v) => save("invoice", r, v)} onNone={(on) => save("invoice", r, on ? null : "", on)} /></td>
@@ -199,6 +232,7 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
           <div className="kpi"><div className="sl">金額が未入力の取引先</div><div className={"sv " + (empty ? "ng" : "ok")}>{empty}件</div><div className="ss">{empty ? "「未入力だけ」で絞り込めます" : "すべて入力済みです"}</div></div>
         </div>
         {msg && !vOpen && <div className={msg.bad ? "warn" : "okmsg"}>{msg.t}</div>}
+        <BulkBar kind="amount" L={view} />
         {view.length === 0 ? <p className="sub">{rows.length ? "条件に合う取引先はありません。" : `${y}年${+mo}月の月次経費の取引先は、まだどの店舗にもありません。「＋ 取引先を登録」から登録できます。`}</p> : (
           <div className="wrap">
             <table className="atable">
@@ -206,7 +240,7 @@ export default function AccountingPage({ initialMonth }: { initialMonth?: string
               <thead><tr><th>店舗名</th><th>分類</th><th className="acc-vn">取引先</th><th>支払い方法</th><th>請求金額（円）</th></tr></thead>
               <tbody>{view.map((r) => (
                 <tr key={rk(r)} className={pendingMonthly(r) ? "empty" : ""}>
-                  <td>{r.storeName}</td><td>{r.catName}</td><td className="acc-vn"><Open r={r} /></td><td>{r.pm || "–"}</td>
+                  <StoreCell r={r} pend={pendingMonthly(r)} /><td>{r.catName}</td><td className="acc-vn"><Open r={r} /></td><td>{r.pm || "–"}</td>
                   <td><AmountInput value={r.amount} none={r.none} state={saveState("amount", r)} onSave={(v) => save("amount", r, v)} onNone={(on) => save("amount", r, on ? null : "", on)} /></td>
                 </tr>
               ))}</tbody>

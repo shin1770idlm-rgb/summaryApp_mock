@@ -1,8 +1,9 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { applyExt } from "@/lib/company";
 import { calc, swap } from "@/lib/logic";
 import { useStore } from "@/lib/useStore";
+import SyncBadge, { syncLabel } from "./SyncBadge";
 import DayTable from "./DayTable";
 import { BreakDialog, PasswordDialog, PersonDialog, VendorDialog } from "./Dialogs";
 import Monthly from "./Monthly";
@@ -28,10 +29,47 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
   const [auth, setAuth] = useState<{ run: () => void } | null>(null); // パスワード確認のあとに実行する処理
   const [showPay, setShowPay] = useState(false);                     // 給与の表示（保存しない）
 
+  /* ----- 元に戻す・やり直し（日計表の入力欄・店休日・シフト反映。最大50件）-----
+   * 変えたマスだけを記録して戻すので、ほかの人が同じ月の別のマスに入れた内容は消さない。
+   * 同じマスに続けて入力した分（1文字ずつの入力）は、1回にまとめる */
+  type Chg = { m: string; d: number; k: string; a: unknown; b: unknown };
+  const hist = useRef<Chg[][]>([]), fut = useRef<Chg[][]>([]), lastCell = useRef({ id: "", at: 0 });
+  const [hN, setHN] = useState(0), [fN, setFN] = useState(0);
+  const record = (chg: Chg[]) => {
+    const ch = chg.filter((c) => c.a !== c.b);
+    if (!ch.length) return;
+    const now = Date.now(), id = ch.length === 1 ? `${ch[0].m}|${ch[0].d}|${ch[0].k}` : "";
+    const top = hist.current[hist.current.length - 1];
+    if (id && lastCell.current.id === id && now - lastCell.current.at < 4000 && top?.length === 1) top[0].b = ch[0].b; // 同じマスへの続けての入力
+    else { hist.current.push(ch); if (hist.current.length > 50) hist.current.shift(); }
+    lastCell.current = { id, at: now };
+    fut.current = []; setHN(hist.current.length); setFN(0);
+  };
+  const cellSet = (d: typeof raw, c: Pick<Chg, "m" | "d" | "k">, v: unknown) => {
+    const m = d.data[c.m]; if (!m) return;
+    if (c.k === "__closed") { if (v) m.closed[c.d] = true; else delete m.closed[c.d]; return; }
+    const a = (m.days[c.d] ??= {});
+    if (v === undefined) delete a[c.k]; else a[c.k] = v as never;
+  };
+  /** 記録した変更を戻す（dir=-1）・やり直す（dir=1）。戻した月を表示する */
+  const replay = (chg: Chg[], dir: -1 | 1) => update((d) => { chg.forEach((c) => cellSet(d, c, dir < 0 ? c.a : c.b)); d.month = chg[0].m; });
+  const undo = () => { const c = hist.current.pop(); if (!c) return; fut.current.push(c); lastCell.current = { id: "", at: 0 }; replay(c, -1); setHN(hist.current.length); setFN(fut.current.length); notify("1つ前の入力に戻しました。"); };
+  const redo = () => { const c = fut.current.pop(); if (!c) return; hist.current.push(c); lastCell.current = { id: "", at: 0 }; replay(c, 1); setHN(hist.current.length); setFN(fut.current.length); };
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return; // 入力欄の中では、文字の取り消し（ブラウザの機能）を優先
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) { e.preventDefault(); undo(); } else if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); redo(); }
+    };
+    window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h);
+  });
+
   const setVal = (day: number, key: string, value: string) =>
     update((d) => {
       const days = d.data[d.month].days;
+      const before = days[day]?.[key];
       (days[day] ??= {})[key] = key === "w" ? value : value === "" ? "" : +value;
+      record([{ m: d.month, d: day, k: key, a: before, b: days[day][key] }]);
     });
   /** 日計表の「シフト反映」：その日のシフトを、社員・アルバイトの開始・終了にそのまま写す（入力済みでも上書き。休憩はそのまま） */
   const keys = [...S.staffs.map((p) => "s" + p.id), ...S.parts.map((p) => "p" + p.id)];
@@ -43,11 +81,16 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
     const plan = dayShiftPlan(month, day, keys);
     if (!plan.set.length) { notify(plan.same ? `${md} の勤務時間は、すでにシフトと同じです。` : `${md} に反映するシフトはありません。`); return; }
     if (plan.over && !window.confirm(`${md} の勤務時間に、シフトを反映します。\n入力済みの ${plan.over}人 の開始・終了時間は、シフトの時間で上書きされます（休憩時間はそのままです）。よろしいですか？`)) return;
-    update((d) => applyDayShift(d.data[d.month], day, plan.set));
+    update((d) => {
+      const m = d.data[d.month], ks = plan.set.flatMap(({ key }) => [key + "st", key + "en"]);
+      const before = ks.map((k) => m.days[day]?.[k]);
+      applyDayShift(m, day, plan.set);
+      record(ks.map((k, i) => ({ m: d.month, d: day, k, a: before[i], b: m.days[day][k] })));
+    });
     notify(`${md} のシフトを、${plan.set.length}人の勤務時間に反映しました。`);
   };
   const setClosed = (day: number, closed: boolean) =>
-    update((d) => { const m = d.data[d.month]; if (closed) m.closed[day] = true; else delete m.closed[day]; });
+    update((d) => { const m = d.data[d.month], before = !!m.closed[day]; if (closed) m.closed[day] = true; else delete m.closed[day]; record([{ m: d.month, d: day, k: "__closed", a: before, b: closed }]); });
   const moveVendor = (cat: string, id: number, dir: -1 | 1) =>
     update((d) => { const L = d.data[d.month].vends[cat]; swap(L, L.findIndex((v) => v.id === id), dir); });
   const movePerson = (kind: "st" | "pt", id: number, dir: -1 | 1) =>
@@ -63,16 +106,12 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
   const [yy, mm] = S.month.split("-");
   const ymLabel = `${yy}年${+mm}月`;
 
-  const badge: Record<string, string> = {
-    loading: "読み込み中…", saving: "保存中…", saved: "共有データに保存済み", error: "保存できませんでした（再試行します）",
-    locked: "アクセスコードが必要です", local: "この端末だけに保存" + (note ? `（${note}）` : ""),
-  };
 
   if (status === "loading" || status === "locked") { // 読み込みが終わるまで（サーバー側の描画とも同じ見た目）
     return (
       <main>
         <h1>{storeName ? `${storeName} 日計表` : "日計表"}</h1>
-        <p className="sub">{status === "locked" ? "ログインの有効期限が切れたか、ログインしていません。" : badge[status]}</p>
+        <p className="sub">{status === "locked" ? "ログインの有効期限が切れたか、ログインしていません。" : syncLabel(status)}</p>
         {status === "locked" && storeId && <p><a className="btnlink" href={`/stores/${storeId}`}>店舗ページでログインする</a></p>}
       </main>
     );
@@ -85,7 +124,11 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
       <div className="top">
         <h1>{storeName ?? S.store} 日計表　{ymLabel}</h1>
         <div className="topbtns">
-          <span className={"sync sync-" + status} title="データの保存状態">{badge[status]}</span>
+          <span className="undo-btns">
+            <button type="button" onClick={undo} disabled={!hN} title="1つ前の入力に戻す（Ctrl+Z）">↩ 戻る</button>
+            <button type="button" onClick={redo} disabled={!fN} title="戻した入力をやり直す（Ctrl+Y）">進む ↪</button>
+          </span>
+          <SyncBadge status={status} note={note} />
           <label className="topmonth">対象月
             <input type="month" value={S.month} onChange={(e) => e.target.value && update((d) => { d.month = e.target.value; })} />
           </label>

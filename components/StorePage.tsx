@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { NEXT_PAGES, ROLE_LABEL, Role, STORE_PAGES, canManage } from "./StoreShell";
-import Icon from "./Icon";
+import Icon, { type IconName } from "./Icon";
+import type { TodoItem, TodoPage } from "@/lib/todo";
 
 type Phase = "loading" | "notfound" | "error" | "login" | "home";
 
@@ -106,6 +107,7 @@ export default function StorePage({ id }: { id: string }) {
           <button className="hq-logout" onClick={logout}><Icon name="logout" size={16} />ログアウト</button>
         </div>
       </header>
+      <TodoPanel id={id} />
       <nav className="st-menu" aria-label="店舗のページ">
         {STORE_PAGES.filter((p) => !p.mgr || canManage(role)).map((p) => (
           <a key={p.k} className={"st-tile " + p.c} href={`/stores/${id}/${p.k}`}>
@@ -114,6 +116,7 @@ export default function StorePage({ id }: { id: string }) {
           </a>
         ))}
       </nav>
+      <InstallTip />
       {canManage(role) && <PasswordPanel id={id} hasStaff={hasStaff} onChanged={() => void session()} />}
       {role === "admin" && <p className="sub"><a className="btnlink" href="/">← 本部（全体管理）へ</a></p>}
     </main>
@@ -152,5 +155,69 @@ function PasswordPanel({ id, hasStaff, onChanged }: { id: string; hasStaff: bool
       </div>
       {msg && <div className={msg.ok ? "okmsg" : "warn"}>{msg.text}</div>}
     </section>
+  );
+}
+
+const TODO_ICON: Record<TodoPage, IconName> = { daily: "daily", shift: "shift", inventory: "inventory", haccp: "haccp", submit: "shift" };
+const LEVEL_LABEL = { late: "遅れ", today: "今日", info: "お知らせ" } as const;
+
+/** 今日やること：日計表・HACCP・棚卸・シフトの、やり残しの作業。押すとその画面へ移る */
+function TodoPanel({ id }: { id: string }) {
+  const [items, setItems] = useState<TodoItem[] | null>(null);
+  const [today, setToday] = useState("");
+  const [err, setErr] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const load = () => fetch(`/api/stores/${id}/todo`, { cache: "no-store", credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((j: { today: string; items: TodoItem[] }) => { if (alive) { setItems(j.items); setToday(j.today); setErr(false); } })
+      .catch(() => { if (alive) setErr(true); });
+    void load();
+    const on = () => { if (!document.hidden) void load(); }; // 画面に戻ったとき（ほかの画面で入力したあと）に最新にする
+    document.addEventListener("visibilitychange", on); window.addEventListener("focus", on);
+    return () => { alive = false; document.removeEventListener("visibilitychange", on); window.removeEventListener("focus", on); };
+  }, [id]);
+  if (err && !items) return null; // 読み込めないときは出さない（メニューはそのまま使える）
+  const [, mo, d] = today.split("-");
+  return (
+    <section className="todo" aria-label="今日やること">
+      <h2>今日やること{today && <small>{+mo}月{+d}日</small>}</h2>
+      {items === null ? <p className="sub">確認しています…</p>
+        : items.length === 0 ? <p className="todo-done">✓ いまやることはありません。おつかれさまです。</p>
+        : <ul className="todo-list">{items.map((t) => (
+          <li key={t.key}>
+            <a className={"todo-it lv-" + t.level} href={`/stores/${id}/${t.page}`}>
+              <span className="todo-ic"><Icon name={TODO_ICON[t.page]} size={20} /></span>
+              <span className="todo-tx"><b>{t.title}</b>{t.detail && <small>{t.detail}</small>}</span>
+              <span className={"todo-lv lv-" + t.level}>{LEVEL_LABEL[t.level]}</span>
+              <span className="todo-go" aria-hidden="true">›</span>
+            </a>
+          </li>
+        ))}</ul>}
+    </section>
+  );
+}
+
+/** スマートフォンで開いたとき：ホーム画面に置く方法を1度だけ案内する（閉じたら出さない。ホーム画面から開いたときも出さない） */
+function InstallTip() {
+  const KEY = "nikkei:install-tip";
+  const [show, setShow] = useState(false);
+  const [ios, setIos] = useState(false);
+  useEffect(() => {
+    try {
+      const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+      const phone = window.matchMedia("(max-width: 900px)").matches && /Mobi|Android|iPhone|iPad/.test(navigator.userAgent);
+      setIos(/iPhone|iPad|iPod/.test(navigator.userAgent));
+      setShow(phone && !standalone && localStorage.getItem(KEY) !== "1");
+    } catch { setShow(false); }
+  }, []);
+  if (!show) return null;
+  const close = () => { setShow(false); try { localStorage.setItem(KEY, "1"); } catch { /* 保存できなくても閉じる */ } };
+  return (
+    <div className="install-tip" role="note">
+      <b>ホーム画面に追加すると、アプリのように開けます</b>
+      <span>{ios ? "Safari の下の共有ボタン（□↑）→「ホーム画面に追加」" : "ブラウザの右上のメニュー（︙）→「ホーム画面に追加」または「アプリをインストール」"}</span>
+      <button type="button" onClick={close} aria-label="案内を閉じる">閉じる</button>
+    </div>
   );
 }

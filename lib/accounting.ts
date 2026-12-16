@@ -3,6 +3,7 @@
  * - 月次の経費（固定費・光熱費・広告費・店舗衛生管理費）の取引先と請求金額
  * - 掛け払いの取引先（食材・飲料・その他）の、日計表の月合計と請求書の金額の照合
  */
+import { isExpr, sumExpr } from "./logic";
 import { CATS, MonthData, MONTHLY_CATS, PAY, PM_CATS } from "./logic";
 
 export const ACC_CATS = MONTHLY_CATS.map((k) => ({ key: k, name: CATS[k] }));
@@ -19,7 +20,7 @@ export function parseAmount(v: unknown): number | null {
   if (v === null || v === undefined) return null;
   const s = String(v).normalize("NFKC").replace(/[,\s円¥]/g, "");
   if (s === "") return null;
-  const n = Number(s);
+  const n = isExpr(s) ? sumExpr(s) ?? NaN : Number(s); // 「1200+850」のような足し算も受け付ける
   return Number.isInteger(n) && n >= 0 && n <= 100_000_000 ? n : NaN;
 }
 
@@ -115,4 +116,22 @@ export function trendCell(kind: YearRow["kind"], c: YearCell): TrendCell {
   if (c.amount !== null) return { pay: c.amount, src: kind === "credit" ? "invoice" : "amount" };
   if (kind === "credit") return { pay: c.daily ?? 0, src: "daily" };
   return { pay: 0, src: "empty" };
+}
+
+/** 1店舗・1か月分の、経理管理の行（月次の経費・掛け払い・現金経費）。経理管理の一覧と本部の「要対応」で共通 */
+export function accRowsOf(s: { id: string; name: string }, m: MonthData | null): { rows: AccRow[]; credit: CreditRow[]; cash: CashRow[] } {
+  const rows: AccRow[] = [], credit: CreditRow[] = [], cash: CashRow[] = [];
+  ACC_CATS.forEach(({ key, name }) => (m?.vends?.[key] ?? []).forEach((v) => {
+    const a = m?.monthly?.[key + "_" + v.id];
+    rows.push({ store: s.id, storeName: s.name, cat: key, catName: name, vid: v.id, name: v.n, pm: v.pm ?? "", amount: a === undefined || a === null ? null : +a, none: (a === undefined || a === null) && !!m?.noBill?.[key + "_" + v.id] }); // 日計表で金額が入れられたら、金額を優先
+  }));
+  CREDIT_CATS.forEach(({ key, name }) => (m?.vends?.[key] ?? []).forEach((v) => {
+    const t = vendorMonthTotal(m, key, v.id), inv = m?.invoices?.[key + "_" + v.id];
+    credit.push({ store: s.id, storeName: s.name, cat: key, catName: name, vid: v.id, name: v.n, pm: v.pm ?? "", daily: t.sum, days: t.days, invoice: inv === undefined || inv === null ? null : +inv, none: !!m?.noBill?.[key + "_" + v.id] });
+  }));
+  CASH_CATS.forEach(({ key, name }) => (m?.vends?.[key] ?? []).forEach((v) => {
+    const t = vendorMonthTotal(m, key, v.id), acc = m?.cashAcc?.[key + "_" + v.id];
+    cash.push({ store: s.id, storeName: s.name, cat: key, catName: name, vid: v.id, name: v.n, daily: t.sum, days: t.days, acc: acc === undefined || acc === null ? null : +acc });
+  }));
+  return { rows, credit, cash };
 }

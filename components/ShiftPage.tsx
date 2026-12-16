@@ -8,6 +8,7 @@ import {
   range, removeMember, shiftCost, shiftPeriod, win, yearPay, yenS, ymOf, type Member,
 } from "@/lib/shift";
 import { useStore } from "@/lib/useStore";
+import SyncBadge from "./SyncBadge";
 import { AlertBar } from "./NumInput";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
 import TimeField from "./TimeField";
@@ -31,7 +32,7 @@ function GridInput({ value, label, bad, onChange, onMove }: { value: string; lab
   const composing = useRef(false), before = useRef(value);
   const apply = (raw: string, prev: string) => {
     const { text, bad: ng } = cleanTimeInput(raw);
-    if (ng) { notify(`「${[...new Set(ng)].join("")}」は入力できません。シフトの時間は半角数字と小数点（.）で入力してください。`); onChange(cleanTimeInput(prev).text); return; }
+    if (ng) { notify(`「${[...new Set(ng)].join("")}」は入力できません。シフトの時間は半角数字と小数点（.）か、「17:30」のように入力してください。`); onChange(cleanTimeInput(prev).text); return; }
     onChange(text);
   };
   return <input data-gi="" type="text" inputMode="decimal" autoComplete="off" spellCheck={false} maxLength={6} value={value} aria-label={label} aria-invalid={bad}
@@ -42,10 +43,6 @@ function GridInput({ value, label, bad, onChange, onMove }: { value: string; lab
     onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onMove(e.currentTarget, e.shiftKey ? -1 : 1); } }} />;
 }
 
-const BADGE: Record<string, string> = {
-  loading: "読み込み中…", saving: "保存中…", saved: "共有データに保存済み", error: "保存できませんでした（再試行します）",
-  locked: "ログインが必要です", local: "この端末だけに保存",
-};
 type Req = Record<string, { at: string; days: Record<string, string> }>;
 const pal = (c: number) => JC[((c % PAL) + PAL) % PAL];
 const nameBg = (p: { bg?: number }) => (p.bg != null ? { background: pal(p.bg)[0], color: pal(p.bg)[1] } : undefined);
@@ -411,7 +408,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
     <main className="sx">
       <AlertBar />
       <StoreNav id={id} role={role} current="shift" />
-      <div className="sx-title"><h1>{name}　シフト表</h1><span className={"sync sync-" + status}>{BADGE[status]}</span></div>
+      <div className="sx-title"><h1>{name}　シフト表</h1><SyncBadge status={status} /></div>
 
       {full && (
         <div className="sx-top">

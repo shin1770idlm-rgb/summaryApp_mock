@@ -32,7 +32,7 @@ export default function Monthly({ S, showDetail, update, onVendor, onMove, readO
                     onEdit={() => onVendor(cat, v.id)} onMove={(d) => onMove(cat, v.id, d)} />
                   {readOnly
                     ? <span className="mro">{m.monthly[cat + "_" + v.id] !== undefined ? yen(m.monthly[cat + "_" + v.id]) + "円" : "–"}</span>
-                    : <NumInput value={m.monthly[cat + "_" + v.id]} onChange={(val) => setAmt(cat + "_" + v.id, val)} />}
+                    : <NumInput mode="sum" value={m.monthly[cat + "_" + v.id]} onChange={(val) => setAmt(cat + "_" + v.id, val)} />}
                 </div>
               ))}
               <div className="msum">合計 {yen(monthlyTotal(m, cat))}円</div>

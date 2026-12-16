@@ -33,7 +33,16 @@ export function useStore(storeId?: string, role?: string) {
   const ctx = useRef({
     mode: "local" as "local" | "server", revs: {} as Record<string, number>,
     saved: {} as Record<string, string>, busy: false, again: false, timer: 0 as unknown as ReturnType<typeof setTimeout>,
+    retry: 0 as unknown as ReturnType<typeof setTimeout>, tries: 0,
   });
+  /** 保存に失敗したとき：少しずつ間をあけて自動で送り直す（5秒・10秒・20秒…最大60秒）。通信が戻ったときもすぐ送る */
+  const scheduleRetry = () => {
+    const c = ctx.current;
+    clearTimeout(c.retry);
+    const wait = Math.min(60000, 5000 * 2 ** Math.min(c.tries, 4));
+    c.tries++;
+    c.retry = setTimeout(() => void flushRef.current(), wait);
+  };
 
   const api = useCallback((path: string, init?: RequestInit) => {
     return fetch(path, { ...init, cache: "no-store", credentials: "same-origin", headers: { "Content-Type": "application/json" } });
@@ -130,16 +139,19 @@ export function useStore(storeId?: string, role?: string) {
             notify(`他のユーザーが先に更新したため、「${unitLabel(u)}」を最新の内容に更新しました。必要なら、もう一度入力してください。`);
             continue;
           }
-          if (!r.ok) { setStatus(r.status === 503 ? "local" : "error"); return; }
+          if (!r.ok) { setStatus(r.status === 503 ? "local" : "error"); scheduleRetry(); return; }
           const j = (await r.json()) as { rev: number };
           c.revs[u] = j.rev; c.saved[u] = units[u];
         }
       } while (c.again);
+      c.tries = 0; clearTimeout(c.retry);
       setStatus("saved");
-    } catch { setStatus("error"); } finally { c.busy = false; }
+    } catch { setStatus("error"); scheduleRetry(); } finally { c.busy = false; }
   }, [api]);
 
   flushRef.current = flush;
+  /** サーバーにまだ送れていない変更があるか */
+  const unsaved = () => { const c = ctx.current, u = toUnits(sRef.current); return Object.keys(u).some((k) => c.saved[k] !== u[k]); };
 
   const poll = useCallback(async () => {
     const c = ctx.current;
@@ -179,7 +191,13 @@ export function useStore(storeId?: string, role?: string) {
     const timer = setInterval(tick, INTERVAL);
     document.addEventListener("visibilitychange", tick);
     window.addEventListener("focus", tick);
-    return () => { alive = false; clearInterval(timer); document.removeEventListener("visibilitychange", tick); window.removeEventListener("focus", tick); };
+    /** 通信が戻ったら、まだ送れていない変更をすぐ送る */
+    const online = () => { const c = ctx.current; if (c.mode === "server" && unsaved()) { c.tries = 0; void flushRef.current(); } };
+    /** まだ送れていない変更があるのにページを閉じようとしたら、確認を出す */
+    const leave = (e: BeforeUnloadEvent) => { if (ctx.current.mode === "server" && unsaved()) { e.preventDefault(); e.returnValue = ""; } };
+    window.addEventListener("online", online);
+    window.addEventListener("beforeunload", leave);
+    return () => { alive = false; clearInterval(timer); clearTimeout(ctx.current.retry); document.removeEventListener("visibilitychange", tick); window.removeEventListener("focus", tick); window.removeEventListener("online", online); window.removeEventListener("beforeunload", leave); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
