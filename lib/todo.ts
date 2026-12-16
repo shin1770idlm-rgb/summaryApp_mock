@@ -61,7 +61,7 @@ export type StoreTodoInput = {
 /**
  * 店舗の「今日やること」。上から、期限を過ぎたもの → 今日やるもの → お知らせ の順に並べる。
  * - 日計表：昨日（とその前の6日）の売上・来客が未入力の日、勤務時間が未入力の日（シフトがあったのに）、今日の締めの入力
- * - HACCP：今日の記録、記録が抜けている日（直近7日）、先月の責任者の確認（店長）
+ * - HACCP：月ごとの確認（今月と先月の、記録がない日・途中の日）、先月の責任者の確認（店長）
  * - 棚卸：月末が近いのに今月の棚卸がない、月初なのに先月末の棚卸がない
  * - シフト：希望の提出期間（スタッフは提出、店長は提出の状況）、次の半月のシフトが未作成（店長）
  */
@@ -84,20 +84,30 @@ export function storeTodos(o: StoreTodoInput): TodoItem[] {
   const mt = mOf(today);
   if (!isClosed(mt, dd) && !hasSales(mt, dd)) out.push({ key: "daily-today", level: "today", page: "daily", title: "今日の日計表（営業後に入力）", detail: "売上・来客・経費・勤務時間と休憩" });
 
-  /* ----- HACCP ----- */
+  /* ----- HACCP：毎日ではなく、月ごとに確認する（今月と、責任者が確認していない先月） -----
+   * 昨日までの日のうち、記録がない日と、途中の日（確認していない項目や温度がある日）を月ごとにまとめる。
+   * 使い始める前の日・店休日・責任者が確認した月は数えない */
   const hd = (s: string) => o.haccp[ymOfDate(s)]?.[dayOf(s)];
-  const ht = haccpLeft(o.haccpCfg, hd(today));
-  if (!isClosed(mt, dd) && ht.left > 0) out.push({ key: "haccp-today", level: "today", page: "haccp", title: ht.left === ht.total ? "今日のHACCPの記録" : `今日のHACCPの記録（残り${ht.left}項目）`, detail: "確認項目と冷蔵庫・冷凍庫の温度" });
   const hFirst = firstDate(Object.entries(o.haccp).flatMap(([k, m]) => Object.keys(m ?? {}).map((d) => `${k}-${String(+d).padStart(2, "0")}`)));
-  const noH: string[] = [];
-  for (let i = 7; i >= 1; i--) {
-    const s = addDays(today, -i);
-    if (!hFirst || s <= hFirst || isClosed(mOf(s), dayOf(s))) continue;
-    if (o.haccpSigned[ymOfDate(s)]) continue; // 責任者が確認した月は直せないので出さない
-    if (!hd(s)) noH.push(s);
+  const pm = prevYm(ym), yesterday = addDays(today, -1);
+  for (const m of [pm, ym]) {
+    if (!(m in o.haccp) || o.haccpSigned[m] || !hFirst) continue;
+    if (m === pm && dd > 10) continue; // 先月の分は、責任者の確認の目安（10日）まで出す
+    const none: string[] = [], part: string[] = [];
+    for (let d = 1; d <= lastDay(m); d++) {
+      const s = `${m}-${String(d).padStart(2, "0")}`;
+      if (s < hFirst || s > yesterday || isClosed(o.months[m] ?? null, d)) continue;
+      const day = hd(s);
+      if (!day) none.push(s); else if (haccpLeft(o.haccpCfg, day).left > 0) part.push(s);
+    }
+    if (!none.length && !part.length) continue;
+    const L = (a: string[]) => (a.length > 8 ? `${a.slice(0, 8).map(md).join("・")} ほか${a.length - 8}日` : a.map(md).join("・"));
+    out.push({
+      key: "haccp-month-" + m, level: none.length ? "late" : "today", page: "haccp",
+      title: `${+m.slice(5)}月のHACCP：${[none.length && `記録がない日 ${none.length}日`, part.length && `途中の日 ${part.length}日`].filter(Boolean).join("・")}`,
+      detail: [none.length && `記録なし：${L(none)}`, part.length && `途中：${L(part)}`].filter(Boolean).join("／"),
+    });
   }
-  if (noH.length) out.push({ key: "haccp-miss", level: "late", page: "haccp", title: `HACCPの記録が抜けている日があります（${noH.length}日）`, detail: noH.map(mdw).join("・") });
-  const pm = prevYm(ym);
   if (o.manager && dd <= 10 && Object.keys(o.haccp[pm] ?? {}).length > 0 && !o.haccpSigned[pm]) {
     out.push({ key: "haccp-sign", level: "today", page: "haccp", mgr: true, title: `${+pm.slice(5)}月のHACCPの責任者の確認`, detail: "記録を見直して「この月の記録を確認した」を押します" });
   }
@@ -150,7 +160,7 @@ export type HqInput = {
   kpi?: { month: string; sales: number; foodRate: number; foodT: number; laborRate: number; laborT: number };
 };
 /** 店舗の作業のうち、本部が気にかけるもの（遅れ・未作成・責任者の確認） */
-const HQ_STORE_KEYS = ["daily-sales", "daily-work", "haccp-miss", "haccp-sign", "stock-prev", "shift-make"];
+const HQ_STORE_KEYS = ["daily-sales", "daily-work", "haccp-sign", "stock-prev", "shift-make"];
 
 /**
  * 1店舗分の「要対応」：日計表・HACCP・棚卸・シフトの遅れ、前月の経理の未入力と差異、入金チェックの残り、前月の原価率・人件費率の目標超え。
@@ -158,7 +168,7 @@ const HQ_STORE_KEYS = ["daily-sales", "daily-work", "haccp-miss", "haccp-sign", 
  */
 export function hqItems(o: HqInput): HqItem[] {
   const out: HqItem[] = [];
-  o.store.filter((t) => HQ_STORE_KEYS.includes(t.key)).forEach((t) => out.push({ key: t.key, level: t.level, title: t.title, detail: t.detail, href: `/stores/${o.id}/${t.page}` }));
+  o.store.filter((t) => HQ_STORE_KEYS.includes(t.key) || t.key.startsWith("haccp-month-")).forEach((t) => out.push({ key: t.key, level: t.level, title: t.title, detail: t.detail, href: `/stores/${o.id}/${t.page}` }));
   if (o.acc) {
     const a = o.acc, mo = +a.month.slice(5), pend = a.monthly + a.credit;
     if (pend) out.push({ key: "acc-pend", level: "today", title: `${mo}月の経理：請求金額の未入力 ${pend}件`, detail: [a.monthly && `月次の経費 ${a.monthly}件`, a.credit && `掛け払い ${a.credit}件`].filter(Boolean).join("・"), href: `/admin/accounting/pending?month=${a.month}` });
