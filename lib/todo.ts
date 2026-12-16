@@ -61,7 +61,7 @@ export type StoreTodoInput = {
 /**
  * 店舗の「今日やること」。上から、期限を過ぎたもの → 今日やるもの → お知らせ の順に並べる。
  * - 日計表：昨日（とその前の6日）の売上・来客が未入力の日、勤務時間が未入力の日（シフトがあったのに）、今日の締めの入力
- * - HACCP：月ごとの確認（今月と先月の、記録がない日・途中の日）、先月の責任者の確認（店長）
+ * - HACCP：月末にまとめて入力する運用。月末3日前から今月の記録、月が明けたら先月の記録の抜け（10日まで）、先月の責任者の確認（店長）
  * - 棚卸：月末が近いのに今月の棚卸がない、月初なのに先月末の棚卸がない
  * - シフト：希望の提出期間（スタッフは提出、店長は提出の状況）、次の半月のシフトが未作成（店長）
  */
@@ -84,29 +84,36 @@ export function storeTodos(o: StoreTodoInput): TodoItem[] {
   const mt = mOf(today);
   if (!isClosed(mt, dd) && !hasSales(mt, dd)) out.push({ key: "daily-today", level: "today", page: "daily", title: "今日の日計表（営業後に入力）", detail: "売上・来客・経費・勤務時間と休憩" });
 
-  /* ----- HACCP：毎日ではなく、月ごとに確認する（今月と、責任者が確認していない先月） -----
-   * 昨日までの日のうち、記録がない日と、途中の日（確認していない項目や温度がある日）を月ごとにまとめる。
+  /* ----- HACCP：月末にまとめて入力する運用に合わせ、月の途中は抜けを出さない -----
+   * 今月：月末の3日前から「今月の記録（月末）」として、まだ記録がない日・途中の日を出す（今日まで）。
+   * 先月：月が明けたら、責任者が確認するまで（10日まで）抜けを「遅れ」で出す。
    * 使い始める前の日・店休日・責任者が確認した月は数えない */
   const hd = (s: string) => o.haccp[ymOfDate(s)]?.[dayOf(s)];
   const hFirst = firstDate(Object.entries(o.haccp).flatMap(([k, m]) => Object.keys(m ?? {}).map((d) => `${k}-${String(+d).padStart(2, "0")}`)));
-  const pm = prevYm(ym), yesterday = addDays(today, -1);
-  for (const m of [pm, ym]) {
-    if (!(m in o.haccp) || o.haccpSigned[m] || !hFirst) continue;
-    if (m === pm && dd > 10) continue; // 先月の分は、責任者の確認の目安（10日）まで出す
+  const pm = prevYm(ym), toEnd = lastDay(ym) - dd;
+  const start = firstDate([first, hFirst].filter(Boolean)); // 使い始めた日（日計表かHACCPを最初に入れた日）
+  const hGaps = (m: string, until: string) => {
     const none: string[] = [], part: string[] = [];
     for (let d = 1; d <= lastDay(m); d++) {
       const s = `${m}-${String(d).padStart(2, "0")}`;
-      if (s < hFirst || s > yesterday || isClosed(o.months[m] ?? null, d)) continue;
+      if (s < start || s > until || isClosed(o.months[m] ?? null, d)) continue;
       const day = hd(s);
       if (!day) none.push(s); else if (haccpLeft(o.haccpCfg, day).left > 0) part.push(s);
     }
-    if (!none.length && !part.length) continue;
-    const L = (a: string[]) => (a.length > 8 ? `${a.slice(0, 8).map(md).join("・")} ほか${a.length - 8}日` : a.map(md).join("・"));
-    out.push({
-      key: "haccp-month-" + m, level: none.length ? "late" : "today", page: "haccp",
-      title: `${+m.slice(5)}月のHACCP：${[none.length && `記録がない日 ${none.length}日`, part.length && `途中の日 ${part.length}日`].filter(Boolean).join("・")}`,
-      detail: [none.length && `記録なし：${L(none)}`, part.length && `途中：${L(part)}`].filter(Boolean).join("／"),
-    });
+    return { none, part };
+  };
+  const L = (a: string[]) => (a.length > 8 ? `${a.slice(0, 8).map(md).join("・")} ほか${a.length - 8}日` : a.map(md).join("・"));
+  const gapText = (g: { none: string[]; part: string[] }) => ({
+    head: [g.none.length && `記録がない日 ${g.none.length}日`, g.part.length && `途中の日 ${g.part.length}日`].filter(Boolean).join("・"),
+    detail: [g.none.length && `記録なし：${L(g.none)}`, g.part.length && `途中：${L(g.part)}`].filter(Boolean).join("／"),
+  });
+  if (start && ym in o.haccp && !o.haccpSigned[ym] && toEnd <= 3) {
+    const g = hGaps(ym, today), t = gapText(g);
+    if (g.none.length || g.part.length) out.push({ key: "haccp-month-" + ym, level: "today", page: "haccp", title: `${+ym.slice(5)}月のHACCPの記録（月末に入力）：${t.head}`, detail: `${toEnd === 0 ? "今日が月末です。" : `月末まであと${toEnd}日。`}${t.detail}` });
+  }
+  if (start && pm in o.haccp && !o.haccpSigned[pm] && dd <= 10 && start <= `${pm}-${String(lastDay(pm)).padStart(2, "0")}`) {
+    const g = hGaps(pm, `${pm}-${String(lastDay(pm)).padStart(2, "0")}`), t = gapText(g);
+    if (g.none.length || g.part.length) out.push({ key: "haccp-month-" + pm, level: g.none.length ? "late" : "today", page: "haccp", title: `${+pm.slice(5)}月のHACCPの記録が終わっていません：${t.head}`, detail: t.detail });
   }
   if (o.manager && dd <= 10 && Object.keys(o.haccp[pm] ?? {}).length > 0 && !o.haccpSigned[pm]) {
     out.push({ key: "haccp-sign", level: "today", page: "haccp", mgr: true, title: `${+pm.slice(5)}月のHACCPの責任者の確認`, detail: "記録を見直して「この月の記録を確認した」を押します" });
