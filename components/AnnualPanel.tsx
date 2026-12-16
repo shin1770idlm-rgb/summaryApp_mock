@@ -16,7 +16,9 @@ const rate = (a: number, b: number) => (b ? ((a / b) * 100).toFixed(1) + "%" : "
 /** 昨年比（▲増・▼減。色だけに頼らない） */
 function Yoy({ v }: { v: number }) {
   if (!Number.isFinite(v)) return <div className="rt">昨年比 –</div>;
-  return <div className={"rt yo " + (v >= 100 ? "up" : "dn")}>昨年比 {v.toFixed(1)}% {v >= 100 ? "▲" : "▼"}</div>;
+  // 100%（昨年と同じ）は色なし。小数1桁で 100.0% に丸まるものも同じ扱い
+  const r = Math.round(v * 10) / 10;
+  return <div className={"rt yo " + (r > 100 ? "up" : r < 100 ? "dn" : "eq")}>昨年比 {v.toFixed(1)}% {r > 100 ? "▲" : r < 100 ? "▼" : "±"}</div>;
 }
 /** 1行分のセル（売上・来客・客単価・昨年・総飲食原価・食材原価・飲料原価・人件費・利益率）。prevSales：日計表のない月に、参考として昨年の売上を出す */
 function Cells({ s, prevSales }: { s: AnnualSum; prevSales?: number }) {

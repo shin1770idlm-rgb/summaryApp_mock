@@ -912,7 +912,7 @@ main.full{max-width:none}
 .annual .chart .legend i.dash{background:none;border-top:2px dashed;height:0;width:14px;border-radius:0;vertical-align:3px}
 .annual .chart .tip .ex{margin-top:3px;padding-top:3px;border-top:1px solid var(--line);color:var(--mute)}
 .antable .rt.yo{font-weight:600;color:var(--ink)}
-.antable .rt.yo.dn{color:var(--mute)}
+.antable .rt.yo.up,.annual .yo.up{color:var(--ok)}.antable .rt.yo.dn,.annual .yo.dn{color:var(--ng)}.annual .yo{font-weight:600}
 .antable td.ly{color:var(--mute)}
 /* 目標設定 */
 .tgp .tg-list{display:flex;flex-direction:column;gap:14px;margin-top:10px;text-align:left}

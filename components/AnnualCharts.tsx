@@ -77,7 +77,7 @@ function StoreBars({ rows, onPick, sel }: { rows: { id: string; name: string; s:
             <button key={r.id} className={"hbar" + (sel === r.id ? " on" : "")} onClick={() => onPick(r.id)} onMouseEnter={() => setHi(r.id)} onMouseLeave={() => setHi(null)} title="クリックで月別の内訳を表示">
               <span className="nm">{r.name}</span>
               <span className="track"><span className="fill" style={{ width: `${(r.s.sales / max) * 100}%`, background: r.color }} /></span>
-              <span className="val">{yen(r.s.sales)}円<small>利益率 {Number.isFinite(p) ? p.toFixed(1) + "%" : "–"}・昨年比 {Number.isFinite(yoySum(r.s).sales) ? yoySum(r.s).sales.toFixed(1) + "%" : "–"}</small></span>
+              <span className="val">{yen(r.s.sales)}円<small>利益率 {Number.isFinite(p) ? p.toFixed(1) + "%" : "–"}・<YoyText v={yoySum(r.s).sales} /></small></span>
               {hi === r.id && <span className="tip">{r.name}：売上 {yen(r.s.sales)}円（税込 {yen(r.s.inc)}円）／来客 {yen(r.s.cust)}人／利益 {yen(r.s.sales - r.s.cost)}円</span>}
             </button>
           );
@@ -91,6 +91,13 @@ const pc = (a: number, b: number) => (b ? (a / b) * 100 : null);
 const man = (v: number) => (v ? `${Math.round(v / 10000).toLocaleString("ja-JP")}万` : "0");
 
 /** 年間一覧のグラフ：月別の売上、月別の率（原価率・人件費率・利益率）、店舗別の年間売上 */
+/** 昨年比の文字（プラス＝緑 ▲、マイナス＝赤 ▼、同じ＝色なし。色だけに頼らず記号も付ける） */
+function YoyText({ v }: { v: number }) {
+  if (!Number.isFinite(v)) return <>昨年比 –</>;
+  const r = Math.round(v * 10) / 10;
+  return <span className={"yo " + (r > 100 ? "up" : r < 100 ? "dn" : "eq")}>昨年比 {v.toFixed(1)}%{r > 100 ? "▲" : r < 100 ? "▼" : ""}</span>;
+}
+
 export default function AnnualCharts({ months, stores, sel, onPick }: { months: string[]; stores: AnnualStore[]; sel: string; onPick: (id: string) => void }) {
   const labels = months.map((m) => `${Number(m.slice(5))}月`);
   const idx = new Map(stores.map((s, i) => [s.id, i]));
