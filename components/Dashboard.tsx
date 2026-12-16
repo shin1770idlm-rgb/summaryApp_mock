@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { pct, yen } from "@/lib/logic";
 import type { StoreKpi } from "@/lib/ops";
-import type { HqItem } from "@/lib/todo";
+import { HQ_PERIODS, HQ_PERIOD_LABEL, type HqItem } from "@/lib/todo";
 
 type Row = StoreKpi & { id: string; name: string; hasData: boolean };
 const thisMonth = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; };
@@ -148,12 +148,18 @@ const LV = { late: "遅れ・差異", today: "要対応", info: "確認" } as co
  * 押すとその画面へ移る。店舗ごとに開いたり閉じたりできる
  */
 function HqTodo({ onUnauthorized }: { onUnauthorized: () => void }) {
-  const [data, setData] = useState<{ today: string; stores: { id: string; name: string; items: HqItem[] }[] } | null>(null);
+  const [data, setData] = useState<{ today: string; months: string[]; stores: { id: string; name: string; items: HqItem[] }[] } | null>(null);
   const [err, setErr] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  /** どれくらい前までさかのぼって出すか（この端末に覚える） */
+  const PKEY = "nikkei:hq-todo-months";
+  const [period, setPeriod] = useState(1);
+  useEffect(() => { try { const v = Number(localStorage.getItem(PKEY)); if ((HQ_PERIODS as readonly number[]).includes(v)) setPeriod(v); } catch { /* 使えない環境では前月から */ } }, []);
+  const choose = (v: number) => { setPeriod(v); try { localStorage.setItem(PKEY, String(v)); } catch { /* 覚えられなくても切り替える */ } };
   useEffect(() => {
     let alive = true;
-    fetch("/api/admin/todo", { cache: "no-store", credentials: "same-origin" })
+    setData(null); setErr("");
+    fetch(`/api/admin/todo?months=${period}`, { cache: "no-store", credentials: "same-origin" })
       .then(async (r) => {
         if (r.status === 401) { onUnauthorized(); return; }
         if (!r.ok) { if (alive) setErr("要対応を読み込めませんでした。"); return; }
@@ -161,16 +167,24 @@ function HqTodo({ onUnauthorized }: { onUnauthorized: () => void }) {
       })
       .catch(() => alive && setErr("サーバーに接続できません。"));
     return () => { alive = false; };
-  }, [onUnauthorized]);
-  if (err) return <section className="hqtodo"><h2>要対応</h2><p className="warn">{err}</p></section>;
-  if (!data) return <section className="hqtodo"><h2>要対応</h2><p className="sub">確認しています…</p></section>;
+  }, [onUnauthorized, period]);
+  const head = (
+    <h2>要対応
+      {data && <small>{+data.months[0].slice(0, 4)}年{+data.months[0].slice(5)}月1日 〜 {+data.today.slice(5, 7)}月{+data.today.slice(8)}日</small>}
+      <label className="hqt-period">表示する期間
+        <select value={period} onChange={(e) => choose(Number(e.target.value))}>{HQ_PERIODS.map((v) => <option key={v} value={v}>{HQ_PERIOD_LABEL(v)}</option>)}</select>
+      </label>
+    </h2>
+  );
+  if (err) return <section className="hqtodo">{head}<p className="warn">{err}</p></section>;
+  if (!data) return <section className="hqtodo">{head}<p className="sub">確認しています…</p></section>;
   const S = data.stores.filter((s) => s.items.length);
   const all = S.flatMap((s) => s.items), n = (lv: HqItem["level"]) => all.filter((i) => i.level === lv).length;
   const isOpen = (id: string) => open[id] ?? S.length <= 3; // 店舗が少なければ最初から開く
   return (
     <section className="hqtodo" aria-label="要対応">
-      <h2>要対応<small>{+data.today.slice(5, 7)}月{+data.today.slice(8)}日 時点</small></h2>
-      {all.length === 0 ? <p className="todo-done">✓ いま対応が必要なものはありません。</p> : <>
+      {head}
+      {all.length === 0 ? <p className="todo-done">✓ この期間に、対応が必要なものはありません。</p> : <>
         <div className="hqt-sum">
           {(["late", "today", "info"] as const).map((lv) => n(lv) > 0 && <span key={lv} className={"todo-lv lv-" + lv}>{LV[lv]} {n(lv)}件</span>)}
           <span className="sub">{S.length}店舗</span>

@@ -159,43 +159,104 @@ export const todoMonths = (today: string) => { const ym = ymOfDate(today), [y, m
 
 export type HqItem = { key: string; level: TodoLevel; title: string; detail?: string; href: string };
 type Dep = { ok?: true; r?: number; a?: number };
+export type HqAcc = { month: string; monthly: number; credit: number; cash: number; creditDiff: number; cashDiff: number };
 export type HqInput = {
   id: string; today: string;
-  store: TodoItem[];                                                     // storeTodos（manager: true）の結果
-  acc?: { month: string; monthly: number; credit: number; cash: number; creditDiff: number; cashDiff: number }; // 前月の経理：未入力・差異の件数
-  remit: { month: string; days: (number | null)[]; dep: Record<number, Dep> }[];  // 送金金額と入金チェック
+  months: string[];                                                      // 表示する期間の月（古い順。最後が今月）
+  data: Record<string, MonthData | null>;                                // 期間の月の日計表
+  store: TodoItem[];                                                     // storeTodos（manager: true）の結果（シフト・責任者の確認・今月末のHACCP）
+  haccpCfg: HaccpCfg; haccp: Record<string, Record<number, HaccpDay>>; haccpSigned: Record<string, boolean>;
+  acc: HqAcc[];                                                          // 期間の、終わった月の経理：未入力・差異の件数
+  remit: { month: string; days: (number | null)[]; dep: Record<number, Dep> }[];  // 期間の月の送金金額と入金チェック
   kpi?: { month: string; sales: number; foodRate: number; foodT: number; laborRate: number; laborT: number };
 };
-/** 店舗の作業のうち、本部が気にかけるもの（遅れ・未作成・責任者の確認） */
-const HQ_STORE_KEYS = ["daily-sales", "daily-work", "haccp-sign", "stock-prev", "shift-make"];
+/** 選べる期間（何か月前までさかのぼるか）。1＝前月の1日から */
+export const HQ_PERIODS = [1, 2, 3, 6, 12] as const;
+export const HQ_PERIOD_LABEL = (n: number) => (n === 1 ? "前月から" : `${n}か月前から`);
+/** 今月から n か月前までの月（古い順。最後が今月） */
+export function monthsBack(today: string, n: number): string[] {
+  const out: string[] = [];
+  let m = ymOfDate(today);
+  for (let i = 0; i <= n; i++) { out.unshift(m); m = prevYm(m); }
+  return out;
+}
+/** 店舗の作業のうち、期間によらず出すもの（次のシフトの未作成・先月の責任者の確認・今月末のHACCP） */
+const keepStore = (t: TodoItem, cm: string) => t.key === "shift-make" || t.key === "haccp-sign" || t.key === "haccp-month-" + cm;
+const lst = (a: string[], f: (s: string) => string = md) => (a.length > 8 ? `${a.slice(0, 8).map(f).join("・")} ほか${a.length - 8}` : a.map(f).join("・"));
+const monthsTxt = (L: { m: string; n: number }[], unit: string) => L.map((x) => `${+x.m.slice(5)}月 ${x.n}${unit}`).join("・");
 
 /**
- * 1店舗分の「要対応」：日計表・HACCP・棚卸・シフトの遅れ、前月の経理の未入力と差異、入金チェックの残り、前月の原価率・人件費率の目標超え。
- * 押すとその画面へ移る（href）
+ * 1店舗分の「要対応」。選んだ期間（months の最初の月の1日〜昨日）の中から：
+ * - 遅れ：日計表の売上・来客や勤務時間が未入力の日、月末までに終わらなかったHACCPの月、月末の棚卸がない月、経理の差異、入金の差額
+ * - 要対応：経理の請求金額・現金経費の未入力、入金チェックの残り、次の半月のシフトの未作成、先月の責任者の確認、今月末のHACCP
+ * - 確認：前月の原価率・人件費率の目標超え
+ * 押すとその画面へ移る（href。経理・送金は、問題のあるいちばん新しい月を開く）
  */
 export function hqItems(o: HqInput): HqItem[] {
   const out: HqItem[] = [];
-  o.store.filter((t) => HQ_STORE_KEYS.includes(t.key) || t.key.startsWith("haccp-month-")).forEach((t) => out.push({ key: t.key, level: t.level, title: t.title, detail: t.detail, href: `/stores/${o.id}/${t.page}` }));
-  if (o.acc) {
-    const a = o.acc, mo = +a.month.slice(5), pend = a.monthly + a.credit;
-    if (pend) out.push({ key: "acc-pend", level: "today", title: `${mo}月の経理：請求金額の未入力 ${pend}件`, detail: [a.monthly && `月次の経費 ${a.monthly}件`, a.credit && `掛け払い ${a.credit}件`].filter(Boolean).join("・"), href: `/admin/accounting/pending?month=${a.month}` });
-    if (a.cash) out.push({ key: "acc-cash", level: "today", title: `${mo}月の現金経費の照合：未入力 ${a.cash}件`, href: `/admin/accounting?month=${a.month}&tab=cash` });
-    if (a.creditDiff) out.push({ key: "acc-cdiff", level: "late", title: `${mo}月の掛け払い：請求書と日計表の差異 ${a.creditDiff}件`, href: `/admin/accounting?month=${a.month}&tab=credit` });
-    if (a.cashDiff) out.push({ key: "acc-kdiff", level: "late", title: `${mo}月の現金経費：経理の金額と日計表の差異 ${a.cashDiff}件`, href: `/admin/accounting?month=${a.month}&tab=cash` });
-  }
+  const cm = o.months[o.months.length - 1], done = o.months.slice(0, -1); // done：終わった月
+  const from = `${o.months[0]}-01`, yesterday = addDays(o.today, -1);
+  o.store.filter((t) => keepStore(t, cm)).forEach((t) => out.push({ key: t.key, level: t.level, title: t.title, detail: t.detail, href: `/stores/${o.id}/${t.page}` }));
+  // 使い始めた日（日計表に売上か、HACCPを最初に入れた日）より前は数えない
+  const first = firstDate([
+    ...Object.entries(o.data).flatMap(([k, m]) => Object.keys(m?.days ?? {}).filter((d) => hasSales(m, +d)).map((d) => `${k}-${String(+d).padStart(2, "0")}`)),
+    ...Object.entries(o.haccp).flatMap(([k, m]) => Object.keys(m ?? {}).map((d) => `${k}-${String(+d).padStart(2, "0")}`)),
+  ]);
+  const days: string[] = [];
+  if (first) for (let s = from > first ? from : addDays(first, 1); s <= yesterday; s = addDays(s, 1)) days.push(s);
+  const dOf = (s: string) => o.data[ymOfDate(s)] ?? null;
+
+  /* 日計表 */
+  const noSales = days.filter((s) => dOf(s) && !isClosed(dOf(s), dayOf(s)) && !hasSales(dOf(s), dayOf(s)));
+  const noWork = days.filter((s) => dOf(s) && !isClosed(dOf(s), dayOf(s)) && hasSales(dOf(s), dayOf(s)) && hasShift(dOf(s), dayOf(s)) && !hasWork(dOf(s), dayOf(s)));
+  if (noSales.length) out.push({ key: "daily-sales", level: "late", title: `売上・来客が未入力の日 ${noSales.length}日`, detail: lst(noSales), href: `/stores/${o.id}/daily` });
+  if (noWork.length) out.push({ key: "daily-work", level: "late", title: `勤務時間が未入力の日 ${noWork.length}日`, detail: `${lst(noWork)}（シフトがあった日）`, href: `/stores/${o.id}/daily` });
+
+  /* HACCP：月末までに終わらなかった月（責任者が確認した月は除く） */
+  const hBad = done.filter((m) => !o.haccpSigned[m] && first && first <= `${m}-${String(lastDay(m)).padStart(2, "0")}`).map((m) => {
+    let none = 0, part = 0;
+    for (let d = 1; d <= lastDay(m); d++) {
+      const s = `${m}-${String(d).padStart(2, "0")}`;
+      if (s < first || isClosed(o.data[m] ?? null, d)) continue;
+      const r = o.haccp[m]?.[d];
+      if (!r) none++; else if (haccpLeft(o.haccpCfg, r).left > 0) part++;
+    }
+    return { m, none, part };
+  }).filter((x) => x.none + x.part > 0);
+  if (hBad.length) out.push({ key: "haccp-late", level: "late", title: `HACCPの記録が終わっていない月 ${hBad.length}か月`, detail: hBad.map((x) => `${+x.m.slice(5)}月（${[x.none && `記録なし${x.none}日`, x.part && `途中${x.part}日`].filter(Boolean).join("・")}）`).join("・"), href: `/stores/${o.id}/haccp` });
+
+  /* 棚卸：月末の1週間に棚卸がない、終わった月 */
+  const noStock = done.filter((m) => first && first <= `${m}-${String(lastDay(m) - 7).padStart(2, "0")}` && o.data[m] && !countDays(o.data[m]).some((d) => d >= lastDay(m) - 6));
+  if (noStock.length) out.push({ key: "stock-late", level: "late", title: `月末の棚卸が入っていない月 ${noStock.length}か月`, detail: noStock.map((m) => `${+m.slice(5)}月`).join("・"), href: `/stores/${o.id}/inventory` });
+
+  /* 経理：終わった月の未入力・差異 */
+  const accOf = (f: (a: HqAcc) => number) => o.acc.map((a) => ({ m: a.month, n: f(a) })).filter((x) => x.n > 0);
+  const latest = (L: { m: string }[]) => L[L.length - 1].m;
+  const sum = (L: { n: number }[]) => L.reduce((q, x) => q + x.n, 0);
+  const cd = accOf((a) => a.creditDiff), kd = accOf((a) => a.cashDiff), pe = accOf((a) => a.monthly + a.credit), ca = accOf((a) => a.cash);
+  if (cd.length) out.push({ key: "acc-cdiff", level: "late", title: `掛け払い：請求書と日計表の差異 ${sum(cd)}件`, detail: monthsTxt(cd, "件"), href: `/admin/accounting?month=${latest(cd)}&tab=credit` });
+  if (kd.length) out.push({ key: "acc-kdiff", level: "late", title: `現金経費：経理の金額と日計表の差異 ${sum(kd)}件`, detail: monthsTxt(kd, "件"), href: `/admin/accounting?month=${latest(kd)}&tab=cash` });
+  if (pe.length) out.push({ key: "acc-pend", level: "today", title: `経理：請求金額の未入力 ${sum(pe)}件`, detail: monthsTxt(pe, "件"), href: `/admin/accounting/pending?month=${latest(pe)}` });
+  if (ca.length) out.push({ key: "acc-cash", level: "today", title: `現金経費の照合：未入力 ${sum(ca)}件`, detail: monthsTxt(ca, "件"), href: `/admin/accounting?month=${latest(ca)}&tab=cash` });
+
+  /* 入金チェック：期間の月の、今日より前の送金のある日 */
+  const rn: { m: string; n: number }[] = [], rd: { m: string; n: number }[] = [];
   o.remit.forEach((r) => {
     let none = 0, diff = 0;
     r.days.forEach((v, i) => {
-      if (v === null || `${r.month}-${String(i + 1).padStart(2, "0")}` >= o.today) return; // 今日より前の、送金のある日だけ
+      if (v === null || `${r.month}-${String(i + 1).padStart(2, "0")}` >= o.today) return;
       const d = r.dep[i + 1];
       if (!d) none++;
       else if (d.a !== undefined) { if (d.a !== v) diff++; }
       else if (d.ok && d.r !== undefined && d.r !== v) none++; // 確認のあとに送金金額が変わった（要再確認）
     });
-    const mo = +r.month.slice(5);
-    if (diff) out.push({ key: "remit-diff-" + r.month, level: "late", title: `${mo}月の入金：送金金額と合わない日 ${diff}日`, href: `/admin/accounting/remit?month=${r.month}` });
-    if (none) out.push({ key: "remit-" + r.month, level: "today", title: `${mo}月の入金チェックが済んでいない日 ${none}日`, href: `/admin/accounting/remit?month=${r.month}` });
+    if (none) rn.push({ m: r.month, n: none });
+    if (diff) rd.push({ m: r.month, n: diff });
   });
+  if (rd.length) out.push({ key: "remit-diff", level: "late", title: `入金：送金金額と合わない日 ${sum(rd)}日`, detail: monthsTxt(rd, "日"), href: `/admin/accounting/remit?month=${latest(rd)}` });
+  if (rn.length) out.push({ key: "remit", level: "today", title: `入金チェックが済んでいない日 ${sum(rn)}日`, detail: monthsTxt(rn, "日"), href: `/admin/accounting/remit?month=${latest(rn)}` });
+
+  /* 前月の原価率・人件費率 */
   if (o.kpi && o.kpi.sales > 0) {
     const k = o.kpi, mo = +k.month.slice(5), f = k.foodRate * 100, l = k.laborRate * 100;
     if (k.foodT > 0 && Number.isFinite(f) && f > k.foodT) out.push({ key: "rate-food", level: "info", title: `${mo}月の飲食原価率が目標を超えています：${f.toFixed(1)}%（目標 ${k.foodT}%）`, href: `/stores/${o.id}/fl` });
