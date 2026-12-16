@@ -61,7 +61,7 @@ export type StoreTodoInput = {
 /**
  * 店舗の「今日やること」。上から、期限を過ぎたもの → 今日やるもの → お知らせ の順に並べる。
  * - 日計表：昨日（とその前の6日）の売上・来客が未入力の日、勤務時間が未入力の日（シフトがあったのに）、今日の締めの入力
- * - HACCP：月末にまとめて入力する運用。月末3日前から今月の記録、月が明けたら先月の記録の抜け（10日まで）、先月の責任者の確認（店長）
+ * - HACCP：月末にまとめて入力する運用。月末3日前から今月の記録（黄）、月末までに終わらなかった先月の記録（遅れ）、先月の責任者の確認（店長）
  * - 棚卸：月末が近いのに今月の棚卸がない、月初なのに先月末の棚卸がない
  * - シフト：希望の提出期間（スタッフは提出、店長は提出の状況）、次の半月のシフトが未作成（店長）
  */
@@ -86,7 +86,7 @@ export function storeTodos(o: StoreTodoInput): TodoItem[] {
 
   /* ----- HACCP：月末にまとめて入力する運用に合わせ、月の途中は抜けを出さない -----
    * 今月：月末の3日前から「今月の記録（月末）」として、まだ記録がない日・途中の日を出す（今日まで）。
-   * 先月：月が明けたら、責任者が確認するまで（10日まで）抜けを「遅れ」で出す。
+   * 先月：月末までに入力が終わらなかったときだけ「遅れ」にする（記録がない日・途中の日が残っている）。記録がそろうか、責任者が確認するまで出す。
    * 使い始める前の日・店休日・責任者が確認した月は数えない */
   const hd = (s: string) => o.haccp[ymOfDate(s)]?.[dayOf(s)];
   const hFirst = firstDate(Object.entries(o.haccp).flatMap(([k, m]) => Object.keys(m ?? {}).map((d) => `${k}-${String(+d).padStart(2, "0")}`)));
@@ -111,9 +111,9 @@ export function storeTodos(o: StoreTodoInput): TodoItem[] {
     const g = hGaps(ym, today), t = gapText(g);
     if (g.none.length || g.part.length) out.push({ key: "haccp-month-" + ym, level: "today", page: "haccp", title: `${+ym.slice(5)}月のHACCPの記録（月末に入力）：${t.head}`, detail: `${toEnd === 0 ? "今日が月末です。" : `月末まであと${toEnd}日。`}${t.detail}` });
   }
-  if (start && pm in o.haccp && !o.haccpSigned[pm] && dd <= 10 && start <= `${pm}-${String(lastDay(pm)).padStart(2, "0")}`) {
+  if (start && pm in o.haccp && !o.haccpSigned[pm] && start <= `${pm}-${String(lastDay(pm)).padStart(2, "0")}`) {
     const g = hGaps(pm, `${pm}-${String(lastDay(pm)).padStart(2, "0")}`), t = gapText(g);
-    if (g.none.length || g.part.length) out.push({ key: "haccp-month-" + pm, level: g.none.length ? "late" : "today", page: "haccp", title: `${+pm.slice(5)}月のHACCPの記録が終わっていません：${t.head}`, detail: t.detail });
+    if (g.none.length || g.part.length) out.push({ key: "haccp-month-" + pm, level: "late", page: "haccp", title: `${+pm.slice(5)}月のHACCPの記録が終わっていません：${t.head}`, detail: t.detail });
   }
   if (o.manager && dd <= 10 && Object.keys(o.haccp[pm] ?? {}).length > 0 && !o.haccpSigned[pm]) {
     out.push({ key: "haccp-sign", level: "today", page: "haccp", mgr: true, title: `${+pm.slice(5)}月のHACCPの責任者の確認`, detail: "記録を見直して「この月の記録を確認した」を押します" });
