@@ -1753,8 +1753,9 @@ main.full{max-width:none}
    表の線は横スクロールで一緒に流れてしまうので、残る列の右端の線は影で描いて、後ろを流れる文字と区切ります */
 th:first-child,td:first-child,.rmt-table .dcol,.hc-table .d,.yrtable .l{box-shadow:inset -1px 0 0 var(--line)}
 /* 横スクロールの端で、後ろを流れる文字が残る列の左に1pxはみ出して見えないように、残る位置を1px左にする */
-.wrap th:first-child,.wrap td:first-child,.wrap .rmt-table .dcol,.wrap .yrtable .l{left:-1px}
-.tblbox .wrap th:first-child,.tblbox .wrap td:first-child{left:0}
+.wrap th:first-child:not(.v2):not(.v3),.wrap td:first-child,.wrap .rmt-table .dcol,.wrap .yrtable .l{left:-1px}
+/* 日計表：2列目・3列目に残る取引先名・人の名前（th.v2）と「勤務時間・休憩時間」（th.v3）は、行の最初のマスになる行でも、それぞれの位置（分類の列の右など）に残す */
+.tblbox .wrap th:first-child:not(.v2):not(.v3),.tblbox .wrap td:first-child{left:0}
 .paytable th:first-child,.paytable td:first-child,.emp-list th:first-child,.emp-list td:first-child,.acd-tbl td:first-child{box-shadow:none}
 
 /* ===== 店舗ページの「今日やること」 ===== */

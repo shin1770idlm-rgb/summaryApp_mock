@@ -198,6 +198,8 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
     return <span className="hp"><i>{cc === "c1" ? "前半" : "後半"}</i><b className="u">{uval(v)}</b></span>;
   };
   /** 率を目標と比べ、超えたら赤、以内なら緑 */
+  /** 粗利益：マイナスなら赤 */
+  const gross = (v: number) => <span className={v < 0 ? "ng" : undefined}>{yen(v)}</span>;
   const rate = (v: number, has: boolean, tg: number) => (Number.isFinite(v) && has ? <span className={v * 100 <= tg ? "ok" : "ng"}>{pct(v)}</span> : pct(v));
   const lyHalf = (label: string, k1: string, k2: string): Row => ({ label, cell: (r) => lyPair(r, k1, k2), tot: lyTot(k1, k2) });
   const lyTotal = (label: string, f: (r: any) => number, tot: number): Row => ({ label, cell: (r) => (r.hasLy ? yen(f(r)) : "–"), tot: c.hasLy ? yen(tot) : "–" }); // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -242,9 +244,14 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
       tot: c.hasLy ? `${yen(t.lyc1 ? t.ly1 / t.lyc1 : NaN)} / ${yen(t.lyc2 ? t.ly2 / t.lyc2 : NaN)}` : "–" },
     lyTotal("昨年客単価計", (r) => (r.lyc ? r.ly / r.lyc : NaN), t.lyc ? t.ly / t.lyc : NaN),
     sp,
-    C("総飲食原価", (r) => yen(r.food), yen(t.food), true), // 食材＋飲料（現金・掛け払い）
-    // 当日FL：(総飲食原価＋人件費) ÷ 実績売上(税抜)。目標は 飲食原価率目標＋人件費率目標
-    ...(hideLabor ? [] : [C("当日FL（人件費含む）", (r) => rate(r.as ? (r.food + r.staff + r.ab) / r.as : NaN, r.as > 0, S.foodT + S.laborT), rate(t.as ? (t.food + t.staff + t.ab) / t.as : NaN, t.as > 0, S.foodT + S.laborT))]),
+    C("飲食原価", (r) => yen(r.food), yen(t.food), true), // 食材＋飲料（現金・掛け払い）
+    // 人件費：社員＋アルバイト。FL：(飲食原価＋人件費) ÷ 実績売上(税抜)（目標は 飲食原価率目標＋人件費率目標）。
+    // 粗利益（人件費含む）：実績売上(税抜) − 飲食原価 − 人件費（マイナスは赤）。どれもスタッフには出さない
+    ...(hideLabor ? [] : [
+      C("人件費", (r) => yen(r.staff + r.ab), yen(t.staff + t.ab)),
+      C("FL", (r) => rate(r.as ? (r.food + r.staff + r.ab) / r.as : NaN, r.as > 0, S.foodT + S.laborT), rate(t.as ? (t.food + t.staff + t.ab) / t.as : NaN, t.as > 0, S.foodT + S.laborT)),
+      C("粗利益（人件費含む）", (r) => gross(r.as - r.food - r.staff - r.ab), gross(t.as - t.food - t.staff - t.ab)),
+    ]),
     sp,
     C("現金経費計", (r) => yen(r.out), yen(t.out), true),
     C("現金売上(税込)", (r) => yen(r.cash), yen(t.cash)),
@@ -254,7 +261,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
     sp,
     ...joined(["rf", "rd", "ro"]),
     sp,
-    C("総飲食原価", (r) => yen(r.food), yen(t.food), true),
+    C("飲食原価", (r) => yen(r.food), yen(t.food), true),
     C("当日飲食原価率", (r) => rate(r.as ? r.food / r.as : NaN, r.as > 0, S.foodT), rate(t.as ? t.food / t.as : NaN, t.as > 0, S.foodT)),
     sp,
     ...labor("st"),
