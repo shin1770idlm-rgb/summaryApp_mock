@@ -339,15 +339,16 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
       }); });
     }) });
   };
-  /* ----- JPG出力：設定した人数ごとに画像を分ける（日付の見出しは、どの画像にも入れる） ----- */
+  /* ----- JPG出力：設定した人数ごとに画像を分ける（日付の見出しは、どの画像にも入れる）。
+   * 共有用の画像なので、勤務時間（人ごとの合計時間）の列は出さない（マスのシフトの時間・ポジション・出勤人数は出す） ----- */
   const exportJpg = async () => {
-    const NW = 116, CW = 76, HW = 60, RH = 46, HH = 44, TT = 56, pad = 16, k = 2, PER = Math.max(1, Math.floor(+per) || 10);
+    const NW = 116, CW = 76, RH = 46, HH = 44, TT = 56, pad = 16, k = 2, PER = Math.max(1, Math.floor(+per) || 10);
     const pages = Math.max(1, Math.ceil(M.length / PER));
     const base = `shift_${P.y}-${String(P.m + 1).padStart(2, "0")}_${P.h + 1}`;
     const F = '"Hiragino Sans","Yu Gothic",Meiryo,sans-serif';
     for (let pg = 0; pg < pages; pg++) {
       const list = M.slice(pg * PER, (pg + 1) * PER), isLast = pg === pages - 1, n = list.length;
-      const W = pad * 2 + NW + CW * ds.length + HW, H = pad * 2 + TT + HH + RH * n + (isLast ? 34 : 0) + 44;
+      const W = pad * 2 + NW + CW * ds.length, H = pad * 2 + TT + HH + RH * n + (isLast ? 34 : 0) + 44;
       const cv = document.createElement("canvas"); cv.width = W * k; cv.height = H * k;
       const g = cv.getContext("2d"); if (!g) return; g.scale(k, k);
       const tx = (t: string, x: number, y: number, f: string, co: string, al: CanvasTextAlign = "center", mw?: number) => { g.font = f + " " + F; g.fillStyle = co; g.textAlign = al; g.textBaseline = "middle"; g.fillText(t, x, y, mw); };
@@ -358,7 +359,6 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
       tx(`${name}　${periodLabel}（${ds[0].getDate()}日〜${ds[ds.length - 1].getDate()}日）シフト表${pages > 1 ? `（${pg + 1}/${pages}）` : ""}`, W / 2, y + TT / 2, "700 20px", "#000"); y += TT; const top = y;
       tx("スタッフ", pad + NW / 2, y + HH / 2, "500 12px", "#000");
       ds.forEach((d, i) => { const x = pad + NW + i * CW, w = d.getDay(); tx(WD[w], x + CW / 2, y + 13, "500 12px", isHoliday(d) || w === 0 ? "#c0392b" : "#000"); tx(String(d.getDate()), x + CW / 2, y + 31, "700 15px", "#000"); });
-      tx("勤務h", pad + NW + CW * ds.length + HW / 2, y + HH / 2, "500 12px", "#000");
       y += HH; ln(y);
       list.forEach((p) => {
         const fg = p.bg != null ? pal(p.bg)[1] : "#000";
@@ -372,7 +372,6 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
           const q = u ? pal(u.c) : JC[0]; box(x + 3, y + 4, CW - 6, RH - 8, q[0]);
           tx(v, x + CW / 2, y + RH / 2 - (u ? 7 : 0), "700 12px", q[1]); if (u) tx(dn, x + CW / 2, y + RH / 2 + 10, "500 11px", q[1], "center", CW - 10);
         });
-        tx(sum(p, hrs) + "h", pad + NW + CW * ds.length + HW / 2, y + RH / 2, "500 13px", "#000");
         y += RH; ln(y);
       });
       if (isLast) { // 出勤人数は全員分なので、最後の画像にだけ入れる
