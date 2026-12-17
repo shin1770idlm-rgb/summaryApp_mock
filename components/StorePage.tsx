@@ -79,7 +79,7 @@ export default function StorePage({ id }: { id: string }) {
           <h2>店舗ログイン</h2>
           {nextPage() === "submit" && <p className="sub">ログインすると、シフト希望の提出画面に進みます。</p>}
           <label>店舗ID<input type="text" autoComplete="username" value={loginId} onChange={(e) => { setLoginId(e.target.value); setWarn(""); }} /></label>
-          <label>パスワード（店長用またはスタッフ用）<input type="password" autoComplete="current-password" autoFocus value={pw} onChange={(e) => { setPw(e.target.value); setWarn(""); }} onKeyDown={(e) => e.key === "Enter" && login()} /></label>
+          <label>パスワード（店長用・スタッフ用、または本部の管理者コード）<input type="password" autoComplete="current-password" autoFocus value={pw} onChange={(e) => { setPw(e.target.value); setWarn(""); }} onKeyDown={(e) => e.key === "Enter" && login()} /></label>
           {warn && <div className="warn">{warn}</div>}
           <button className="primary" onClick={login}>ログイン</button>
         </section>
