@@ -162,6 +162,7 @@ th.sat,th.sun,td.sat,td.sun,th.dh.sat,th.dh.sun{background:transparent}
 .tblbox th,.tblbox td{padding:2px 3px;font-size:11px}
 .tblbox input,.tblbox select{font-size:11px;padding:2px 3px}
 .tblbox td>input:not(.h){width:94px}
+.tblbox td>input:not([type=checkbox]),.tblbox td>select,.tblbox th>select{margin:0;vertical-align:middle} /* 入力欄を罫線の上下の真ん中に（全体の input の margin-top:4px を打ち消す） */
 .tblbox td input.h{width:46px;padding:2px 2px}
 .tblbox select{width:60px}
 .tblbox .hp i{font-size:9px}
