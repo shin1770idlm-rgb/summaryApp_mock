@@ -21,7 +21,7 @@ export type RegisterFile = { month: number; rows: RegisterRow[]; warn: string[] 
 /** 日計表に入れる項目（その日の値） */
 export type ImportDay = { c1: number; g1: number; x1: number; t10: number; t8: number };
 /** 取り込みで上書きする、日計表の売上・来客の欄（前半・後半・外売りも含む） */
-export const SALES_KEYS = ["c1", "c2", "g1", "g2", "x1", "x2", "o", "t8", "t10"] as const;
+export const SALES_KEYS = ["c1", "c2", "g1", "g2", "x1", "x2", "o", "t8", "t10", "ex", "ct"] as const;
 
 /** CSV の1行を項目に分ける（"…" の中のカンマ・改行・"" に対応） */
 export function parseCsv(text: string): string[][] {
@@ -115,12 +115,20 @@ export function toImportDays(f: RegisterFile): Record<number, ImportDay> {
 /** 日計表のその日に、売上・来客の入力がすでにあるか */
 export const hasSales = (a: Record<string, string | number> | undefined) => !!a && SALES_KEYS.some((k) => a[k] !== undefined && a[k] !== "" && Number(a[k]) !== 0);
 
+/** 税込 → 税抜（1円未満は切り捨て。日計表の計算と同じ） */
+const exTax = (v: number, rate: number) => { const x = (v * 100) / (100 + rate); return Math.trunc(x + (x >= 0 ? 1e-7 : -1e-7)); };
+
 /** 取り込む値を日計表の1日分に入れる（売上・来客の欄は入れ直し、ほかの入力はそのまま） */
 export function mergeDay(a: Record<string, string | number> | undefined, v: ImportDay): Record<string, string | number> {
   const out: Record<string, string | number> = { ...(a ?? {}) };
   SALES_KEYS.forEach((k) => delete out[k]);
   out.c1 = String(v.c1); out.g1 = String(v.g1); out.x1 = String(v.x1);
-  if (v.t10 || v.t8) { out.t10 = String(v.t10); out.t8 = String(v.t8); } // 税率別の売上があれば内訳にも入れる
+  if (v.t10 || v.t8) {
+    out.t10 = String(v.t10); out.t8 = String(v.t8); // 税率別の売上（以前の内訳の欄。元のデータとして残す）
+    // 日計表の 実績売上（税抜）と消費税額：8%・10%をそれぞれ税抜にして（1円未満切り捨て）足し、税込との差を消費税額にする
+    const ex = exTax(v.t8, 8) + exTax(v.t10, 10);
+    out.ex = String(ex); out.ct = String(v.t8 + v.t10 - ex);
+  }
   return out;
 }
 

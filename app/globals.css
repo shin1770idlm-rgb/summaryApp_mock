@@ -2,7 +2,7 @@
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141922;--card:#1d2430;--ink:#e8ecf2;--mute:#99a3b3;--line:#323b4a;--acc:#7aa5f0;--sat:#7aa5f0;--sun:#f08080;--inp:#2a2f1f;--ok:#6fd1a0;--ng:#f08080}}
 :root[data-theme="dark"]{--bg:#141922;--card:#1d2430;--ink:#e8ecf2;--mute:#99a3b3;--line:#323b4a;--acc:#7aa5f0;--sat:#7aa5f0;--sun:#f08080;--inp:#2a2f1f;--ok:#6fd1a0;--ng:#f08080}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px);-webkit-text-size-adjust:100%;text-size-adjust:100%} /* スマホを横にしたときなどに文字が勝手に大きくならないように */
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 var(--font-noto),"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif}
 main{max-width:1240px;margin:0 auto;padding:20px 16px 48px;text-align:center}
@@ -1160,6 +1160,7 @@ main.full{max-width:none}
 .hcp{padding:10px 16px}
 .hcp .stp-bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px}
 .hcp-page{margin:0 0 18px}
+@media screen{.hcp-page{overflow-x:auto}} /* 印刷用の表は画面では横スクロール（ページ全体が横に広がって拡大表示に見えるのを防ぐ） */
 .hcp-page h2{font-size:15px;margin:0 0 6px;text-align:left}
 .hcp .hc-table td{padding:3px 4px}
 .hcp .hc-table td.mk.o{color:#15803d;font-weight:700}
@@ -1396,6 +1397,7 @@ main.full{max-width:none}
 .dt-mode{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 8px}
 .dt-hint{font-size:12px;color:var(--mute)}
 .dt-toggle{margin-left:auto;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--inp);color:var(--ink);font-size:13px;cursor:pointer}
+.dt-sin{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);white-space:nowrap}.dt-sin select{width:auto;margin:0;padding:4px 8px;font-size:13px}.dt-sin+.dt-toggle{margin-left:0} /* 売上の入力タイプ（前半・後半／1日合計） */
 .dt-days{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
 .dt-days select{flex:1;min-width:0;max-width:220px;height:40px;font-size:16px;font-weight:700;padding:4px 8px;border-radius:8px}
 .dt-step{width:44px;height:40px;flex:0 0 auto;border:1px solid var(--line);border-radius:8px;background:var(--inp);color:var(--ink);font-size:15px;cursor:pointer}
@@ -1716,6 +1718,13 @@ main.full{max-width:none}
 /* ===== スマートフォン（幅640px以下）だけの表示調整 =====
    表は列を詰めて文字が重ならないように「中身の幅」で並べ、入りきらない分は横スクロールにします。
    グラフは文字が小さくなりすぎないように、幅を保って横スクロールにします。 */
+@media (max-width:640px){
+  /* 画面幅より広い要素でページが横に広がらないように */
+  .sum{grid-template-columns:minmax(0,1fr)}
+  .sum .ss{white-space:normal;overflow-wrap:anywhere}
+  .flrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .flrow>div{min-width:0;overflow-wrap:anywhere}
+}
 @media (max-width:640px){
   /* 表：列幅を中身に合わせる（固定幅で詰めない） */
   .atable,.atable.auditt,.tgp .tg-table,.yrtable.rmt-table{table-layout:auto;width:auto;min-width:100%}

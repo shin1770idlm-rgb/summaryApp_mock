@@ -20,6 +20,8 @@ type Row = {
 type Props = {
   S: State; c: Calc; showPay: boolean; hideLabor?: boolean;
   setVal: (day: number, key: string, value: string) => void;
+  setVals?: (day: number, kv: Record<string, string>) => void; // 1つの入力で複数の欄を変える（1日合計の入力：前半に入れて後半を空にする）
+  onSalesInput?: (mode: "half" | "day") => void;              // 売上の入力タイプを切り替える（店長・本部だけ。なければ切り替えを出さない）
   setClosed: (day: number, closed: boolean) => void;
   onVendor: (cat: string, id: number | null) => void;
   onPerson: (kind: "st" | "pt", id: number | null) => void;
@@ -43,7 +45,7 @@ const okp = (v: number) => (Number.isFinite(v) ? <span className={v >= 1 ? "ok" 
 /** スマートフォンなど幅の狭い画面か（1日ずつの表示を最初から使う） */
 const narrow = () => { try { return window.matchMedia("(max-width: 700px)").matches; } catch { return false; } };
 
-export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, onVendor, onPerson, onBreak, moveVendor, movePerson, onShift, shiftDays }: Props) {
+export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, onSalesInput, setClosed, onVendor, onPerson, onBreak, moveVendor, movePerson, onShift, shiftDays }: Props) {
   const t = c.t, mo = +S.month.split("-")[1], month = S.data[S.month];
   /**
    * 1日ずつの表示（スマートフォン向け）。null なら全日を横に並べる。
@@ -54,18 +56,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
   const last = days[days.length - 1] ?? 1;
   const today = () => { const n = new Date(); const ym = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; return ym === S.month ? n.getDate() : 1; };
   useEffect(() => { if (narrow()) setOne(today()); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  /**
-   * iPhone・iPad では、文字の小さい入力欄を押すと画面が自動で拡大され、表示位置がずれる。
-   * 日計表を開いている間だけ自動の拡大を止める（指での拡大・縮小はそのまま使えます）
-   */
-  useEffect(() => {
-    const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    const m = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
-    if (!ios || !m) return;
-    const before = m.content;
-    if (!/maximum-scale/.test(before)) m.content = before + ", maximum-scale=1";
-    return () => { m.content = before; };
-  }, []);
+  // iPhone・iPad で入力欄を押したときの自動の拡大は、全画面で止めている（components/ViewportFix.tsx）
   useEffect(() => { setOne((d) => (d == null ? d : Math.min(Math.max(d, 1), last))); }, [last]);
   const shown = one == null ? c.rows : c.rows.filter((r) => r.d === one);
   const goDay = (d: number) => setOne(Math.min(Math.max(d, 1), last));
@@ -99,6 +90,17 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
   const C = (label: string, cell: (r: any) => ReactNode, tot: ReactNode, g?: boolean): Row => ({ label, cell, tot, g }); // eslint-disable-line @typescript-eslint/no-explicit-any
   const H = (label: string, k1: string, k2: string): Row => ({ label, cell: (r) => pair(r, k1, k2), tot: `${yen(t[k1])} / ${yen(t[k2])}` });
   const I = (label: string, k: string): Row => ({ label, cell: (r) => inp(r, k), tot: yen(t[k]) });
+  /**
+   * 売上の入力タイプ。day＝1日合計で入力（現計・信計を前半・後半に分けない）、half＝前半・後半に分けて入力。
+   * 1日合計のときは前半の欄（g1・x1）に1日の金額を入れる。前半・後半で入力した日は、2つを足した金額を出し、直すと前半の欄に入れて後半を空にする
+   */
+  const dayMode = S.salesInput === "day";
+  const dayIn = (r: any, k1: string, k2: string) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    const hasB = r.a[k2] !== undefined && r.a[k2] !== "" && x(r, k2) !== 0;
+    return <NumInput mode="sum" value={hasB ? x(r, k1) + x(r, k2) : (r.a[k1] as number | string | undefined)}
+      onChange={(v) => (setVals ? setVals(r.d, hasB ? { [k1]: v, [k2]: "" } : { [k1]: v }) : setVal(r.d, k1, v))} />;
+  };
+  const D1 = (label: string, k1: string, k2: string): Row => ({ label, cell: (r) => dayIn(r, k1, k2), tot: yen(t[k1] + t[k2]) });
 
   /** 枠で囲むための印を付ける */
   const boxed = (rows: Row[]): Row[] => rows.map((r, i) => ({ ...r, bk: rows.length === 1 ? "one" : i === 0 ? "top" : i === rows.length - 1 ? "bot" : "mid" }));
@@ -210,10 +212,20 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
     <span key={cap} className="hp"><i>{cap}</i><b className="u">{yen(x(r, a) + x(r, b))}</b></span>
   );
 
-  /** 実績売上（税抜）。8%・10%の税込合計が 売上計＋外売り と違うときは「≠」を付けて知らせる */
-  const asCell = (v: number, hasT: boolean, diff: number, inc: number) => (hasT && Math.abs(diff) >= 1
-    ? <span className="ng" title={`内訳8%と内訳10%の合計（${yen(inc + diff)}円）が、実績売上(税込)（${yen(inc)}円）と ${yen(Math.abs(diff))}円 違います`}>{yen(v)}<small className="tdiff">≠{diff > 0 ? "+" : "−"}{yen(Math.abs(diff))}</small></span>
-    : <>{yen(v)}</>);
+  /**
+   * 実績売上（税込）。税抜＋消費税額 が 現計＋信計＋外売り と違うときは「≠」と差額を付けて知らせる
+   * （以前のデータで8%・10%の内訳を入れた日は、内訳の合計と 現計＋信計＋外売り の差）
+   */
+  const diffMark = (diff: number) => <small className="tdiff">≠{diff > 0 ? "+" : "−"}{yen(Math.abs(diff))}</small>;
+  const incCell = (r: any) => (Math.abs(r.tdiff) >= 1 // eslint-disable-line @typescript-eslint/no-explicit-any
+    ? <span className="ng" title={r.hasE
+      ? `実績売上(税抜)＋消費税額（${yen(r.inc)}円）が、現計＋信計＋外売り（${yen(r.sum)}円）と ${yen(Math.abs(r.tdiff))}円 違います`
+      : `内訳8%と内訳10%の合計（${yen(r.sum + r.tdiff)}円）が、現計＋信計＋外売り（${yen(r.sum)}円）と ${yen(Math.abs(r.tdiff))}円 違います`}>{yen(r.inc)}{diffMark(r.tdiff)}</span>
+    : <>{yen(r.inc)}</>);
+  /** 実績売上（税抜）の入力欄。未入力の日は、現計＋信計＋外売り から計算した税抜（今の計算に使っている金額）を薄く出す */
+  const exIn = (r: any) => ( // eslint-disable-line @typescript-eslint/no-explicit-any
+    <NumInput mode="sum" value={r.a.ex as number | string | undefined} placeholder={!r.hasE && r.as ? yen(r.as) : undefined} onChange={(v) => setVal(r.d, "ex", v)} />
+  );
   const sp: Row = { sp: true };
   const joined = (cats: string[]): Row[] => cats.flatMap((cat, i) => (i ? [sp, ...block(cat)] : block(cat)));
   const tu1 = t.c1 ? ((t.g1 + t.x1) * c.tx) / t.c1 : NaN, tu2 = t.c2 ? ((t.g2 + t.x2) * c.tx) / t.c2 : NaN;
@@ -227,21 +239,27 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
     lyTotal("昨年来客計", (r) => r.lyc, t.lyc),
     C("昨年来客対比", (r) => okp(ach(r.ac, r.lyc)), okp(ach(t.ac, t.doneLyc))),
     C("目標売上(税抜)", (r) => (r.cl ? "休" : yen(r.tS)), yen(t.tS), true),
-    H("現計(税込)", "g1", "g2"), H("信計(税込)", "x1", "x2"),
-    { label: "売上計(税込)", cell: (r) => <>{half(r, "g1", "x1", "前半")}{half(r, "g2", "x2", "後半")}</>, tot: `${yen(t.g1 + t.x1)} / ${yen(t.g2 + t.x2)}` },
-    I("外売り(税込)", "o"),
-    C("実績売上(税込)", (r) => yen(r.inc), yen(t.inc)),
-    I("内訳8%(税込)", "t8"),
-    I("内訳10%(税込)", "t10"),
-    C("実績売上(税抜)", (r) => asCell(r.as, r.hasT, r.tdiff, r.inc), (Math.abs(t.tdiff) >= 1 ? <span className="ng" title="内訳8%・10%を入力した日の、内訳の合計と 実績売上(税込) の差の合計">{yen(t.as)}<small className="tdiff">≠{t.tdiff > 0 ? "+" : "−"}{yen(Math.abs(t.tdiff))}</small></span> : yen(t.as))),
+    ...(dayMode
+      ? [D1("現計(税込)", "g1", "g2"), D1("信計(税込)", "x1", "x2")]
+      : [H("現計(税込)", "g1", "g2"), H("信計(税込)", "x1", "x2"),
+        { label: "売上計(税込)", cell: (r: any) => <>{half(r, "g1", "x1", "前半")}{half(r, "g2", "x2", "後半")}</>, tot: `${yen(t.g1 + t.x1)} / ${yen(t.g2 + t.x2)}` } as Row]), // eslint-disable-line @typescript-eslint/no-explicit-any
+    sp, // 外売りの上下は空白の行で区切る
+    { ...I("外売り(税込)", "o"), g: true },
+    sp,
+    { ...I("消費税額", "ct"), g: true },
+    { label: "実績売上(税抜)", cell: exIn, tot: yen(t.as) },
+    C("実績売上(税込)", incCell, Math.abs(t.tdiff) >= 1
+      ? <span className="ng" title="実績売上(税込) と 現計＋信計＋外売り の差の合計">{yen(t.inc)}{diffMark(t.tdiff)}</span> : yen(t.inc)),
     C("売上達成率", (r) => okp(ach(r.as, r.tS)), okp(ach(t.as, t.doneS))),
-    lyHalf("昨年売上(税抜)", "ly1", "ly2"),
+    ...(dayMode ? [] : [lyHalf("昨年売上(税抜)", "ly1", "ly2")]), // 1日合計の入力では、売上を前半・後半に分けた行は出さない
     lyTotal("昨年売上計", (r) => r.ly, t.ly),
     C("昨年売上対比", (r) => okp(ach(r.as, r.ly)), okp(ach(t.as, t.doneLy))),
     C("客単価(税抜)", (r) => uval(r.ac && r.as ? r.as / r.ac : NaN), uval(t.ac ? t.as / t.ac : NaN), true),
-    C("詳細客単価", (r) => <>{unit(r, "g1", "x1", "c1")}{unit(r, "g2", "x2", "c2")}</>, <>{uval(tu1)} / {uval(tu2)}</>),
-    { label: "昨年客単価", cell: (r) => <>{lyUnit(r, "ly1", "lyc1", "前半")}{lyUnit(r, "ly2", "lyc2", "後半")}</>,
-      tot: c.hasLy ? `${yen(t.lyc1 ? t.ly1 / t.lyc1 : NaN)} / ${yen(t.lyc2 ? t.ly2 / t.lyc2 : NaN)}` : "–" },
+    ...(dayMode ? [] : [
+      C("詳細客単価", (r) => <>{unit(r, "g1", "x1", "c1")}{unit(r, "g2", "x2", "c2")}</>, <>{uval(tu1)} / {uval(tu2)}</>),
+      { label: "昨年客単価", cell: (r) => <>{lyUnit(r, "ly1", "lyc1", "前半")}{lyUnit(r, "ly2", "lyc2", "後半")}</>,
+        tot: c.hasLy ? `${yen(t.lyc1 ? t.ly1 / t.lyc1 : NaN)} / ${yen(t.lyc2 ? t.ly2 / t.lyc2 : NaN)}` : "–" } as Row,
+    ]),
     lyTotal("昨年客単価計", (r) => (r.lyc ? r.ly / r.lyc : NaN), t.lyc ? t.ly / t.lyc : NaN),
     sp,
     C("飲食原価", (r) => yen(r.food), yen(t.food), true), // 食材＋飲料（現金・掛け払い）
@@ -326,6 +344,13 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setClosed, 
             <button type="button" className="dt-step" onClick={() => goDay(one + 1)} disabled={one >= last} aria-label="次の日">▶</button>
           </div>
         ) : <span className="dt-hint">全日を横に並べて表示しています</span>}
+        {onSalesInput && (
+          <label className="dt-sin">売上の入力
+            <select value={dayMode ? "day" : "half"} onChange={(e) => onSalesInput(e.target.value === "day" ? "day" : "half")}>
+              <option value="half">前半・後半</option><option value="day">1日合計</option>
+            </select>
+          </label>
+        )}
         <button type="button" className="dt-toggle" onClick={() => setOne(one == null ? today() : null)}>{one == null ? "1日ずつ表示" : "全日表示"}</button>
       </div>
       {one == null && <div className="topscroll" ref={topRef} onScroll={sync("top")}><div style={{ width: w, height: 1 }} /></div>}

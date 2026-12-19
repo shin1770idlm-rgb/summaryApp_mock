@@ -36,6 +36,7 @@ export type State = {
   minH: number; maxOT: number; maxMOT: number; otRate: number; holPay: number; holiday: number;
   staffs: Person[]; parts: Person[]; pw: string;
   items: Item[];
+  salesInput?: "day";                    // 日計表の売上（現計・信計）の入力：day＝1日合計で入力、なし＝前半・後半に分けて入力（店舗ごと・全期間）
   stockOrder?: "custom" | "keys";        // 棚卸表の並び：custom＝自由な順番（items の並びのまま。店舗の全員で共通）、keys＝条件で並べる（自由な順番を一度使ったことがある）、なし＝条件で並べる
   duties: { name: string; c: number }[]; // シフトのポジション（c は色の番号 0〜9）
   order?: string[];                      // シフト表の並び順（"s1", "p2" …）
@@ -307,13 +308,22 @@ function core(S: State, ly: Ly | null) {
     else { r.tS = 0; r.tC = 0; }
     r.ac = g("c1") + g("c2");
     r.cash = g("g1") + g("g2") + g("o");          // 現金売上（税込）
-    // 実績売上（税抜）：8%・10%の税込売上が入っていれば、それぞれを税抜にして足す。
-    // どちらも入っていない日は、これまでどおり 売上計＋外売り を店舗設定の消費税率で税抜にする
+    // 実績売上：実績売上（税抜）と消費税額を入力した日は、税抜はその金額、税込は 税抜＋消費税額。
+    // 税抜を入力していない日（以前のデータ）は、これまでどおり 8%・10%の内訳（入っていれば）か、現計＋信計＋外売り から税抜を計算する
     r.t8 = g("t8"); r.t10 = g("t10");
     r.hasT = nz(a.t8) || nz(a.t10);
-    r.inc = r.cash + g("x1") + g("x2");              // 売上計＋外売り（税込）
-    r.as = r.hasT ? exTax(r.t8, 8) + exTax(r.t10, 10) : exTax(r.inc, S.tax); // 8%・10%はそれぞれ税抜にして1円未満を切り捨ててから足す
-    r.tdiff = r.hasT ? r.t8 + r.t10 - r.inc : 0;    // 税率別の合計と 売上計＋外売り の差
+    r.hasE = nz(a.ex);
+    r.ex = g("ex"); r.ct = g("ct");
+    r.sum = r.cash + g("x1") + g("x2");              // 現計＋信計＋外売り（税込）
+    if (r.hasE) {
+      r.as = r.ex;
+      r.inc = r.ex + r.ct;
+      r.tdiff = r.inc - r.sum;                         // 税抜＋消費税額 と 現計＋信計＋外売り の差（合わないときに知らせる）
+    } else {
+      r.inc = r.sum;
+      r.as = r.hasT ? exTax(r.t8, 8) + exTax(r.t10, 10) : exTax(r.inc, S.tax); // 8%・10%はそれぞれ税抜にして1円未満を切り捨ててから足す
+      r.tdiff = r.hasT ? r.t8 + r.t10 - r.inc : 0;    // 税率別の合計と 現計＋信計＋外売り の差
+    }
     CAT_KEYS.forEach((c) => (r[c] = vsum(D, a, c)));
     r.out = r.cf + r.cd + r.cs + r.ch + r.co;
     r.remit = r.cash - r.out;
@@ -373,7 +383,7 @@ function core(S: State, ly: Ly | null) {
     rows.push(r);
   }
 
-  const SUMK = [...CAT_KEYS, "c1", "c2", "g1", "g2", "x1", "x2", "o", "t8", "t10", "inc", "tdiff", "tS", "tC", "ac", "cash", "as", "out", "remit", "cost", "food", "staff", "ab", "staffH", "partH", "staffHf", "staffHb", "partHf", "partHb", "staffR", "partR", "ly", "ly1", "ly2", "lyc", "lyc1", "lyc2"];
+  const SUMK = [...CAT_KEYS, "c1", "c2", "g1", "g2", "x1", "x2", "o", "t8", "t10", "ex", "ct", "sum", "inc", "tdiff", "tS", "tC", "ac", "cash", "as", "out", "remit", "cost", "food", "staff", "ab", "staffH", "partH", "staffHf", "staffHb", "partHf", "partHb", "staffR", "partR", "ly", "ly1", "ly2", "lyc", "lyc1", "lyc2"];
   const t: Record<string, number> = { doneS: 0, doneC: 0, doneLy: 0, doneLy1: 0, doneLy2: 0, doneLyc: 0, doneLyc1: 0, doneLyc2: 0, doneLyx: 0 };
   SUMK.forEach((k) => (t[k] = 0));
   let cs = 0, ct = 0, cc = 0;

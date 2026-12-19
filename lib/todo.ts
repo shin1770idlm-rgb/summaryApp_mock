@@ -12,7 +12,7 @@ export type TodoPage = "daily" | "shift" | "inventory" | "haccp" | "submit";
 export type TodoItem = { key: string; level: TodoLevel; title: string; detail?: string; page: TodoPage; mgr?: boolean };
 
 /** 売上・来客の入力欄（1つでも入っていれば「入力済み」） */
-const SALES_KEYS = ["c1", "c2", "g1", "g2", "x1", "x2", "o", "t8", "t10"];
+const SALES_KEYS = ["c1", "c2", "g1", "g2", "x1", "x2", "o", "t8", "t10", "ex", "ct"];
 const filled = (v: unknown) => v !== undefined && v !== null && v !== "";
 export const hasSales = (m: MonthData | null | undefined, d: number) => { const a = m?.days?.[d]; return !!a && SALES_KEYS.some((k) => filled(a[k])); };
 /** 勤務時間（社員・アルバイトの開始か終了）が1人でも入っているか */

@@ -64,7 +64,7 @@ export function Kpi({ S, c }: { S: State; c: Calc }) {
         <Line>日割り目標との差分 <span className={uc}>{sign(uA - uT)}{yen(uA - uT)}円</span></Line>
         <Line>目標 {yen(T.unitT)}円（{pct(uA / T.unitT)}）</Line>
         <Line>昨年同日 {yen(uLy)}円（{pct(ach(uA, uLy))}）</Line>
-        <Line>前半 {yen(u1)}円（{pct(ach(u1, ul1))}）　後半 {yen(u2)}円（{pct(ach(u2, ul2))}）</Line>
+        {S.salesInput !== "day" && <Line>前半 {yen(u1)}円（{pct(ach(u1, ul1))}）　後半 {yen(u2)}円（{pct(ach(u2, ul2))}）</Line>}{/* 1日合計で入力する店舗は、売上を前半・後半に分けないので出さない */}
       </Card>
     </div>
   );

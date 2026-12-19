@@ -56,26 +56,34 @@ export function dayTableCsv(S: State): string {
   add("昨年来客対比(%)", (r) => pc(ach(r.ac, r.lyc)), pc(ach(t.ac, t.doneLyc)));
   // 売上
   add("目標売上(税抜)", (r) => (r.cl ? "休" : r0(r.tS)), r0(t.tS));
-  half("現計(税込)", "g1", "g2", (r, k) => x(r, k), (k) => t[k]);
-  half("信計(税込)", "x1", "x2", (r, k) => x(r, k), (k) => t[k]);
-  add("売上計(税込)_前半", (r) => x(r, "g1") + x(r, "x1"), t.g1 + t.x1);
-  add("売上計(税込)_後半", (r) => x(r, "g2") + x(r, "x2"), t.g2 + t.x2);
+  // 売上：日計表と同じ並び。1日合計で入力する店舗は、現計・信計を1日の金額で出す（前半・後半の列は出さない）
+  const dayMode = S.salesInput === "day";
+  if (dayMode) {
+    add("現計(税込)", (r) => x(r, "g1") + x(r, "g2"), t.g1 + t.g2);
+    add("信計(税込)", (r) => x(r, "x1") + x(r, "x2"), t.x1 + t.x2);
+  } else {
+    half("現計(税込)", "g1", "g2", (r, k) => x(r, k), (k) => t[k]);
+    half("信計(税込)", "x1", "x2", (r, k) => x(r, k), (k) => t[k]);
+    add("売上計(税込)_前半", (r) => x(r, "g1") + x(r, "x1"), t.g1 + t.x1);
+    add("売上計(税込)_後半", (r) => x(r, "g2") + x(r, "x2"), t.g2 + t.x2);
+  }
   add("外売り(税込)", (r) => x(r, "o"), t.o);
-  add("実績売上(税込)", (r) => r.inc, t.inc);
-  add("内訳8%(税込)", (r) => (r.a.t8 === undefined || r.a.t8 === "" ? "" : x(r, "t8")), t.t8);
-  add("内訳10%(税込)", (r) => (r.a.t10 === undefined || r.a.t10 === "" ? "" : x(r, "t10")), t.t10);
+  add("消費税額", (r) => (r.a.ct === undefined || r.a.ct === "" ? "" : x(r, "ct")), t.ct);
   add("実績売上(税抜)", (r) => r.as, t.as);
+  add("実績売上(税込)", (r) => r.inc, t.inc);
   add("売上達成率(%)", (r) => pc(ach(r.as, r.tS)), pc(ach(t.as, t.doneS)));
-  half("昨年売上(税抜)", "ly1", "ly2", (r, k) => (r.hasLy ? r0(r[k]) : ""), (k) => ly(t[k]));
+  if (!dayMode) half("昨年売上(税抜)", "ly1", "ly2", (r, k) => (r.hasLy ? r0(r[k]) : ""), (k) => ly(t[k]));
   add("昨年売上計", (r) => (r.hasLy ? r0(r.ly) : ""), ly(t.ly));
   add("昨年売上対比(%)", (r) => pc(ach(r.as, r.ly)), pc(ach(t.as, t.doneLy)));
   // 客単価
   add("客単価(税抜)", (r) => (r.ac && r.as ? r0(r.as / r.ac) : ""), r0(div(t.as, t.ac)));
   const du = (g: number, cc: number) => r0(div(g * c.tx, cc));
-  add("詳細客単価_前半", (r) => du(x(r, "g1") + x(r, "x1"), x(r, "c1")), du(t.g1 + t.x1, t.c1));
-  add("詳細客単価_後半", (r) => du(x(r, "g2") + x(r, "x2"), x(r, "c2")), du(t.g2 + t.x2, t.c2));
-  add("昨年客単価_前半", (r) => (r.hasLy ? r0(div(r.ly1, r.lyc1)) : ""), c.hasLy ? r0(div(t.ly1, t.lyc1)) : "");
-  add("昨年客単価_後半", (r) => (r.hasLy ? r0(div(r.ly2, r.lyc2)) : ""), c.hasLy ? r0(div(t.ly2, t.lyc2)) : "");
+  if (!dayMode) {
+    add("詳細客単価_前半", (r) => du(x(r, "g1") + x(r, "x1"), x(r, "c1")), du(t.g1 + t.x1, t.c1));
+    add("詳細客単価_後半", (r) => du(x(r, "g2") + x(r, "x2"), x(r, "c2")), du(t.g2 + t.x2, t.c2));
+    add("昨年客単価_前半", (r) => (r.hasLy ? r0(div(r.ly1, r.lyc1)) : ""), c.hasLy ? r0(div(t.ly1, t.lyc1)) : "");
+    add("昨年客単価_後半", (r) => (r.hasLy ? r0(div(r.ly2, r.lyc2)) : ""), c.hasLy ? r0(div(t.ly2, t.lyc2)) : "");
+  }
   add("昨年客単価計", (r) => (r.hasLy ? r0(div(r.ly, r.lyc)) : ""), c.hasLy ? r0(div(t.ly, t.lyc)) : "");
   // 現金
   add("飲食原価", (r) => r0(r.food), r0(t.food));
