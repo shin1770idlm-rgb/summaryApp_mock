@@ -1206,6 +1206,7 @@ main.full{max-width:none}
 .ss-type button+button{border-left:1px solid var(--line)}
 .ss-type button.on.direct{background:var(--acc);color:#fff}
 .ss-type button.on.fc{background:#b5651d;color:#fff}
+.ss-sales button.on{background:var(--acc);color:#fff} /* 売上の入力タイプ */
 .ss-st{font-size:11px;min-height:14px;margin-top:2px;color:var(--mute)}
 .ss-st.saved{color:var(--ok)}
 .ss-st.error{color:var(--ng)}
@@ -1398,7 +1399,6 @@ main.full{max-width:none}
 .dt-mode{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 8px}
 .dt-hint{font-size:12px;color:var(--mute)}
 .dt-toggle{margin-left:auto;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--inp);color:var(--ink);font-size:13px;cursor:pointer}
-.dt-sin{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);white-space:nowrap}.dt-sin select{width:auto;margin:0;padding:4px 8px;font-size:13px}.dt-sin+.dt-toggle{margin-left:0} /* 売上の入力タイプ（前半・後半／1日合計） */
 .dt-days{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
 .dt-days select{flex:1;min-width:0;max-width:220px;height:40px;font-size:16px;font-weight:700;padding:4px 8px;border-radius:8px}
 .dt-step{width:44px;height:40px;flex:0 0 auto;border:1px solid var(--line);border-radius:8px;background:var(--inp);color:var(--ink);font-size:15px;cursor:pointer}

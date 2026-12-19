@@ -84,13 +84,6 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
       });
       record(chg);
     });
-  /** 売上の入力タイプ（前半・後半／1日合計）を切り替える。店舗の設定として保存し、全部の月に効く */
-  const setSalesInput = (mode: "half" | "day") => {
-    update((d) => { if (mode === "day") d.salesInput = "day"; else delete d.salesInput; });
-    notify(mode === "day"
-      ? "売上を1日合計で入力します。前半・後半で入力した日は、2つを足した金額を出します（直すと1日分として保存します）。"
-      : "売上を前半・後半に分けて入力します。1日合計で入力した日は、金額が前半の欄に入っています。");
-  };
   /** 日計表の「シフト反映」：その日のシフトを、社員・アルバイトの開始・終了にそのまま写す（入力済みでも上書き。休憩はそのまま） */
   const keys = [...S.staffs.map((p) => "s" + p.id), ...S.parts.map((p) => "p" + p.id)];
   const month = S.data[S.month];
@@ -166,7 +159,7 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
 
       <section>
         <h2>日計表</h2>
-        <DayTable S={S} c={c} showPay={full && showPay} hideLabor={!full} setVal={setVal} setVals={setVals} onSalesInput={full ? setSalesInput : undefined} setClosed={setClosed} onVendor={onVendor} onPerson={onPerson} onBreak={(kind, id, day) => setBrk({ kind, id, day })}
+        <DayTable S={S} c={c} showPay={full && showPay} hideLabor={!full} setVal={setVal} setVals={setVals} setClosed={setClosed} onVendor={onVendor} onPerson={onPerson} onBreak={(kind, id, day) => setBrk({ kind, id, day })}
           moveVendor={moveVendor} movePerson={movePerson} onShift={onShift} shiftDays={shiftDays} />
       </section>
 

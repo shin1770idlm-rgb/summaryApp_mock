@@ -21,7 +21,6 @@ type Props = {
   S: State; c: Calc; showPay: boolean; hideLabor?: boolean;
   setVal: (day: number, key: string, value: string) => void;
   setVals?: (day: number, kv: Record<string, string>) => void; // 1つの入力で複数の欄を変える（1日合計の入力：前半に入れて後半を空にする）
-  onSalesInput?: (mode: "half" | "day") => void;              // 売上の入力タイプを切り替える（店長・本部だけ。なければ切り替えを出さない）
   setClosed: (day: number, closed: boolean) => void;
   onVendor: (cat: string, id: number | null) => void;
   onPerson: (kind: "st" | "pt", id: number | null) => void;
@@ -45,7 +44,7 @@ const okp = (v: number) => (Number.isFinite(v) ? <span className={v >= 1 ? "ok" 
 /** スマートフォンなど幅の狭い画面か（1日ずつの表示を最初から使う） */
 const narrow = () => { try { return window.matchMedia("(max-width: 700px)").matches; } catch { return false; } };
 
-export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, onSalesInput, setClosed, onVendor, onPerson, onBreak, moveVendor, movePerson, onShift, shiftDays }: Props) {
+export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, setClosed, onVendor, onPerson, onBreak, moveVendor, movePerson, onShift, shiftDays }: Props) {
   const t = c.t, mo = +S.month.split("-")[1], month = S.data[S.month];
   /**
    * 1日ずつの表示（スマートフォン向け）。null なら全日を横に並べる。
@@ -91,7 +90,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, on
   const H = (label: string, k1: string, k2: string): Row => ({ label, cell: (r) => pair(r, k1, k2), tot: `${yen(t[k1])} / ${yen(t[k2])}` });
   const I = (label: string, k: string): Row => ({ label, cell: (r) => inp(r, k), tot: yen(t[k]) });
   /**
-   * 売上の入力タイプ。day＝1日合計で入力（現計・信計を前半・後半に分けない）、half＝前半・後半に分けて入力。
+   * 売上の入力タイプ（本部の「全店舗設定」で店舗ごとに選ぶ）。day＝1日合計で入力（現計・信計を前半・後半に分けない）、half＝前半・後半に分けて入力。
    * 1日合計のときは前半の欄（g1・x1）に1日の金額を入れる。前半・後半で入力した日は、2つを足した金額を出し、直すと前半の欄に入れて後半を空にする
    */
   const dayMode = S.salesInput === "day";
@@ -344,13 +343,6 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, on
             <button type="button" className="dt-step" onClick={() => goDay(one + 1)} disabled={one >= last} aria-label="次の日">▶</button>
           </div>
         ) : <span className="dt-hint">全日を横に並べて表示しています</span>}
-        {onSalesInput && (
-          <label className="dt-sin">売上の入力
-            <select value={dayMode ? "day" : "half"} onChange={(e) => onSalesInput(e.target.value === "day" ? "day" : "half")}>
-              <option value="half">前半・後半</option><option value="day">1日合計</option>
-            </select>
-          </label>
-        )}
         <button type="button" className="dt-toggle" onClick={() => setOne(one == null ? today() : null)}>{one == null ? "1日ずつ表示" : "全日表示"}</button>
       </div>
       {one == null && <div className="topscroll" ref={topRef} onScroll={sync("top")}><div style={{ width: w, height: 1 }} /></div>}

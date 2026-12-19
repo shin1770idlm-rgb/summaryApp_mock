@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 export type StoreType = "direct" | "fc";
 export type SettingsStore = { id: string; name: string; type: StoreType | "" };
 type Filter = "all" | StoreType | "none";
+/** 日計表の売上の入力タイプ：half＝前半・後半、day＝1日合計、none＝店舗の設定がまだない（日計表を一度も開いていない） */
+type SalesInput = "half" | "day" | "none";
+const SALES_LABEL: Record<"half" | "day", string> = { half: "前半・後半", day: "1日合計" };
 
 export const TYPE_LABEL: Record<StoreType, string> = { direct: "直営店", fc: "フランチャイズ" };
 const FILTERS: [Filter, string][] = [["all", "すべて"], ["direct", "直営店"], ["fc", "フランチャイズ"], ["none", "未設定"]];
@@ -28,13 +31,50 @@ export async function copyText(text: string): Promise<boolean> {
   } catch { return false; }
 }
 
-/** 本部の「全店舗設定」：各店舗の管理画面のURL（コピーボタン付き）と、直営店・フランチャイズの区分 */
+/** 本部の「全店舗設定」：各店舗の管理画面のURL（コピーボタン付き）と、直営店・フランチャイズの区分、日計表の売上の入力タイプ */
 export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }: { stores: SettingsStore[]; onUnauthorized: () => void; onChanged: () => void }) {
   const [types, setTypes] = useState<Record<string, StoreType | "">>({});
   const [saving, setSaving] = useState<Record<string, "saving" | "saved" | "error">>({});
   const [copied, setCopied] = useState<string | null>(null); // コピーしたもの（店舗ID または "all"）
   const [copyErr, setCopyErr] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [sales, setSales] = useState<Record<string, SalesInput>>({});                         // 売上の入力タイプ
+  const [sSaving, setSSaving] = useState<Record<string, "saving" | "saved" | "error" | "none">>({}); // 売上の入力タイプの保存状態
+  const [salesErr, setSalesErr] = useState(false);
+  const storeIds = stores.map((s) => s.id).join();
+  useEffect(() => {
+    if (!stores.length) return;
+    let live = true;
+    (async () => {
+      try {
+        const r = await fetch("/api/admin/salesinput", { credentials: "same-origin" });
+        if (r.status === 401) { onUnauthorized(); return; }
+        if (!r.ok) throw new Error();
+        const j = (await r.json()) as { stores: Record<string, SalesInput> };
+        if (live) { setSales(j.stores ?? {}); setSalesErr(false); }
+      } catch { if (live) setSalesErr(true); }
+    })();
+    return () => { live = false; };
+  }, [storeIds]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function setSalesInput(s: SettingsStore, mode: "half" | "day") {
+    const prev = sales[s.id];
+    if (prev === mode || prev === "none" || prev === undefined) return;
+    setSales((x) => ({ ...x, [s.id]: mode }));
+    setSSaving((x) => ({ ...x, [s.id]: "saving" }));
+    try {
+      const r = await fetch("/api/admin/salesinput", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ store: s.id, mode }) });
+      if (r.status === 401) { onUnauthorized(); return; }
+      if (r.status === 409 && ((await r.json().catch(() => ({}))) as { error?: string }).error === "no_settings") {
+        setSales((x) => ({ ...x, [s.id]: "none" })); setSSaving((x) => ({ ...x, [s.id]: "none" })); return;
+      }
+      if (!r.ok) throw new Error();
+      setSSaving((x) => ({ ...x, [s.id]: "saved" }));
+    } catch {
+      setSales((x) => ({ ...x, [s.id]: prev }));
+      setSSaving((x) => ({ ...x, [s.id]: "error" }));
+    }
+  }
 
   // サーバーから届いた区分を、画面の値に入れる（保存中の店舗はそのまま）
   useEffect(() => { setTypes((cur) => Object.fromEntries(stores.map((s) => [s.id, saving[s.id] === "saving" ? cur[s.id] ?? s.type : s.type]))); }, [stores]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -74,7 +114,7 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
   return (
     <section>
       <h2>全店舗設定</h2>
-      <p className="sub">各店舗の管理画面（店舗のログイン画面）と希望シフト提出ページのURL、直営店・フランチャイズの区分です。管理画面のURLは店長・スタッフに、店長用・スタッフ用のパスワードとあわせて伝えてください。希望シフト提出のURLはスタッフに伝えます（開くと店舗のログインのあと提出画面になります）。</p>
+      <p className="sub">各店舗の管理画面（店舗のログイン画面）と希望シフト提出ページのURL、直営店・フランチャイズの区分、日計表の売上の入力タイプです。管理画面のURLは店長・スタッフに、店長用・スタッフ用のパスワードとあわせて伝えてください。希望シフト提出のURLはスタッフに伝えます（開くと店舗のログインのあと提出画面になります）。</p>
       {stores.length === 0 ? <p className="sub">まだ店舗がありません。「店舗管理」から追加してください。</p> : <>
         <div className="ss-head">
           <div className="ss-filter" role="radiogroup" aria-label="区分で絞り込む">
@@ -89,9 +129,10 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
           </button>
         </div>
         {copyErr && <p className="warn">{copyErr}</p>}
+        {salesErr && <p className="warn">売上の入力タイプを読み込めませんでした。画面を開き直してください。</p>}
         <div className="wrap">
           <table className="dtable ss-table">
-            <thead><tr><th>店舗名</th><th>店舗ID</th><th>URL（店舗管理画面・希望シフト提出）</th><th>区分</th><th /></tr></thead>
+            <thead><tr><th>店舗名</th><th>店舗ID</th><th>URL（店舗管理画面・希望シフト提出）</th><th>区分</th><th>売上の入力</th><th /></tr></thead>
             <tbody>
               {list.map((s) => {
                 const t = typeOf(s), st = saving[s.id];
@@ -116,15 +157,26 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
                       </div>
                       <div className={"ss-st " + (st ?? "")}>{st === "saving" ? "保存中…" : st === "saved" ? "保存しました" : st === "error" ? "保存できませんでした" : ""}</div>
                     </td>
+                    <td>
+                      {sales[s.id] === "none" ? <div className="ss-unset">日計表をまだ開いていないため選べません</div> : (
+                        <div className="ss-type ss-sales" role="radiogroup" aria-label={`${s.name}の売上の入力`}>
+                          {(["half", "day"] as const).map((k) => (
+                            <button key={k} role="radio" aria-checked={sales[s.id] === k} className={sales[s.id] === k ? "on" : ""}
+                              disabled={!sales[s.id] || sSaving[s.id] === "saving"} onClick={() => setSalesInput(s, k)}>{SALES_LABEL[k]}</button>
+                          ))}
+                        </div>
+                      )}
+                      <div className={"ss-st " + (sSaving[s.id] ?? "")}>{sSaving[s.id] === "saving" ? "保存中…" : sSaving[s.id] === "saved" ? "保存しました" : sSaving[s.id] === "error" ? "保存できませんでした" : ""}</div>
+                    </td>
                     <td><a className="btnlink" href={`/stores/${s.id}`} target="_blank" rel="noopener noreferrer">開く</a></td>
                   </tr>
                 );
               })}
-              {!list.length && <tr><td colSpan={5} className="sub">この区分の店舗はありません。</td></tr>}
+              {!list.length && <tr><td colSpan={6} className="sub">この区分の店舗はありません。</td></tr>}
             </tbody>
           </table>
         </div>
-        <p className="note">区分は押すとすぐに保存されます。「開く」は新しいタブで店舗の画面を開きます（本部としてログイン中なら、パスワードなしで入れます）。</p>
+        <p className="note">区分・売上の入力は押すとすぐに保存されます。売上の入力は、日計表の現計・信計を「前半・後半」に分けて入力するか「1日合計」で入力するかで、その店舗の全部の月に効きます（店舗で開いている日計表にも、次の読み込みで反映されます）。「開く」は新しいタブで店舗の画面を開きます（本部としてログイン中なら、パスワードなしで入れます）。</p>
       </>}
     </section>
   );
