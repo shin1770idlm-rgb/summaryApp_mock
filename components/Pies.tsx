@@ -1,5 +1,4 @@
 import { Calc, State, pct, pieData, yen } from "@/lib/logic";
-import Fold from "./Fold";
 
 const COLORS = ["#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f", "#edc948", "#b07aa1", "#ff9da7", "#9c755f", "#8c8c8c", "#2f4b7c", "#a05195"];
 type Item = { k: string; v: number };
@@ -86,12 +85,10 @@ export default function Pies({ S, c }: { S: State; c: Calc }) {
   const food = pieData(S, "food"), drink = pieData(S, "drink");
   const sum = (d: Item[]) => d.reduce((q, x) => q + x.v, 0);
   return (
-    <Fold title="円グラフ（経費の割合・仕入れの分類別内訳）">
-      <div className="pies3">
+    <div className="pies3">
         <ExpensePie c={c} />
         <Pie title={`仕入れの分類別内訳：食材（合計 ${yen(sum(food))}円）`} data={food} />
         <Pie title={`仕入れの分類別内訳：飲料（合計 ${yen(sum(drink))}円）`} data={drink} />
-      </div>
-    </Fold>
+    </div>
   );
 }

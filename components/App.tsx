@@ -1,13 +1,15 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { applyExt } from "@/lib/company";
-import { calc, swap } from "@/lib/logic";
+import { calc, monthlyTotal, swap, yen } from "@/lib/logic";
 import { useStore } from "@/lib/useStore";
 import SyncBadge, { syncLabel } from "./SyncBadge";
 import DayTable from "./DayTable";
 import { BreakDialog, PasswordDialog, PersonDialog, VendorDialog } from "./Dialogs";
 import Monthly from "./Monthly";
 import { AlertBar } from "./NumInput";
+import Icon from "./Icon";
+import PanelDialog from "./PanelDialog";
 import Pies from "./Pies";
 import Settings from "./Settings";
 import Summary, { Kpi } from "./Summary";
@@ -28,6 +30,7 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
   const [brk, setBrk] = useState<{ kind: "st" | "pt"; id: number; day: number } | null>(null);
   const [auth, setAuth] = useState<{ run: () => void } | null>(null); // パスワード確認のあとに実行する処理
   const [showPay, setShowPay] = useState(false);                     // 給与の表示（保存しない）
+  const [panel, setPanel] = useState<"pies" | "monthly" | null>(null); // 円グラフ・月次の経費のダイアログ
 
   /* ----- 元に戻す・やり直し（日計表の入力欄・店休日・シフト反映。最大50件）-----
    * 変えたマスだけを記録して戻すので、ほかの人が同じ月の別のマスに入れた内容は消さない。
@@ -153,8 +156,11 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
       <Kpi S={S} c={c} />
       {full ? <>
         <section><h2>月間サマリー</h2><Summary S={S} c={c} /></section>
-        <Pies S={S} c={c} />
-        <Monthly S={S} showDetail={showPay} update={update} onVendor={onVendor} onMove={moveVendor} readOnly={!full} />
+        {/* 円グラフ・月次の経費はボタンで開くダイアログに出す */}
+        <div className="dt-tools">
+          <button type="button" onClick={() => setPanel("pies")}><Icon name="fl" size={20} /> 円グラフ<small>経費の割合・仕入れの分類別内訳</small></button>
+          <button type="button" onClick={() => setPanel("monthly")}><Icon name="tax" size={20} /> 月次の経費<small>月額合計 {yen(monthlyTotal(S.data[S.month]))}円</small></button>
+        </div>
       </> : <p className="note">スタッフとしてログインしています。売上・来客・経費・勤務時間を入力できます（人件費と各種設定は、店長と本部だけが見られます）。</p>}
 
       <section>
@@ -163,6 +169,10 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
           moveVendor={moveVendor} movePerson={movePerson} onShift={onShift} shiftDays={shiftDays} />
       </section>
 
+      {panel === "pies" && <PanelDialog wide title={`円グラフ（経費の割合・仕入れの分類別内訳）　${ymLabel}`} onClose={() => setPanel(null)}><Pies S={S} c={c} /></PanelDialog>}
+      {panel === "monthly" && <PanelDialog wide title={`月次の経費（月額）　${ymLabel}`} onClose={() => setPanel(null)}>
+        <Monthly S={S} showDetail={showPay} update={update} onVendor={onVendor} onMove={moveVendor} readOnly={!full} />
+      </PanelDialog>}
       {vendor && <VendorDialog key={`${vendor.cat}-${vendor.id}`} S={S} cat={vendor.cat} id={vendor.id} update={update} onClose={() => setVendor(null)} />}
       {brk && <BreakDialog key={`${brk.kind}-${brk.id}-${brk.day}`} S={S} kind={brk.kind} id={brk.id} day={brk.day} update={update} onClose={() => setBrk(null)} />}
       {person && <PersonDialog key={`${person.kind}-${person.id}`} S={S} kind={person.kind} id={person.id} update={update} employees={ext?.employees ?? null} onClose={() => setPerson(null)} />}

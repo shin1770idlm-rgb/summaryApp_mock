@@ -1,5 +1,4 @@
 import { CATS, MONTHLY_CATS, State, monthlyTotal, yen } from "@/lib/logic";
-import Fold from "./Fold";
 import NumInput from "./NumInput";
 import { VendorName } from "./VendorName";
 
@@ -12,13 +11,13 @@ type Props = {
   readOnly?: boolean; // スタッフ：月額は見るだけ（変更はサーバーでも受け付けない）
 };
 
-/** 月に1回入力する経費。項目ごとに列を分けて4列で表示する（タイトルのクリックで開閉） */
+/** 月に1回入力する経費。項目ごとに列を分けて4列で表示する（日計表の「月次の経費」ボタンで開くダイアログの中に出す） */
 export default function Monthly({ S, showDetail, update, onVendor, onMove, readOnly }: Props) {
   const m = S.data[S.month];
   const setAmt = (key: string, value: string) =>
     update((d) => { const mm = d.data[d.month]; if (value === "") delete mm.monthly[key]; else mm.monthly[key] = +value; });
   return (
-    <Fold title="月次の経費（月額）">
+    <>
       <div className="mcols">
         {MONTHLY_CATS.map((cat) => {
           const vv = m?.vends[cat] ?? [];
@@ -42,6 +41,6 @@ export default function Monthly({ S, showDetail, update, onVendor, onMove, readO
       </div>
       <div className="mall">月額合計 {yen(monthlyTotal(m))}円</div>
       {readOnly && <p className="note">月次の経費は店長・本部だけが入力できます。</p>}
-    </Fold>
+    </>
   );
 }
