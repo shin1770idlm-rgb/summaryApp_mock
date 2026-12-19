@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { MonthTarget, State, setMonthTarget, targetsOf } from "@/lib/logic";
+import { FitText } from "./VendorName";
 
 type Update = (fn: (d: State) => void) => void;
 
@@ -8,10 +9,10 @@ type Update = (fn: (d: State) => void) => void;
 type Key = keyof MonthTarget | "foodT" | "shokuT" | "drinkT" | "laborT" | "tax";
 type Field = { k: Key; label: string; unit: "円" | "人" | "%"; note?: string };
 const GROUPS: { title: string; fields: Field[] }[] = [
-  { title: "目標", fields: [
-    { k: "s", label: "売上目標", unit: "円", note: "税抜" },
+  { title: "目標（売上・客単価は税抜）", fields: [
+    { k: "s", label: "売上目標", unit: "円" },
     { k: "c", label: "来客目標", unit: "人" },
-    { k: "u", label: "客単価目標", unit: "円", note: "税抜" },
+    { k: "u", label: "客単価目標", unit: "円" },
   ] },
   { title: "原価率・人件費率の目標", fields: [
     { k: "foodT", label: "飲食原価率", unit: "%" },
@@ -29,6 +30,8 @@ function valuesOf(S: State): Record<Key, number> {
   const T = targetsOf(S);
   return { s: T.salesT, c: T.custT, u: T.unitT, foodT: S.foodT, shokuT: S.shokuT, drinkT: S.drinkT, laborT: S.laborT, tax: S.tax };
 }
+/** 項目名（例：12月の売上目標（税抜））。改行させず、枠に収まるよう文字を小さくする */
+const labelOf = (f: Field, mo: number) => `${isTarget(f.k) ? `${mo}月の` : ""}${f.label}${f.note ? `（${f.note}）` : ""}`;
 const show = (v: number, unit: Field["unit"]) => (unit === "%" ? `${v}%` : `${Math.round(v).toLocaleString("ja-JP")}${unit}`);
 
 /** 入力を数に直す（全角・カンマ・空白は許す）。数でなければ null */
@@ -41,7 +44,7 @@ function toNum(raw: string): number | null {
 /**
  * 月の設定（目標・原価率などの目標・消費税率）。日計表の上に常に出し、値を大きく見やすく表示する。
  * 直すときは「編集」を押してダイアログで入力し、「保存」でまとめて保存する。
- * 勤務形態（最低勤務時間・残業・休日出勤手当・公休日数）は、本部の社員給与ページの「会社設定」を使うため、ここでは設定しない
+ * 勤務形態（最低勤務時間・残業・休日出勤手当・公休日数）は、本部の社員給与ページの「会社設定」を使うため、ここでは設定も表示もしない
  */
 export default function Settings({ S, update }: { S: State; update: Update }) {
   const [open, setOpen] = useState(false);
@@ -60,7 +63,7 @@ export default function Settings({ S, update }: { S: State; update: Update }) {
             <div className="ms-items">
               {g.fields.map((f) => (
                 <div key={f.k} className="ms-item">
-                  <div className="ms-l">{isTarget(f.k) ? `${mo}月の` : ""}{f.label}{f.note && <small>（{f.note}）</small>}</div>
+                  <div className="ms-l"><FitText text={labelOf(f, mo)} max={12} min={8} /></div>
                   <div className="ms-v">{show(v[f.k], f.unit)}</div>
                 </div>
               ))}
@@ -68,8 +71,6 @@ export default function Settings({ S, update }: { S: State; update: Update }) {
           </div>
         ))}
       </div>
-      <p className="note">社員の勤務形態（1日の最低勤務時間・残業・休日出勤手当・公休日数）は、本部の社員給与ページの「会社設定」で設定します。
-        現在：最低 {S.minH}時間／1日の残業上限 {S.maxOT}時間／月の残業上限 {S.maxMOT}時間／残業時給 {S.otRate.toLocaleString("ja-JP")}円／休日出勤手当 {S.holPay.toLocaleString("ja-JP")}円／公休 {S.holiday}日</p>
       {open && <SettingsDialog S={S} update={update} onClose={() => setOpen(false)} />}
     </section>
   );
@@ -120,7 +121,7 @@ function SettingsDialog({ S, update, onClose }: { S: State; update: Update; onCl
             <div className="ms-fields">
               {g.fields.map((f, i) => (
                 <label key={f.k} className={errs[f.k] ? "bad" : undefined}>
-                  <span className="ms-fl">{isTarget(f.k) ? `${mo}月の` : ""}{f.label}{f.note && `（${f.note}）`}</span>
+                  <span className="ms-fl"><FitText text={labelOf(f, mo)} max={12.5} min={8} /></span>
                   <span className="ms-in">
                     <input type="text" inputMode="decimal" autoComplete="off" autoFocus={g === GROUPS[0] && i === 0} value={draft[f.k]}
                       onChange={(e) => { setDraft((x) => ({ ...x, [f.k]: e.target.value })); setErrs((x) => ({ ...x, [f.k]: undefined })); }}

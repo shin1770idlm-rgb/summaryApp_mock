@@ -15,6 +15,15 @@ export function FitText({ text, max = 10.5, min = 5.5 }: { text: string; max?: n
   };
   useIsoLayoutEffect(fit, [text]);
   useEffect(() => { document.fonts?.ready.then(fit); }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 枠の幅が変わったとき（画面の幅を変えた・向きを変えた）も合わせ直す
+  useEffect(() => {
+    const box = ref.current?.parentElement;
+    if (!box || typeof ResizeObserver === "undefined") return;
+    let w = box.clientWidth;
+    const ro = new ResizeObserver(() => { if (box.clientWidth !== w) { w = box.clientWidth; fit(); } });
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return <span ref={ref} className="fit" style={{ fontSize: max }}>{text}</span>;
 }
 
