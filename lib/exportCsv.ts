@@ -48,16 +48,17 @@ export function dayTableCsv(S: State): string {
   add("天候", (r) => (r.a.w as string) ?? "");
   // 来客
   add("目標来客", (r) => (r.cl ? "休" : r0(r.tC)), r0(t.tC));
-  half("来客", "c1", "c2", (r, k) => x(r, k), (k) => t[k]);
+  const dayMode = S.salesInput === "day"; // 1日合計で入力する店舗：来客・現計・信計を1日の数で出す（前半・後半の列は出さない）
+  if (dayMode) add("来客", (r) => x(r, "c1") + x(r, "c2"), t.c1 + t.c2);
+  else half("来客", "c1", "c2", (r, k) => x(r, k), (k) => t[k]);
   add("実績来客", (r) => r.ac, t.ac);
   add("来客達成率(%)", (r) => pc(ach(r.ac, r.tC)), pc(ach(t.ac, t.doneC)));
-  half("昨年来客", "lyc1", "lyc2", (r, k) => (r.hasLy ? r0(r[k]) : ""), (k) => ly(t[k]));
+  if (!dayMode) half("昨年来客", "lyc1", "lyc2", (r, k) => (r.hasLy ? r0(r[k]) : ""), (k) => ly(t[k]));
   add("昨年来客計", (r) => (r.hasLy ? r0(r.lyc) : ""), ly(t.lyc));
   add("昨年来客対比(%)", (r) => pc(ach(r.ac, r.lyc)), pc(ach(t.ac, t.doneLyc)));
   // 売上
   add("目標売上(税抜)", (r) => (r.cl ? "休" : r0(r.tS)), r0(t.tS));
-  // 売上：日計表と同じ並び。1日合計で入力する店舗は、現計・信計を1日の金額で出す（前半・後半の列は出さない）
-  const dayMode = S.salesInput === "day";
+  // 売上：日計表と同じ並び
   if (dayMode) {
     add("現計(税込)", (r) => x(r, "g1") + x(r, "g2"), t.g1 + t.g2);
     add("信計(税込)", (r) => x(r, "x1") + x(r, "x2"), t.x1 + t.x2);

@@ -57,7 +57,7 @@ export function Kpi({ S, c }: { S: State; c: Calc }) {
         <Line>日割り目標との差分 <span className={cc}>{sign(t.ac - t.doneC)}{yen(t.ac - t.doneC)}人</span></Line>
         <Line>目標 {yen(T.custT)}人（{pct(t.ac / T.custT)}）</Line>
         <Line>昨年同日 {yen(t.doneLyc || NaN)}人（{pct(ach(t.ac, t.doneLyc))}）</Line>
-        <Line>前半 {yen(t.c1)}人（{pct(ach(t.c1, t.doneLyc1))}）　後半 {yen(t.c2)}人（{pct(ach(t.c2, t.doneLyc2))}）</Line>
+        {S.salesInput !== "day" && <Line>前半 {yen(t.c1)}人（{pct(ach(t.c1, t.doneLyc1))}）　後半 {yen(t.c2)}人（{pct(ach(t.c2, t.doneLyc2))}）</Line>}
       </Card>
       <Card className="kpi" title="客単価（税抜）" mc={uc} main={`${yen(uA)}円（${pct(ach(uA, uT))}）`}>
         <div className="ss tx">税込 {yen(t.ac ? t.inc / t.ac : NaN)}円</div>

@@ -90,7 +90,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
   const H = (label: string, k1: string, k2: string): Row => ({ label, cell: (r) => pair(r, k1, k2), tot: `${yen(t[k1])} / ${yen(t[k2])}` });
   const I = (label: string, k: string): Row => ({ label, cell: (r) => inp(r, k), tot: yen(t[k]) });
   /**
-   * 売上の入力タイプ（本部の「全店舗設定」で店舗ごとに選ぶ）。day＝1日合計で入力（現計・信計を前半・後半に分けない）、half＝前半・後半に分けて入力。
+   * 売上の入力タイプ（本部の「全店舗設定」で店舗ごとに選ぶ）。day＝1日合計で入力（来客・現計・信計を前半・後半に分けない）、half＝前半・後半に分けて入力。
    * 1日合計のときは前半の欄（g1・x1）に1日の金額を入れる。前半・後半で入力した日は、2つを足した金額を出し、直すと前半の欄に入れて後半を空にする
    */
   const dayMode = S.salesInput === "day";
@@ -231,10 +231,11 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
 
   const rows: Row[] = [
     C("目標来客", (r) => (r.cl ? "休" : yen(r.tC)), yen(t.tC), true),
-    { label: "来客", cell: (r) => pair(r, "c1", "c2"), tot: `${yen(t.c1)} / ${yen(t.c2)}` },
+    // 来客も売上の入力タイプに合わせる：1日合計のときは1日の来客数を1つの欄で入力する（前半の欄に入れる）
+    dayMode ? D1("来客", "c1", "c2") : { label: "来客", cell: (r) => pair(r, "c1", "c2"), tot: `${yen(t.c1)} / ${yen(t.c2)}` },
     C("実績来客", (r) => yen(r.ac), yen(t.ac)),
     C("来客達成率", (r) => okp(ach(r.ac, r.tC)), okp(ach(t.ac, t.doneC))),
-    lyHalf("昨年来客", "lyc1", "lyc2"),
+    ...(dayMode ? [] : [lyHalf("昨年来客", "lyc1", "lyc2")]),
     lyTotal("昨年来客計", (r) => r.lyc, t.lyc),
     C("昨年来客対比", (r) => okp(ach(r.ac, r.lyc)), okp(ach(t.ac, t.doneLyc))),
     C("目標売上(税抜)", (r) => (r.cl ? "休" : yen(r.tS)), yen(t.tS), true),

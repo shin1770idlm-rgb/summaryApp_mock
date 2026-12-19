@@ -149,12 +149,12 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
         </div>
       </div>
 
+      {full && <Settings S={S} update={update} />}{/* 月の設定：画面の上に常に出す（編集はダイアログで） */}
       <Kpi S={S} c={c} />
       {full ? <>
         <section><h2>月間サマリー</h2><Summary S={S} c={c} /></section>
         <Pies S={S} c={c} />
         <Monthly S={S} showDetail={showPay} update={update} onVendor={onVendor} onMove={moveVendor} readOnly={!full} />
-        <Settings S={S} update={update} />
       </> : <p className="note">スタッフとしてログインしています。売上・来客・経費・勤務時間を入力できます（人件費と各種設定は、店長と本部だけが見られます）。</p>}
 
       <section>
