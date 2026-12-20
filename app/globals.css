@@ -802,7 +802,7 @@ main.full{max-width:none}
 .yrtable td.st-nobill{color:var(--mute);text-align:center}
 .yrtable td.st-diff{background:color-mix(in srgb,#f59e0b 20%,var(--card))}
 .yrtable td.st-none{background:color-mix(in srgb,var(--line) 15%,var(--card))}
-.yrtable td .dd{font-size:10px;color:#b45309}
+.yrtable td .dd{font-size:10px;color:#b45309}.yrtable td .dd.mute{color:var(--mute)}
 .yrtable td.tot,.yrtable tfoot th.c{font-weight:700;text-align:right}
 .yrtable tr.gap td{border-top:2px solid var(--mute)}
 /* シフト：一括入力 */

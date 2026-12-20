@@ -52,7 +52,10 @@ export default function AccountingYearPage() {
 
   const view = useMemo(() => rows.filter((r) => (!fStore || r.store === fStore) && (!fKind || r.kind === fKind)
     && (!onlyEmpty || r.cells.some((c, i) => months[i] <= cur && yearCellState(r.kind, c) === "empty"))), [rows, fStore, fKind, onlyEmpty, months, cur]);
-  const colTotal = months.map((_, i) => view.reduce((q, r) => q + (r.cells[i]?.amount ?? 0), 0));
+  /** マスに出す金額：現金経費・掛け払いは日計表の合計（その月の日計表に入力した金額の合計）、月次の経費は請求金額 */
+  const useDaily = (kind: string) => kind === "cash" || kind === "credit";
+  const shown = (r: { kind: string }, c: { amount: number | null; daily?: number } | null | undefined) => (useDaily(r.kind) ? (c?.daily ?? 0) : c?.amount ?? 0);
+  const colTotal = months.map((_, i) => view.reduce((q, r) => q + shown(r, r.cells[i]), 0));
   const okN = view.reduce((q, r) => q + (r.kind === "monthly" ? 0 : r.cells.filter((c) => yearCellState(r.kind, c) === "ok" && !c?.none).length), 0);
   const emptyN = view.reduce((q, r) => q + r.cells.filter((c, i) => months[i] <= cur && yearCellState(r.kind, c) === "empty").length, 0);
   const diffN = view.reduce((q, r) => q + r.cells.filter((c) => yearCellState(r.kind, c) === "diff").length, 0);
@@ -93,20 +96,30 @@ export default function AccountingYearPage() {
                           tabIndex={c ? 0 : undefined} role={c ? "button" : undefined}
                           onClick={c ? () => setOpen({ store: r.store, storeName: r.storeName, cat: r.cat, vid: r.vid, name: r.name, month: months[i] }) : undefined}
                           onKeyDown={c ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen({ store: r.store, storeName: r.storeName, cat: r.cat, vid: r.vid, name: r.name, month: months[i] }); } } : undefined}>
-                          {st === "none" ? "" : c!.amount !== null ? yen(c!.amount) : future && st === "empty" ? "" : STATE_LABEL[st]}
-                          {st === "diff" && c!.amount !== null && <div className="dd">差 {yen((c!.amount ?? 0) - (c!.daily ?? 0))}</div>}
+                          {useDaily(r.kind) ? (() => {
+                            // 現金経費・掛け払い：日計表の合計を出し、経理の金額（現金経費）・請求書の金額（掛け払い）との照合を下に添える
+                            if (st === "none" || (future && st === "empty" && !(c!.daily ?? 0))) return "";
+                            const who = r.kind === "cash" ? "経理" : "請求書", d = (c!.none ? 0 : c!.amount ?? 0) - (c!.daily ?? 0);
+                            return <>{yen(c!.daily ?? 0)}
+                              {st === "empty" && <div className="dd">{who} 未入力</div>}
+                              {st === "nobill" && <div className="dd mute">請求なし</div>}
+                              {st === "diff" && <div className="dd">{c!.none ? "請求なし" : `${who} ${yen(c!.amount ?? 0)}`}（差 {yen(d)}）</div>}</>;
+                          })() : <>
+                            {st === "none" ? "" : c!.amount !== null ? yen(c!.amount) : future && st === "empty" ? "" : STATE_LABEL[st]}
+                            {st === "diff" && c!.amount !== null && <div className="dd">差 {yen((c!.amount ?? 0) - (c!.daily ?? 0))}</div>}
+                          </>}
                           {matched && <span className="ck" title="日計表の合計と一致">✓</span>}
                         </td>
                       );
                     })}
-                    <td className="c tot">{yen(r.cells.reduce((q, c) => q + (c?.amount ?? 0), 0))}</td>
+                    <td className="c tot">{yen(r.cells.reduce((q, c) => q + shown(r, c), 0))}</td>
                   </tr>
                 ))}</tbody>
                 <tfoot><tr><th className="l" colSpan={3}>月の合計</th>{colTotal.map((v, i) => <th key={i} className="c">{yen(v)}</th>)}<th className="c">{yen(colTotal.reduce((a, b) => a + b, 0))}</th></tr></tfoot>
               </table>
             </div>
           )}
-          <p className="note">金額は、月次の経費は請求金額、掛け払い（「掛」）は請求書の金額、現金経費（「現金」）は経理が算出した金額です（経理管理の「現金経費の照合」で入力。支払いのない月は空欄）。「未入力」は金額も「請求なし」も入っていない月（今月まで）、空欄はその月の日計表にその取引先がない月です。掛け払い・現金経費で、日計表の合計と経理の金額（請求書の金額）が<b>一致している月には自動で ✓</b> を付け、違う月は「差異」として色を付けます（マウスを合わせると内訳が出ます）。<b>金額のマスを押すと、その取引先・その月の入力と確認のダイアログが開きます</b>（日計表の日ごとの金額を見ながら入力でき、◀ ▶ で前後の月に移れます）。月の見出しを押すと、その月の経理管理を開きます。</p>
+          <p className="note">金額は、月次の経費は請求金額、掛け払い（「掛」）と現金経費（「現金」）は<b>日計表の合計金額</b>です（その月の日計表に入力した、その取引先の金額の合計。現金経費で支払いのない月は空欄）。掛け払いは請求書の金額、現金経費は経理管理の「現金経費の照合」で入れた経理の金額と照らし合わせ、違う月は「差異」として色を付けて「請求書 ○円（差 ○円）」「経理 ○円（差 ○円）」を添えます。まだ入れていない月は「請求書 未入力」「経理 未入力」、請求なしの月は「請求なし」と添えます。「未入力」は金額も「請求なし」も入っていない月（今月まで）、空欄はその月の日計表にその取引先がない月です。掛け払い・現金経費で、日計表の合計と経理の金額（請求書の金額）が<b>一致している月には自動で ✓</b> を付け、違う月は「差異」として色を付けます（マウスを合わせると内訳が出ます）。<b>金額のマスを押すと、その取引先・その月の入力と確認のダイアログが開きます</b>（日計表の日ごとの金額を見ながら入力でき、◀ ▶ で前後の月に移れます）。月の見出しを押すと、その月の経理管理を開きます。</p>
         </>)}
       </section>
       {open && <AccCellDialog target={open} months={months} onClose={() => setOpen(null)} onSaved={onSaved} onUnauthorized={() => { setOpen(null); setPhase("login"); }} />}
