@@ -88,13 +88,15 @@ export const extrasTotal = (L: PayExtra[] | undefined) => (L ?? []).reduce((q, x
 /** その月に支給する手当（1行） */
 export type PayAllow = { name: string; amount: number };
 /** その月だけの変更：allow があれば登録手当の代わりにその月の手当として使う（なければ社員に登録している手当）。note は備考 */
-export type PayEdit = { allow?: PayAllow[]; note?: string };
+export type PayEdit = { allow?: PayAllow[]; commute?: PayAllow[]; note?: string };
+// commute：その月の交通費（社員カードの「✎ 編集」で登録）。入れたときは、社員に登録している手当のうち通勤手当など（名前に「通勤」「交通」）は手当に数えない
 /** 給与計算に使う、社員ごとの勤務（全店舗の日計表から） */
 export type PayWorkLite = { h: number; d: number; ot: number; otPaid: number; otPay: number };
 /** 月単位で登録した給与の1人分（登録した時点の金額を残す） */
 export type PayRow = {
   eid: string; name: string; position: string; store: string; storeName: string;
   base: number; allow: PayAllow[]; allowChanged: boolean; allowTotal: number;
+  commute?: PayAllow[]; commuteTotal?: number; // その月に登録した交通費（登録していない月はなし）
   h: number; d: number; otH: number; otPay: number;
   extras: PayExtra[]; exTotal: number; gross: number; note: string;
 };
@@ -109,12 +111,16 @@ export const payAllowOf = (e: Pick<Employee, "allow">, types: AllowanceType[], e
 export function buildPayRows(list: Employee[], types: AllowanceType[], work: Record<string, PayWorkLite | undefined>,
   extras: Record<string, PayExtra[] | undefined>, edits: Record<string, PayEdit | undefined>, storeName: (id?: string) => string): PayRow[] {
   return list.map((e) => {
-    const ed = edits[e.id], allow = payAllowOf(e, types, ed), w = work[e.id], xs = extras[e.id] ?? [];
-    const allowTotal = allow.reduce((q, a) => q + a.amount, 0), exTotal = extrasTotal(xs), otPay = w?.otPay ?? 0;
+    const ed = edits[e.id], w = work[e.id], xs = extras[e.id] ?? [];
+    const full = payAllowOf(e, types, ed), commute = ed?.commute;
+    const allow = commute ? full.filter((a) => !isCommute(a.name)) : full; // 交通費を登録した月は、通勤手当などを二重に数えない
+    const allowTotal = allow.reduce((q, a) => q + a.amount, 0), commuteTotal = (commute ?? []).reduce((q, a) => q + a.amount, 0);
+    const exTotal = extrasTotal(xs), otPay = w?.otPay ?? 0;
     return {
       eid: e.id, name: e.name, position: e.position, store: e.store ?? "", storeName: e.store ? storeName(e.store) : "",
-      base: e.base, allow, allowChanged: !!ed?.allow, allowTotal, h: w?.h ?? 0, d: w?.d ?? 0, otH: w?.otPaid ?? 0, otPay,
-      extras: xs, exTotal, gross: e.base + allowTotal + otPay + exTotal, note: ed?.note ?? "",
+      base: e.base, allow, allowChanged: !!ed?.allow, allowTotal, ...(commute ? { commute, commuteTotal } : {}),
+      h: w?.h ?? 0, d: w?.d ?? 0, otH: w?.otPaid ?? 0, otPay,
+      extras: xs, exTotal, gross: e.base + allowTotal + commuteTotal + otPay + exTotal, note: ed?.note ?? "",
     };
   });
 }
@@ -122,10 +128,10 @@ export function buildPayRows(list: Employee[], types: AllowanceType[], work: Rec
 export const isCommute = (name: string) => /通勤|交通/.test(name);
 /**
  * 給与の内訳を表示の順に分ける：交通費（通勤手当・交通費（実費）など）、手当（交通費以外の手当）、インセンティブ（交通費以外の追加の支給。調整・控除を含む）。
- * 合計は変わらない（交通費 ＋ 手当 ＋ インセンティブ ＝ 手当の合計 ＋ 追加の支給の合計）
+ * 合計は変わらない（交通費 ＋ 手当 ＋ インセンティブ ＝ 登録した交通費 ＋ 手当の合計 ＋ 追加の支給の合計）
  */
-export function payParts(r: Pick<PayRow, "allow" | "extras">) {
-  const commute = [...r.allow.filter((a) => isCommute(a.name)), ...r.extras.filter((x) => isCommute(x.name))];
+export function payParts(r: Pick<PayRow, "allow" | "extras" | "commute">) {
+  const commute = [...(r.commute ?? []), ...r.allow.filter((a) => isCommute(a.name)), ...r.extras.filter((x) => isCommute(x.name))];
   const allow = r.allow.filter((a) => !isCommute(a.name)), incentive = r.extras.filter((x) => !isCommute(x.name));
   const sum = (L: { amount: number }[]) => L.reduce((q, x) => q + x.amount, 0);
   return { commute, commuteTotal: sum(commute), allow, allowTotal: sum(allow), incentive, incentiveTotal: sum(incentive) };
@@ -133,25 +139,27 @@ export function payParts(r: Pick<PayRow, "allow" | "extras">) {
 /** 登録した内容と今の計算が違う社員の ID（金額・手当・追加の支給・備考のどれかが違う。登録後に増えた・減った社員も含む） */
 export function payDiff(reg: PayReg | null, rows: PayRow[]): string[] {
   if (!reg) return [];
-  const key = (r: PayRow) => JSON.stringify([r.base, r.allow, r.otPay, r.extras, r.gross, r.note]);
+  const key = (r: PayRow) => JSON.stringify([r.base, r.allow, r.commute ?? null, r.otPay, r.extras, r.gross, r.note]);
   const m = new Map(reg.rows.map((r) => [r.eid, key(r)]));
   const out = rows.filter((r) => m.get(r.eid) !== key(r)).map((r) => r.eid);
   reg.rows.forEach((r) => { if (!rows.some((x) => x.eid === r.eid)) out.push(r.eid); });
   return out;
 }
-/** その月の手当・備考の変更を確かめて整える（手当は20件まで・0〜10,000,000円、備考は200文字まで）。allow: null は登録手当に戻す */
+/** その月の手当・交通費・備考の変更を確かめて整える（手当・交通費は20件まで・0〜10,000,000円、備考は200文字まで）。allow: null は登録手当に戻す、commute: null は交通費の登録をやめる */
 export function checkPayEdit(v: unknown): { ok: true; value: PayEdit } | { ok: false; error: string } {
   const r = (v ?? {}) as Record<string, unknown>, out: PayEdit = {};
-  if (r.allow !== undefined && r.allow !== null) {
-    if (!Array.isArray(r.allow) || r.allow.length > 20) return { ok: false, error: "手当は20件までにしてください。" };
+  for (const [k, what] of [["allow", "手当"], ["commute", "交通費"]] as const) {
+    const raw = r[k];
+    if (raw === undefined || raw === null) continue;
+    if (!Array.isArray(raw) || raw.length > 20) return { ok: false, error: `${what}は20件までにしてください。` };
     const L: PayAllow[] = [];
-    for (const x of r.allow) {
+    for (const x of raw) {
       const a = (x ?? {}) as Record<string, unknown>, name = typeof a.name === "string" ? a.name.trim() : "", amount = amountOf(a.amount);
-      if (!name || name.length > 20) return { ok: false, error: "手当の名前を入力してください（20文字まで）。" };
+      if (!name || name.length > 20) return { ok: false, error: `${what}の名前を入力してください（20文字まで）。` };
       if (!okAmount(amount)) return { ok: false, error: `${name}：金額は0〜10,000,000円の整数で入力してください。` };
       L.push({ name, amount });
     }
-    out.allow = L;
+    out[k] = L;
   }
   const note = typeof r.note === "string" ? r.note.trim() : "";
   if (note.length > 200) return { ok: false, error: "備考は200文字までにしてください。" };

@@ -35,7 +35,7 @@ export async function readEdits(month: string): Promise<Record<string, PayEdit>>
   return out;
 }
 export async function writeEdit(month: string, eid: string, ed: PayEdit) {
-  if (!ed.allow && !ed.note) await redis(["HDEL", editKey(month), eid]);
+  if (!ed.allow && !ed.commute && !ed.note) await redis(["HDEL", editKey(month), eid]);
   else await redis(["HSET", editKey(month), eid, encrypt(JSON.stringify(ed))]);
 }
 /** 月単位で登録した給与（その月の全社員分。暗号化して保存） nikkei:v1:payreg:<YYYY-MM> */

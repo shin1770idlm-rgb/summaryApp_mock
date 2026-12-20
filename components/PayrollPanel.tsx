@@ -1,13 +1,13 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { ALLOWANCE_SUGGEST, AllowanceType, EXTRA_SUGGEST, Employee, PayEdit, PayExtra, PayReg, PayRow, buildPayRows, empAllowances, payAllowOf, payDiff, payParts } from "@/lib/employees";
+import { ALLOWANCE_SUGGEST, AllowanceType, EXTRA_SUGGEST, Employee, PayEdit, PayExtra, PayReg, PayRow, buildPayRows, empAllowances, isCommute, payAllowOf, payDiff, payParts } from "@/lib/employees";
 
 type StoreRow = { id: string; name: string; hidden: boolean; hasData: boolean; sales: number; foodRate: number; laborRate: number; last: number; days: number };
 type Work = { h: number; ot: number; d: number; otPaid: number; otPay: number; stores: { id: string; h: number }[] };
 type Data = { month: string; stores: StoreRow[]; work: Record<string, Work>; extras: Record<string, PayExtra[]>; edits?: Record<string, PayEdit>; reg?: PayReg | null; rateT?: { food: number; labor: number }; ot?: { rate: number; maxOT: number; maxMOT: number; minH: number; holiday?: number } };
 type Line = { name: string; amount: string };
 /** 編集ダイアログ：その月の手当（override：登録手当から変えた）・追加の支給・備考 */
-type Dlg = { eid: string; allow: Line[]; override: boolean; lines: Line[]; note: string; msg: string };
+type Dlg = { eid: string; commute: Line[]; allow: Line[]; override: boolean; lines: Line[]; note: string; msg: string };
 const toLines = (L: { name: string; amount: number }[]) => L.map((x) => ({ name: x.name, amount: String(x.amount) }));
 const fmtAt = (at: string) => { const d = new Date(at); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
@@ -45,7 +45,9 @@ export default function PayrollPanel({ list, types, storeName, onUnauthorized, r
   const go = (m: string) => setMonth(m);
   const startEdit = (e: Employee) => {
     const xs = data?.extras[e.id] ?? [], edt = data?.edits?.[e.id];
-    setEd({ eid: e.id, allow: toLines(payAllowOf(e, types, edt)), override: !!edt?.allow, lines: xs.length ? toLines(xs) : [], note: edt?.note ?? "", msg: "" });
+    const full = payAllowOf(e, types, edt);
+    // 交通費：その月に登録した交通費、なければ社員に登録している通勤手当など（名前に「通勤」「交通」）。手当の欄にはそれ以外を出す
+    setEd({ eid: e.id, commute: toLines(edt?.commute ?? full.filter((a) => isCommute(a.name))), allow: toLines(full.filter((a) => !isCommute(a.name))), override: !!edt?.allow, lines: xs.length ? toLines(xs) : [], note: edt?.note ?? "", msg: "" });
   };
   const closeEdit = () => { if (busy) return; setEd(null); };
   useEffect(() => {
@@ -68,19 +70,20 @@ export default function PayrollPanel({ list, types, storeName, onUnauthorized, r
   }
   async function saveEdit() {
     if (!ed || !data || busy) return;
+    const cm = parseLines(ed.commute, "交通費", false); if (typeof cm === "string") { setEd({ ...ed, msg: cm }); return; }
     const al = parseLines(ed.allow, "手当", false); if (typeof al === "string") { setEd({ ...ed, msg: al }); return; }
     const items = parseLines(ed.lines, "追加の支給", true); if (typeof items === "string") { setEd({ ...ed, msg: items }); return; }
     if (ed.note.trim().length > 200) { setEd({ ...ed, msg: "備考は200文字までにしてください。" }); return; }
     setBusy(true);
     try {
       const r = await fetch("/api/admin/payroll", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ month, eid: ed.eid, items, allow: ed.override ? al : null, note: ed.note }) });
+        body: JSON.stringify({ month, eid: ed.eid, items, commute: cm, allow: ed.override ? al : null, note: ed.note }) });
       if (r.status === 401) { onUnauthorized(); return; }
       const j = (await r.json().catch(() => ({}))) as { items?: PayExtra[]; edit?: PayEdit; message?: string };
       if (!r.ok || !j.items) { setEd({ ...ed, msg: j.message ?? "保存できませんでした。" }); return; }
       const extras = { ...data.extras }, edits = { ...(data.edits ?? {}) };
       if (j.items.length) extras[ed.eid] = j.items; else delete extras[ed.eid];
-      if (j.edit && (j.edit.allow || j.edit.note)) edits[ed.eid] = j.edit; else delete edits[ed.eid];
+      if (j.edit && (j.edit.allow || j.edit.commute || j.edit.note)) edits[ed.eid] = j.edit; else delete edits[ed.eid];
       setData({ ...data, extras, edits }); setNoteDraft((d) => { const n = { ...d }; delete n[ed.eid]; return n; }); setEd(null);
     } finally { setBusy(false); }
   }
@@ -93,13 +96,12 @@ export default function PayrollPanel({ list, types, storeName, onUnauthorized, r
     if (note.length > 200) { setNoteSt((x) => ({ ...x, [e.id]: "error" })); return; }
     setNoteSt((x) => ({ ...x, [e.id]: "saving" }));
     try {
-      const cur = data.edits?.[e.id];
       const r = await fetch("/api/admin/payroll", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ month, eid: e.id, items: data.extras[e.id] ?? [], allow: cur?.allow ?? null, note }) });
+        body: JSON.stringify({ month, eid: e.id, items: data.extras[e.id] ?? [], note }) }); // 備考だけを送る（手当・交通費はサーバーで今の内容を残す）
       if (r.status === 401) { onUnauthorized(); return; }
       const j = (await r.json().catch(() => ({}))) as { edit?: PayEdit };
       if (!r.ok) { setNoteSt((x) => ({ ...x, [e.id]: "error" })); return; }
-      setData((d) => { if (!d) return d; const edits = { ...(d.edits ?? {}) }; if (j.edit && (j.edit.allow || j.edit.note)) edits[e.id] = j.edit; else delete edits[e.id]; return { ...d, edits }; });
+      setData((d) => { if (!d) return d; const edits = { ...(d.edits ?? {}) }; if (j.edit && (j.edit.allow || j.edit.commute || j.edit.note)) edits[e.id] = j.edit; else delete edits[e.id]; return { ...d, edits }; });
       setNoteDraft((d) => { const n = { ...d }; delete n[e.id]; return n; });
       setNoteSt((x) => ({ ...x, [e.id]: "saved" }));
     } catch { setNoteSt((x) => ({ ...x, [e.id]: "error" })); }
@@ -221,8 +223,9 @@ export default function PayrollPanel({ list, types, storeName, onUnauthorized, r
         const e = list.find((x) => x.id === ed.eid); if (!e) return null;
         const w = data.work[e.id], otp = w?.otPay ?? 0;
         const n = (L: Line[]) => L.reduce((q, l) => { const a = amtOf(l.amount); return q + (Number.isFinite(a) ? a : 0); }, 0);
-        const pre = e.base + n(ed.allow) + otp + n(ed.lines);
+        const pre = e.base + n(ed.commute) + n(ed.allow) + otp + n(ed.lines);
         const setA = (L: Line[]) => setEd({ ...ed, allow: L, override: true, msg: "" });
+        const setC = (L: Line[]) => setEd({ ...ed, commute: L, msg: "" });
         const setL = (L: Line[]) => setEd({ ...ed, lines: L, msg: "" });
         const lineRows = (L: Line[], set: (L: Line[]) => void, dl: string, neg?: boolean) => <>
           {L.map((l, i) => (
@@ -240,22 +243,27 @@ export default function PayrollPanel({ list, types, storeName, onUnauthorized, r
               <h2>{e.name}　{y}年{+mm}月の給与を編集</h2>
               <datalist id="extra-names">{EXTRA_SUGGEST.map((x) => <option key={x} value={x} />)}</datalist>
               <datalist id="allow-names">{[...types.map((t) => t.name), ...ALLOWANCE_SUGGEST].filter((x, i, a) => a.indexOf(x) === i).map((x) => <option key={x} value={x} />)}</datalist>
+              <datalist id="commute-names">{["通勤手当", "交通費", "交通費（実費）", "定期代", "ガソリン代", "駐車場代"].map((x) => <option key={x} value={x} />)}</datalist>
               <div className="pay-dsec">
-                <div className="pay-dh"><b>手当</b>{ed.override ? <><span className="pc-tag">この月だけ変更</span><button type="button" className="linkbtn" onClick={() => setEd({ ...ed, allow: toLines(empAllowances(e, types).map((a) => ({ name: a.name, amount: a.amount }))), override: false, msg: "" })}>登録の手当に戻す</button></> : <span className="sub">社員に登録している手当（変えるとこの月だけの手当になります）</span>}</div>
+                <div className="pay-dh"><b>交通費</b><span className="sub">この月の交通費（通勤手当・定期代・実費など）。社員に登録している通勤手当がはじめから入っています</span></div>
+                {lineRows(ed.commute, setC, "commute-names")}
+              </div>
+              <div className="pay-dsec">
+                <div className="pay-dh"><b>手当</b>{ed.override ? <><span className="pc-tag">この月だけ変更</span><button type="button" className="linkbtn" onClick={() => setEd({ ...ed, allow: toLines(empAllowances(e, types).filter((a) => !isCommute(a.name)).map((a) => ({ name: a.name, amount: a.amount }))), override: false, msg: "" })}>登録の手当に戻す</button></> : <span className="sub">社員に登録している手当（通勤手当は交通費の欄。変えるとこの月だけの手当になります）</span>}</div>
                 {lineRows(ed.allow, setA, "allow-names")}
               </div>
               <div className="pay-dsec">
-                <div className="pay-dh"><b>インセンティブ・追加の支給（調整・控除・交通費（実費）など）</b><span className="sub">この月だけ。控除はマイナス</span></div>
+                <div className="pay-dh"><b>インセンティブ・追加の支給（調整・控除など）</b><span className="sub">この月だけ。控除はマイナス</span></div>
                 {lineRows(ed.lines, setL, "extra-names", true)}
               </div>
               <div className="pay-dsec">
                 <label className="pay-dh"><b>備考</b><span className="sub">200文字まで</span></label>
                 <textarea rows={3} maxLength={200} value={ed.note} onChange={(ev) => setEd({ ...ed, note: ev.target.value, msg: "" })} placeholder="例：12月から時短勤務、賞与は別途 など" aria-label="備考" />
               </div>
-              <div className="pay-dsum">基本給 {yen(e.base)}円 ＋ 残業代 {yen(otp)}円 ＋ 手当（交通費を含む） {yen(n(ed.allow))}円 ＋ インセンティブ・追加 {sgn(n(ed.lines))} ＝ <b>総支給 {yen(pre)}円</b></div>
+              <div className="pay-dsum">基本給 {yen(e.base)}円 ＋ 残業代 {yen(otp)}円 ＋ 交通費 {yen(n(ed.commute))}円 ＋ 手当 {yen(n(ed.allow))}円 ＋ インセンティブ・追加 {sgn(n(ed.lines))} ＝ <b>総支給 {yen(pre)}円</b></div>
               {ed.msg && <div className="warn">{ed.msg}</div>}
               <div className="tools"><button onClick={closeEdit} disabled={busy}>キャンセル</button><button className="primary" disabled={busy} onClick={() => void saveEdit()}>{busy ? "保存中…" : "保存"}</button></div>
-              <p className="note">基本給・残業代は社員給与の登録と日計表の勤怠から計算します。ここで変えた手当・追加の支給・備考は、この月だけのものです。</p>
+              <p className="note">基本給・残業代は社員給与の登録と日計表の勤怠から計算します。ここで変えた交通費・手当・追加の支給・備考は、この月だけのものです。</p>
             </div>
           </div>
         );
