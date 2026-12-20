@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { YearRow, yearCellState, yearMonths } from "@/lib/accounting";
+import { ACC_CATS, CASH_CATS, CREDIT_CATS, PAY, YearRow, needsPm, yearCellState, yearMonths } from "@/lib/accounting";
 import AccCellDialog, { CellSaved, CellTarget } from "./AccCellDialog";
+import SimilarWarn from "./SimilarWarn";
 
 type Phase = "loading" | "login" | "error" | "ready";
 const yen = (v: number) => Math.round(v).toLocaleString("ja-JP");
@@ -12,6 +13,12 @@ function startOf(startMonth: number, base = new Date()) {
   const sy = m >= startMonth ? y : y - 1;
   return `${sy}-${String(startMonth).padStart(2, "0")}`;
 }
+/** 取引先を追加するときの分類（種類ごと。年間の表の並びと同じ：現金経費 → 掛け払い → 月次の経費） */
+const CAT_OPTS = [
+  { kind: "cash", label: "現金経費", cats: CASH_CATS },
+  { kind: "credit", label: "掛け払い", cats: CREDIT_CATS },
+  { kind: "monthly", label: "月次の経費", cats: ACC_CATS },
+];
 const STATE_LABEL = { none: "", empty: "未入力", nobill: "請求なし", ok: "", diff: "差異" } as const;
 
 /** 経理管理の入力確認（本部のみ）：12か月分、取引先ごとに請求金額の入力を一覧で確かめる */
@@ -61,6 +68,42 @@ export default function AccountingYearPage() {
   const diffN = view.reduce((q, r) => q + r.cells.filter((c) => yearCellState(r.kind, c) === "diff").length, 0);
   const label = `${sy}年${sm}月〜${Number(months[11].slice(0, 4))}年${Number(months[11].slice(5))}月`;
 
+  /* ----- 取引先の追加（ダイアログで入力し、該当店舗の選んだ期間の各月に加えて、この表に行を挿入する） ----- */
+  type VForm = { store: string; cat: string; name: string; pm: string; from: string; to: string };
+  const [vf, setVf] = useState<VForm | null>(null);
+  const [vErr, setVErr] = useState<Record<string, string>>({}), [vSim, setVSim] = useState<string[] | null>(null), [vBusy, setVBusy] = useState(false);
+  const [vMsg, setVMsg] = useState(""), [flash, setFlash] = useState("");
+  const openAdd = () => { setVf({ store: fStore, cat: "", name: "", pm: "", from: months.includes(cur) ? cur : months[0], to: months[11] }); setVErr({}); setVSim(null); setVMsg(""); };
+  const closeAdd = () => { if (vBusy) return; if (vf?.name.trim() && !window.confirm("入力した内容は破棄されます。閉じてよいですか？")) return; setVf(null); };
+  const setV = (p: Partial<VForm>) => { setVf((f) => (f ? { ...f, ...p } : f)); setVSim(null); setVErr((e) => { const n = { ...e }; Object.keys(p).forEach((k) => delete n[k]); return n; }); };
+  async function addVendor(confirm = false) {
+    if (!vf || vBusy) return;
+    const er: Record<string, string> = {};
+    if (!vf.store) er.store = "店舗を選んでください。";
+    if (!vf.cat) er.cat = "分類を選んでください。";
+    if (!vf.name.trim()) er.name = "取引先名を入力してください。";
+    if (vf.cat && needsPm(vf.cat) && !vf.pm) er.pm = "支払い方法を選んでください。";
+    if (vf.to < vf.from) er.to = "終了月は開始月以降を選んでください。";
+    setVErr(er); if (Object.keys(er).length) return;
+    setVBusy(true);
+    try {
+      const r = await fetch("/api/admin/accounting/vendor", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ store: vf.store, cat: vf.cat, name: vf.name.trim(), pm: vf.pm, month: vf.from, until: vf.to, confirm }) });
+      if (r.status === 401) { setPhase("login"); return; }
+      const j = (await r.json().catch(() => ({}))) as { error?: string; errors?: Record<string, string>; names?: string[]; vid?: number; added?: string[] };
+      if (j.error === "similar") { setVSim(j.names ?? []); return; }
+      if (!r.ok) { setVErr(j.errors ?? { name: "登録できませんでした。もう一度お試しください。" }); return; }
+      const sn = stores.find((x) => x.id === vf.store)?.name ?? "", cn = CAT_OPTS.flatMap((g) => g.cats).find((c) => c.key === vf.cat)?.name ?? "";
+      setVMsg(`${sn}の${cn}に「${vf.name.trim()}」を登録しました（${(j.added ?? []).map((m) => Number(m.slice(5)) + "月").join("・")}）。各月の日計表にも表示されます。`);
+      setFlash(vf.store + vf.cat + j.vid);
+      if (fStore && fStore !== vf.store) setFStore(vf.store);
+      if (fKind && !CAT_OPTS.find((g) => g.kind === fKind)?.cats.some((c) => c.key === vf.cat)) setFKind("");
+      setVf(null);
+      await load();
+    } catch { setVErr({ name: "サーバーに接続できません。" }); } finally { setVBusy(false); }
+  }
+  useEffect(() => { if (!flash || phase !== "ready") return; document.querySelector(".yrtable tr.newrow")?.scrollIntoView({ block: "center", behavior: "smooth" }); }, [flash, phase]);
+
   const head = <div className="top"><h1>経理管理　入力確認</h1><div className="topbtns"><a className="btnlink" href="/admin/accounting">← 経理管理へ</a></div></div>;
   if (phase === "login") return <main><h1>経理管理　入力確認</h1><p className="sub">このページは本部だけが使えます。本部（全体管理）でログインしてください。</p><p><a className="btnlink primary" href="/">本部のログインへ</a></p></main>;
   if (phase === "error") return <main>{head}<p className="warn big">サーバーに接続できません。</p></main>;
@@ -74,7 +117,9 @@ export default function AccountingYearPage() {
           <label className="inline">店舗<select value={fStore} onChange={(e) => setFStore(e.target.value)}><option value="">すべての店舗</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           <label className="inline">種類<select value={fKind} onChange={(e) => setFKind(e.target.value as "" | "monthly" | "credit" | "cash")}><option value="">すべて</option><option value="monthly">月次の経費</option><option value="credit">掛け払い</option><option value="cash">現金経費</option></select></label>
           <label className="inline chk"><input type="checkbox" checked={onlyEmpty} onChange={(e) => setOnlyEmpty(e.target.checked)} />未入力がある取引先だけ</label>
+          <button type="button" className="primary yr-add" onClick={openAdd} disabled={phase !== "ready"}>＋ 取引先を追加</button>
         </div>
+        {vMsg && <p className="okmsg">{vMsg}</p>}
         {phase === "loading" ? <p className="sub">読み込み中…</p> : (<>
           <div className="yr-sum"><span>取引先 {view.length}件</span><span className={emptyN ? "ng" : "ok"}>未入力 {emptyN}か所</span><span className={diffN ? "ng" : "ok"}>差異あり {diffN}か所</span><span className="ok">✓ 一致 {okN}か所</span></div>
           {view.length === 0 ? <p className="sub">この期間の取引先はありません。</p> : (
@@ -84,7 +129,7 @@ export default function AccountingYearPage() {
                   {months.map((m) => <th key={m} className={m === cur ? "cur" : ""}><a href={`/admin/accounting?month=${m}`} title="この月の経理管理を開く">{Number(m.slice(5))}月</a>{m.slice(5) === "01" || m === months[0] ? <div className="yy">{m.slice(0, 4)}</div> : null}</th>)}
                   <th>合計</th></tr></thead>
                 <tbody>{view.map((r, ri) => (
-                  <tr key={r.store + r.cat + r.vid} className={ri > 0 && view[ri - 1].store !== r.store ? "gap" : ""}>
+                  <tr key={r.store + r.cat + r.vid} className={[ri > 0 && view[ri - 1].store !== r.store ? "gap" : "", flash === r.store + r.cat + r.vid ? "newrow" : ""].filter(Boolean).join(" ")}>
                     <td className="l">{r.storeName}</td><td className="l">{r.catName}{r.kind === "credit" && <span className="kk">掛</span>}{r.kind === "cash" && <span className="kk cash">現金</span>}</td><td className="l nm">{r.name}</td>
                     {r.cells.map((c, i) => {
                       const st = yearCellState(r.kind, c), future = months[i] > cur;
@@ -122,6 +167,26 @@ export default function AccountingYearPage() {
           <p className="note">金額は、月次の経費は請求金額、掛け払い（「掛」）と現金経費（「現金」）は<b>日計表の合計金額</b>です（その月の日計表に入力した、その取引先の金額の合計。現金経費で支払いのない月は空欄）。掛け払いは請求書の金額、現金経費は経理管理の「現金経費の照合」で入れた経理の金額と照らし合わせ、違う月は「差異」として色を付けて「請求書 ○円（差 ○円）」「経理 ○円（差 ○円）」を添えます。まだ入れていない月は「請求書 未入力」「経理 未入力」、請求なしの月は「請求なし」と添えます。「未入力」は金額も「請求なし」も入っていない月（今月まで）、空欄はその月の日計表にその取引先がない月です。掛け払い・現金経費で、日計表の合計と経理の金額（請求書の金額）が<b>一致している月には自動で ✓</b> を付け、違う月は「差異」として色を付けます（マウスを合わせると内訳が出ます）。<b>金額のマスを押すと、その取引先・その月の入力と確認のダイアログが開きます</b>（日計表の日ごとの金額を見ながら入力でき、◀ ▶ で前後の月に移れます）。月の見出しを押すと、その月の経理管理を開きます。</p>
         </>)}
       </section>
+      {vf && (
+        <div className="emp-back" onClick={closeAdd}>
+          <div className="emp-modal" role="dialog" aria-modal="true" aria-label="取引先を追加" onClick={(e) => e.stopPropagation()}>
+            <h2>取引先を追加</h2>
+            <p className="sub">選んだ店舗の日計表の、選んだ分類・期間の各月に取引先を加え、この表に行を追加します。</p>
+            <div className="emp-form">
+              <label>該当店舗<select value={vf.store} onChange={(e) => setV({ store: e.target.value })}><option value="">選んでください</option>{stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>{vErr.store && <span className="ferr">{vErr.store}</span>}</label>
+              <label>分類<select value={vf.cat} onChange={(e) => setV({ cat: e.target.value, pm: needsPm(e.target.value) ? vf.pm : "" })}><option value="">選んでください</option>
+                {CAT_OPTS.map((g) => <optgroup key={g.kind} label={g.label}>{g.cats.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}</optgroup>)}</select>{vErr.cat && <span className="ferr">{vErr.cat}</span>}</label>
+              <label>取引先名<input type="text" maxLength={40} autoFocus value={vf.name} onChange={(e) => setV({ name: e.target.value })} />{vErr.name && <span className="ferr">{vErr.name}</span>}</label>
+              {vf.cat && needsPm(vf.cat) && <label>支払い方法<select value={vf.pm} onChange={(e) => setV({ pm: e.target.value })}><option value="">選んでください</option>{PAY.map((p) => <option key={p}>{p}</option>)}</select>{vErr.pm && <span className="ferr">{vErr.pm}</span>}</label>}
+              <label>開始月<select value={vf.from} onChange={(e) => setV({ from: e.target.value, ...(vf.to < e.target.value ? { to: e.target.value } : {}) })}>{months.map((m) => <option key={m} value={m}>{Number(m.slice(0, 4))}年{Number(m.slice(5))}月</option>)}</select></label>
+              <label>終了月<select value={vf.to} onChange={(e) => setV({ to: e.target.value })}>{months.filter((m) => m >= vf.from).map((m) => <option key={m} value={m}>{Number(m.slice(0, 4))}年{Number(m.slice(5))}月</option>)}</select>{(vErr.to || vErr.until) && <span className="ferr">{vErr.to || vErr.until}</span>}</label>
+            </div>
+            <SimilarWarn what="取引先（この店舗・この期間）" names={vSim} act="登録" onGo={() => void addVendor(true)} onCancel={() => setVSim(null)} />
+            <div className="tools"><button onClick={closeAdd} disabled={vBusy}>キャンセル</button><button className="primary" disabled={vBusy || !!vSim} onClick={() => void addVendor(false)}>{vBusy ? "登録中…" : "登録して行を追加"}</button></div>
+            <p className="note">期間の各月の日計表に取引先が加わります（すでに同じ名前の取引先がある月は飛ばします）。金額は、追加した行のマスを押して入力・確認します。名前の変更・並べ替え・削除は、各店舗の日計表で行います。</p>
+          </div>
+        </div>
+      )}
       {open && <AccCellDialog target={open} months={months} onClose={() => setOpen(null)} onSaved={onSaved} onUnauthorized={() => { setOpen(null); setPhase("login"); }} />}
     </main>
   );

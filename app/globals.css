@@ -1932,3 +1932,63 @@ th:first-child,td:first-child,.rmt-table .dcol,.hc-table .d,.yrtable .l{box-shad
 .ingreg-add .acc-bar{margin:6px 0 0}
 .ingmiss .hqt-sum .sub{font-size:12px}
 .inv-reg{white-space:nowrap;padding:7px 14px;font-weight:700} /* 棚卸画面上部の「＋ 食材を登録」 */
+.yr-add{margin-left:auto;white-space:nowrap} /* 入力確認（年間）の「＋ 取引先を追加」 */
+.yrtable tr.newrow td{animation:newrow 2.4s ease-out}
+@keyframes newrow{0%,40%{background:color-mix(in srgb,var(--acc) 22%,var(--card))}}
+.hq-back{white-space:nowrap;font-weight:700;padding:7px 14px} /* 店舗ページの上部：本部（全体管理）へ戻る（本部でログイン中） */
+.st-nav .st-hq{font-weight:700;color:var(--acc);white-space:nowrap}
+.st-nav .st-hq::after{content:"";width:1px;height:18px;background:var(--line);margin-left:8px}
+.hq-back .hb-s{display:none}
+@media (max-width:640px){.hq-user{flex-wrap:wrap;justify-content:flex-end}.hq-back{padding:6px 10px;font-size:13px}.hq-back .hb-l{display:none}.hq-back .hb-s{display:inline}}
+/* ---------- 取引先別推移の PDF（印刷）：A4横。絞り込みやボタンは出さず、集計・グラフ・月ごとの内訳だけを出す ---------- */
+.tr-ph{display:none}
+.tr-pnote{text-align:left;margin:0 0 8px}
+@page trend{size:A4 landscape;margin:10mm}
+@media print{
+  main.tr{page:trend;max-width:none;padding:0;margin:0;--bg:#fff;--card:#fff;--ink:#1c2433;--mute:#555;--line:#cfd5dd;--acc:#1f4fa3;--ok:#1f7a4d;--ng:#c23b3b;color:#1c2433}
+  body:has(main.tr){background:#fff!important}
+  main.tr .top,main.tr .tr-filter,main.tr .tr-tip,main.tr .tr-nop,.st-nav,.toast,.alertbar{display:none!important}
+  main.tr .tr-ph{display:block;font-size:10px;color:#555;text-align:right;margin-bottom:4px}
+  main.tr section{border:none;box-shadow:none;padding:0;margin:0 0 8mm;background:#fff}
+  main.tr .kpis,main.tr .tr-chart,main.tr .tr-legend{break-inside:avoid}
+  main.tr .tr-kpis{grid-template-columns:repeat(4,1fr)}
+  main.tr .kpi{border:1px solid #cfd5dd;background:#fff}
+  main.tr .wrap{overflow:visible}
+  main.tr .tr-table{font-size:10px}
+  main.tr .tr-table thead{display:table-header-group}
+  main.tr .tr-table tfoot{display:table-row-group} /* 合計はページごとに繰り返さず、最後だけ */
+  main.tr section:has(.tr-table){break-before:page} /* 月ごとの内訳は2ページ目から */
+  main.tr .tr-legend .sw{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  main.tr .tr-table tr{break-inside:avoid}
+  main.tr .tr-table th,main.tr .tr-table td{position:static!important}
+  main.tr .tr-bar,main.tr .tr-hbg,main.tr .kpi{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+/* ---------- 給与計算：カードの編集ダイアログ・備考・月単位の登録 ---------- */
+.pay-reg{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 10px;margin:0 0 12px}
+.pay-regst{display:inline-flex;flex-direction:column;align-items:flex-end;font-weight:700;font-size:13px;margin-right:auto}
+.pay-regst small{font-weight:400;font-size:11.5px;color:var(--mute)}
+.pay-regst.ok{color:var(--ok)}.pay-regst.chg{color:#b45309}.pay-regst.none{color:var(--mute);font-weight:400}
+.pc-nm{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pc-edit{margin-left:auto;padding:3px 10px;font-size:12px;white-space:nowrap}
+.pc-tag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:9px;font-size:10.5px;font-weight:700;background:color-mix(in srgb,#d97706 16%,transparent);color:#b45309;vertical-align:1px}
+.pc-notetx{margin:0;font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left}
+.pc-chg{margin:0 12px 12px;padding:6px 10px;border-radius:8px;font-size:12px;background:color-mix(in srgb,#d97706 12%,var(--card));color:#b45309}
+.pay-card.changed{border-color:color-mix(in srgb,#d97706 55%,var(--line))}
+.pay-dlg{width:min(640px,96vw);text-align:left}
+.pay-dlg h2{font-size:16px}
+.pay-dsec{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 10px}
+.pay-dh{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;font-size:13px}
+.pay-dh .sub{font-size:11.5px}.pay-dh .linkbtn{font-size:12px}
+.pay-dsec textarea{width:100%;margin:0;font-size:14px;resize:vertical}
+.pay-dsum{font-size:13px;text-align:right;margin:0 0 8px}.pay-dsum b{font-size:15px}
+.pay-conf{width:min(1100px,96vw)}
+.pay-ctable{font-size:12.5px}
+.pay-ctable td,.pay-ctable th{text-align:right;white-space:nowrap}
+.pay-ctable td.l,.pay-ctable th.l{text-align:left}
+.pay-ctable td.nt{white-space:normal;min-width:10em;max-width:22em;font-size:11.5px;color:var(--mute)}
+.pay-ctable td.b,.pay-ctable th.b{font-weight:700}
+.pay-ctable tr.chg td{background:color-mix(in srgb,#d97706 10%,var(--card))}
+.pay-ctable .pc-tag{margin-left:4px}
+.pc-notel{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13px;margin-top:4px} /* 給与の内訳：インセンティブの下の備考 */
+.pc-notein{width:100%;margin:0;font-size:13px;resize:vertical;min-height:2.6em}
+.pc-nst{font-size:11px;color:var(--mute)}.pc-nst.saved{color:var(--ok)}.pc-nst.error{color:var(--ng)}

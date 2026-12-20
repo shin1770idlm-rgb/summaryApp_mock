@@ -103,6 +103,7 @@ export default function StorePage({ id }: { id: string }) {
       <header className="hq-head">
         <div className="hq-title"><span className="hq-logo"><Icon name="logo" size={26} /></span><div><h1>{name || "店舗ページ"}</h1><span className="hq-sub">店舗ID：{id}</span></div></div>
         <div className="hq-user">
+          {role === "admin" && <a className="btnlink hq-back" href="/" title="本部（全体管理）へ戻る">← <span className="hb-l">本部（全体管理）へ戻る</span><span className="hb-s">本部へ</span></a>}{/* 本部でログイン中は、画面上部から本部に戻れる */}
           <span className={"role role-" + role}>{ROLE_LABEL[role]}としてログイン中</span>
           <button className="hq-logout" onClick={logout}><Icon name="logout" size={16} />ログアウト</button>
         </div>
@@ -118,7 +119,6 @@ export default function StorePage({ id }: { id: string }) {
       </nav>
       <InstallTip />
       {canManage(role) && <PasswordPanel id={id} hasStaff={hasStaff} onChanged={() => void session()} />}
-      {role === "admin" && <p className="sub"><a className="btnlink" href="/">← 本部（全体管理）へ</a></p>}
     </main>
   );
 }

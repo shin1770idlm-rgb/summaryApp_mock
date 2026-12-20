@@ -128,7 +128,18 @@ export default function AccountingTrendPage() {
   const diff = (a: number | null, b: number | null) => (a === null || b === null ? null : a - b);
   const dtxt = (d: number | null) => (d === null ? "–" : d === 0 ? "±0円" : `${d > 0 ? "＋" : "−"}${yen(Math.abs(d))}円`);
 
+  /** PDF（印刷）：表示中の取引先の推移（集計・グラフ・月ごとの内訳）をA4横で出す。ファイル名になるようにタイトルを一時的に変える */
+  const storeLabel = fStore ? data?.stores.find((x) => x.id === fStore)?.name ?? "" : "すべての店舗";
+  const printPdf = () => {
+    const t = document.title;
+    document.title = `取引先別推移_${vName}_${months[0] ?? from}〜${months[months.length - 1] ?? to}`.replace(/[\\/:*?"<>|]/g, "");
+    const back = () => { document.title = t; window.removeEventListener("afterprint", back); };
+    window.addEventListener("afterprint", back);
+    window.print();
+  };
+  const canPrint = phase === "ready" && !!sel && rows.length > 0;
   const head = <div className="top"><h1>取引先別推移</h1><div className="topbtns">
+    {canPrint && <button type="button" className="primary" onClick={printPdf} title="印刷の画面で送信先を「PDFに保存」にすると、PDFで保存できます">PDFで保存（印刷）</button>}
     <a className="btnlink" href="/admin/accounting">← 経理管理へ</a>
     <a className="btnlink" href="/">← 本部（全体管理）へ</a></div></div>;
   if (phase === "loading" && !data) return <main>{head}<p className="sub">{err || "読み込み中…"}</p></main>;
@@ -138,7 +149,9 @@ export default function AccountingTrendPage() {
   return (
     <main className="wide tr">
       {head}
-      <section>
+      <div className="tr-ph">取引先別推移　出力日：{new Date().toLocaleDateString("ja-JP")}</div>{/* 印刷（PDF）のときだけ出す */}
+      <section className="tr-filter">
+        {canPrint && <p className="note tr-pnote">「PDFで保存（印刷）」を押し、印刷の画面で送信先を「PDFに保存」にすると、表示中の取引先の推移（集計・グラフ・月ごとの内訳）をA4横のPDFで保存できます。</p>}
         <div className="acc-bar">
           <label className="inline">期間<input type="month" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
           <span>〜</span>
@@ -159,7 +172,7 @@ export default function AccountingTrendPage() {
 
       {!sel || !rows.length ? <section><p className="sub">{vendors.length ? "取引先を選んでください。" : "この期間・店舗には、取引先の記録がありません。"}</p></section> : <>
         <section>
-          <h2 className="tr-h">{vName}<small>{label(months[0])}〜{label(months[months.length - 1])}{fStore ? `・${data?.stores.find((s) => s.id === fStore)?.name}` : "・すべての店舗"}</small></h2>
+          <h2 className="tr-h">{vName}<small>{label(months[0])}〜{label(months[months.length - 1])}・{storeLabel}</small></h2>
           <div className="kpis tr-kpis">
             <div className="kpi"><div className="sl">期間の支払い合計</div><div className="sv">{yen(total)}円</div><div className="ss">{got.length}か月分</div></div>
             <div className="kpi"><div className="sl">月平均</div><div className="sv">{yen(avg)}円</div><div className="ss">取引のあった月で平均</div></div>
@@ -167,7 +180,7 @@ export default function AccountingTrendPage() {
             <div className="kpi"><div className="sl">直近の月（{iLast >= 0 ? label(months[iLast]) : "–"}）</div><div className="sv">{iLast >= 0 ? `${yen(vals[iLast]!)}円` : "–"}</div><div className="ss">前月比 {dtxt(diff(iLast >= 0 ? vals[iLast] : null, prev))}</div></div>
           </div>
           <TrendChart months={months} vals={vals} est={est} />
-          <p className="tr-legend"><span className="sw" />支払い金額{est.some(Boolean) && <><span className="sw est" />請求書が未入力の月（日計表の合計を使用）</>}<span className="mute">　棒に触れると金額が出ます。取引のない月は棒を出しません。</span></p>
+          <p className="tr-legend"><span className="sw" />支払い金額{est.some(Boolean) && <><span className="sw est" />請求書が未入力の月（日計表の合計を使用）</>}<span className="mute">　<span className="tr-nop">棒に触れると金額が出ます。</span>取引のない月は棒を出しません。</span></p>
         </section>
 
         <section>

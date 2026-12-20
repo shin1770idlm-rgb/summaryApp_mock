@@ -59,6 +59,7 @@ export function StoreNav({ id, role, current }: { id: string; role: Role; curren
   const L = STORE_PAGES.filter((p) => !p.mgr || canManage(role));
   return (
     <nav className="snav st-nav" aria-label="店舗のページ">
+      {role === "admin" && <a className="st-hq" href="/" title="本部（全体管理）へ戻る"><span>← 本部へ</span></a>}{/* 本部でログイン中だけ */}
       <a className="st-home" href={`/stores/${id}`}><Icon name="home" size={16} /><span>店舗ページ</span></a>
       {L.map((p) => {
         const label = p.k === "vendors" && !canManage(role) ? "業者一覧" : p.label;
