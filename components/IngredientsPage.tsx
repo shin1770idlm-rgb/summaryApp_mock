@@ -1,8 +1,9 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { DEFAULT_ING_CATS, Ingredient, STORAGES, UNIT_SUGGEST, calcUnitPrice } from "@/lib/ingredients";
+import { DEFAULT_ING_CATS, Ingredient, MISSING_KEYS, MISSING_LABEL, MissingKey, STORAGES, UNIT_SUGGEST, calcUnitPrice, ingMissing } from "@/lib/ingredients";
 import { findSimilar } from "@/lib/dupcheck";
 import SimilarWarn from "./SimilarWarn";
+import { PriceQuick } from "./IngMissingPanel";
 
 type Phase = "loading" | "login" | "ready" | "error";
 type Form = { active: boolean; vendor: string; name: string; cat: string; storage: string; detail: string; orderUnit: string; price: string; perPack: string; gramsPerPack: string; gramsPerPiece: string; useUnit: string; note: string };
@@ -67,6 +68,12 @@ export default function IngredientsPage() {
   const [sim, setSim] = useState<string[] | null>(null), [catSim, setCatSim] = useState<string[] | null>(null); // 似た名前の注意（食材・分類）
   const [adding, setAdding] = useState(false); // 食材の追加ダイアログ
   const [q, setQ] = useState(""), [fv, setFv] = useState(""), [flag, setFlag] = useState<"" | "on" | "off">("on");
+  // 未入力の絞り込み（""：すべて、any：どれか未入力、price・orderUnit・useUnit：その項目が未入力）。全体管理から ?missing=… で開ける
+  const [fm, setFm] = useState<"" | "any" | MissingKey>("");
+  useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get("missing");
+    if (v === "any" || (MISSING_KEYS as string[]).includes(v ?? "")) { setFm(v as "any" | MissingKey); setFlag(""); }
+  }, []);
   const [limit, setLimit] = useState(PAGE);
   const [form, setForm] = useState<Form>(EMPTY);
   const [errs, setErrs] = useState<Record<string, string>>({});
@@ -162,9 +169,11 @@ export default function IngredientsPage() {
     const qq = q.trim().normalize("NFKC").toLowerCase();
     return list.filter((g) => (!fv || g.vendor === fv) && (!flag || (flag === "on" ? g.active : !g.active))
       && (fc === "*" || (g.cat ?? "") === fc) && (fs === "*" || (g.storage ?? "") === fs)
+      && (!fm || (fm === "any" ? ingMissing(g).length > 0 : ingMissing(g).includes(fm)))
       && (!qq || `${g.name} ${g.detail} ${g.vendor} ${g.note}`.normalize("NFKC").toLowerCase().includes(qq)));
-  }, [list, q, fv, flag, fc, fs]);
-  useEffect(() => setLimit(PAGE), [q, fv, flag, fc, fs]);
+  }, [list, q, fv, flag, fc, fs, fm]);
+  useEffect(() => setLimit(PAGE), [q, fv, flag, fc, fs, fm]);
+  const missN = useMemo(() => list.filter((g) => ingMissing(g).length).length, [list]);
   const toggleSel = (id: string) => setSel((S) => { const n = new Set(S); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const allViewSel = view.length > 0 && view.every((g) => sel.has(g.id));
   async function bulk() {
@@ -204,6 +213,10 @@ export default function IngredientsPage() {
             <label className="inline">業者<select value={fv} onChange={(e) => setFv(e.target.value)}><option value="">すべての業者</option>{vendors.map((v) => <option key={v}>{v}</option>)}</select></label>
             <label className="inline">分類<select value={fc} onChange={(e) => setFc(e.target.value)}><option value="*">すべての分類</option>{cats.map((c) => <option key={c} value={c}>{c}</option>)}<option value="">未分類</option></select></label>
             <label className="inline">保存方法<select value={fs} onChange={(e) => setFs(e.target.value)}><option value="*">すべて</option>{STORAGES.map((c) => <option key={c} value={c}>{c}</option>)}<option value="">未設定</option></select></label>
+            <label className="inline">未入力<select value={fm} onChange={(e) => setFm(e.target.value as "" | "any" | MissingKey)}>
+              <option value="">絞り込まない</option><option value="any">どれかが未入力（{missN}）</option>
+              {MISSING_KEYS.map((k) => <option key={k} value={k}>{MISSING_LABEL[k]}が未入力（{list.filter((g) => ingMissing(g).includes(k)).length}）</option>)}
+            </select></label>
             <label className="inline">使用フラグ<select value={flag} onChange={(e) => setFlag(e.target.value as "" | "on" | "off")}><option value="on">使用中だけ</option><option value="off">使用していないもの</option><option value="">すべて</option></select></label>
             <span className="sub">{view.length}品目（全 {list.length}品目・使用中 {list.filter((g) => g.active).length}品目）</span>
           </div>
@@ -231,10 +244,12 @@ export default function IngredientsPage() {
               <div className="tags">
                 <label className="act" title="使用中（使用フラグ）"><input type="checkbox" checked={g.active} onChange={() => toggleActive(g)} aria-label={`${g.name}を使用中にする`} />使用中</label>
                 {g.cat && <span className="ingtag">{g.cat}</span>}{g.storage && <span className={"ingtag st-" + g.storage}>{g.storage}</span>}
+                {ingMissing(g).map((k) => <span key={k} className="ingtag miss">{MISSING_LABEL[k]}未入力</span>)}
+                {g.src && <span className="ingtag src" title={`${new Date(g.src.at).toLocaleString("ja-JP")} に ${g.src.storeName} の棚卸画面から登録`}>店舗登録：{g.src.storeName}</span>}
               </div>
               <div className="r2">{g.vendor || "業者なし"}{g.no !== null && g.no !== undefined ? `　No.${g.no}` : ""}{g.detail ? `　${g.detail}` : ""}</div>
               <div className="r3">
-                <span>納品 <b>{yen(g.price)}円</b>／{g.orderUnit || "–"}</span>
+                {g.price === null ? <PriceQuick g={g} onSaved={(x) => setList((L) => L.map((y) => (y.id === x.id ? x : y)))} onUnauthorized={() => setPhase("login")} /> : <span>納品 <b>{yen(g.price)}円</b>／{g.orderUnit || "–"}</span>}
                 {g.perPack !== null && g.perPack !== undefined && <span>入数 {g.perPack}</span>}
                 {g.gramsPerPack !== null && g.gramsPerPack !== undefined && <span>{g.gramsPerPack}g</span>}
                 {g.gramsPerPiece !== null && g.gramsPerPiece !== undefined && <span>単体 {g.gramsPerPiece}g</span>}

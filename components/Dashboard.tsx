@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { pct, yen } from "@/lib/logic";
 import type { StoreKpi } from "@/lib/ops";
 import { HQ_PERIODS, HQ_PERIOD_LABEL, type HqItem } from "@/lib/todo";
+import IngMissingPanel from "./IngMissingPanel";
 
 type Row = StoreKpi & { id: string; name: string; hasData: boolean };
 const thisMonth = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; };
@@ -69,6 +70,7 @@ export default function Dashboard({ onUnauthorized }: { onUnauthorized: () => vo
   return (
     <>
       <HqTodo onUnauthorized={onUnauthorized} />
+      <IngMissingPanel onUnauthorized={onUnauthorized} />
       <div className="dash-head">
         <h2>{y}年{+m}月の全店舗</h2>
         <label className="topmonth">対象月<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></label>

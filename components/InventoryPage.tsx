@@ -1,10 +1,12 @@
 "use client";
 import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { Item, State, calc, pct, yen } from "@/lib/logic";
-import { BASIS_LABEL, Basis, IngRef, Ingredient, SORT_KEYS, SORT_LABEL, STORAGES, SortKey, applyIngredients, groupOf, ingPrice, ingUnit, itemCat, itemSt, sortItems } from "@/lib/ingredients";
+import { BASIS_LABEL, Basis, IngRef, Ingredient, MISSING_LABEL, SORT_KEYS, SORT_LABEL, STORAGES, SortKey, applyIngredients, groupOf, ingMissing, ingPrice, ingUnit, itemCat, itemSt, sortItems } from "@/lib/ingredients";
 import { ITEM_CATS, actualCost, countValue, daysIn, dayValue, lastCount, prevMonth, ymd } from "@/lib/ops";
 import { useStore } from "@/lib/useStore";
 import SyncBadge from "./SyncBadge";
+import IngRegisterDialog, { AddOpt } from "./IngRegisterDialog";
+import { notify } from "@/lib/notify";
 import NumInput, { AlertBar } from "./NumInput";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
 
@@ -138,6 +140,20 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
     if (d.items.some((x) => x.ing === g.id && (x.basis ?? "order") === ib)) return;
     d.items.push({ id: nextId(d), n: g.name, unit: ingUnit(g as Ingredient, ib), cat: ic, vendor: g.vendor, price: ingPrice(g as Ingredient, ib), ing: g.id, basis: ib });
   });
+  /* ----- 食材の登録（食材管理に新しく登録。金額などは未入力でもよい） ----- */
+  const [reg, setReg] = useState(false);
+  const ingBy = useMemo(() => new Map((ings ?? []).map((g) => [g.id, g])), [ings]);
+  const regVendors = useMemo(() => [...new Set([...(ings ?? []).map((g) => g.vendor), ...vendors].filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja")), [ings, vendors]);
+  const onRegistered = (g: IngRef, add: AddOpt) => {
+    setIngs((L) => [...(L ?? []), g]);
+    setReg(false);
+    if (add) update((d) => {
+      if (d.items.some((x) => x.ing === g.id && (x.basis ?? "order") === add.basis)) return;
+      d.items.push({ id: nextId(d), n: g.name, unit: ingUnit(g as Ingredient, add.basis), cat: add.cat, vendor: g.vendor, price: ingPrice(g as Ingredient, add.basis), ing: g.id, basis: add.basis });
+    });
+    const miss = ingMissing(g);
+    notify(`「${g.name}」を食材管理に登録しました${add ? "（棚卸の品目にも追加しました）" : ""}。${miss.length ? `${miss.map((k) => MISSING_LABEL[k]).join("・")}は本部が入力します。` : ""}`);
+  };
   const delItem = (iid: number) => {
     if (delArmed !== iid) { setDelArmed(iid); return; }
     setDelArmed(null);
@@ -158,10 +174,13 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
     <main className="wide full">
       <AlertBar />
       <StoreNav id={id} role={role} current="inventory" />
+      {/* 食材の登録（画面上部の「＋ 食材を登録」で開く。会社共通の食材管理に登録し、そのまま棚卸の品目にも追加できる） */}
+      {reg && ings && <IngRegisterDialog id={id} ings={ings} cats={ingCats} vendors={regVendors} onClose={() => setReg(false)} onDone={onRegistered} />}
       <div className="top">
         <h1>{name} 棚卸　{y}年{mo}月</h1>
         <div className="topbtns">
           <SyncBadge status={status} />
+          {full && <button type="button" className="primary inv-reg" onClick={() => setReg(true)} disabled={ings === null} title={ings === null ? "食材管理の一覧を読み込み中です" : "食材管理にない食材を登録します"}>＋ 食材を登録</button>}
           <label className="topmonth">対象月
             <input type="month" value={S.month} onChange={(e) => e.target.value && update((d) => { d.month = e.target.value; })} />
           </label>
@@ -169,7 +188,7 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
       </div>
 
       {S.items.length === 0 ? (
-        <section><p className="sub">棚卸する品目がまだありません。{full ? "下の「品目の設定」から追加してください。" : "店長に品目の登録を依頼してください。"}</p></section>
+        <section><p className="sub">棚卸する品目がまだありません。{full ? "画面上部の「＋ 食材を登録」か、下の「品目の設定」から追加してください。" : "店長に品目の登録を依頼してください。"}</p></section>
       ) : (
         <section>
           <h2>棚卸の入力</h2>
@@ -273,7 +292,8 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
           <div className="stgrid set">{S.items.map((it) => it.ing ? (
             <div key={it.id} className="stc set linked">
               <div className="row1"><span className="nm">{it.n}</span><button className={"del" + (delArmed === it.id ? " danger" : "")} onClick={() => delItem(it.id)} onBlur={() => setDelArmed(null)}>{delArmed === it.id ? "本当に削除" : "削除"}</button></div>
-              <div className="ingnote"><span className="ingtag">食材管理・{BASIS_LABEL[it.basis ?? "order"]}</span>{it.missing && <span className="warn-s">食材管理から削除済み（最後の単価で計算）</span>}</div>
+              <div className="ingnote"><span className="ingtag">食材管理・{BASIS_LABEL[it.basis ?? "order"]}</span>{it.missing && <span className="warn-s">食材管理から削除済み（最後の単価で計算）</span>}
+                {(() => { const g = it.ing ? ingBy.get(it.ing) : undefined; const m = g ? ingMissing(g) : []; return m.length > 0 && <span className="warn-s">{m.map((k) => MISSING_LABEL[k]).join("・")}が未入力（本部が入力します{m.includes("price") ? "。それまで0円で計算" : ""}）</span>; })()}</div>
               <div className="row2">
                 <select value={it.cat} onChange={(e) => setItem(it.id, (x) => { x.cat = e.target.value; })} aria-label="分類">{ITEM_CATS.map((k) => <option key={k}>{k}</option>)}</select>
                 <span className="vd">{it.vendor || "–"}</span>
@@ -313,7 +333,7 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
                       <div className="stm">{g.vendor || "–"}{g.detail ? `　${g.detail}` : ""}</div>
                     </div>
                     <div className="stq">
-                      <span className="pr">{(Math.round(ingPrice(g as Ingredient, ib) * 100) / 100).toLocaleString("ja-JP")}円／{ingUnit(g as Ingredient, ib)}</span>
+                      <span className="pr">{g.price === null ? <span className="warn-s">金額未入力</span> : `${(Math.round(ingPrice(g as Ingredient, ib) * 100) / 100).toLocaleString("ja-JP")}円／${ingUnit(g as Ingredient, ib)}`}</span>
                       {done ? <span className="mute">追加済み</span> : <button onClick={() => addIng(g)}>追加</button>}
                     </div>
                   </div>
@@ -321,7 +341,7 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
               </>)}
             </div>
           )}
-          <p className="note">単価は棚卸金額の計算に使います。食材管理から追加した品目は、名前・単位・取引先・単価が食材管理と連動します（食材管理で単価を変えると、棚卸金額もその単価で計算されます）。「発注単位」で数えると納品価格、「使用単位」で数えると使用単位あたりの価格で計算します。手入力の品目は、ここで単価を入力してください。</p>
+          <p className="note">食材管理にない食材は、画面上部の「＋ 食材を登録」で商品名・業者・分類・保存方法を入れて登録できます（金額・発注単位・使用単位は分かれば入力。未入力のときは本部が入力し、それまで棚卸の金額は0円で計算します）。単価は棚卸金額の計算に使います。食材管理から追加した品目は、名前・単位・取引先・単価が食材管理と連動します（食材管理で単価を変えると、棚卸金額もその単価で計算されます）。「発注単位」で数えると納品価格、「使用単位」で数えると使用単位あたりの価格で計算します。手入力の品目は、ここで単価を入力してください。</p>
           </>)}
         </section>
       )}

@@ -1908,3 +1908,27 @@ th:first-child,td:first-child,.rmt-table .dcol,.hc-table .d,.yrtable .l{box-shad
 .pd-foot{display:flex;justify-content:flex-end;padding:10px 16px;border-top:1px solid var(--line)}
 .pd-foot button{min-width:110px}
 @media (max-width:640px){.pd-ov{padding:0}.pd,.pd.wide{width:100vw;max-height:100dvh;height:100dvh;border-radius:0}.pd-body{padding:10px}}
+
+/* ---------- 食材の未入力（店舗の棚卸画面からの登録・全体管理の「未入力のある食材」） ---------- */
+.ingtag.miss{background:color-mix(in srgb,var(--ng) 14%,transparent);color:var(--ng);text-decoration:none}
+.ingtag.src{background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.ingmiss h2{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 10px}
+.ingmiss h2 small{font-size:12px;font-weight:400;color:var(--mute)}
+.ingmiss .hqt-link{margin-left:auto;font-size:13px;font-weight:400;padding:4px 10px}
+.ingmiss-t td,.ingmiss-t th{text-align:left}
+.ingmiss .hqt-sum{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-bottom:8px;text-align:left}
+.ingmiss .hqt-sum .ingtag{margin-left:0}
+.ingmiss-t td .ingtag{margin:0 4px 0 0}
+.ingmiss-t td small{margin-left:4px}
+.pq{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 6px}.ingmiss-t .pq{flex-wrap:nowrap}.ingmiss-t .pq .ferr{white-space:normal}
+.pq input{width:96px;margin:0;text-align:right;padding:5px 8px}
+.pq-u{font-size:12px;color:var(--mute);white-space:nowrap}
+.pq button{padding:5px 12px;white-space:nowrap}
+.pq .ferr{font-size:12px;color:var(--ng);flex-basis:100%}
+.ingreg .req{margin-left:6px;font-size:11px;color:var(--ng)}
+.ingreg-more{display:block;margin:12px 0 4px;text-align:left}
+.ingreg-miss{text-align:left}
+.ingreg-add{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:10px 0;text-align:left}
+.ingreg-add .acc-bar{margin:6px 0 0}
+.ingmiss .hqt-sum .sub{font-size:12px}
+.inv-reg{white-space:nowrap;padding:7px 14px;font-weight:700} /* 棚卸画面上部の「＋ 食材を登録」 */

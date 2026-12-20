@@ -22,8 +22,11 @@ export type Ingredient = {
   unitPrice: number | null; // 使用単位あたりの価格
   note: string;             // 備考
   order: number;            // 並び順
+  src?: IngSource;          // 店舗の棚卸画面から登録した食材（どの店舗がいつ登録したか）
 };
-export type IngredientInput = Omit<Ingredient, "id" | "order" | "unitPrice">;
+/** 店舗の棚卸画面から登録した食材の登録元 */
+export type IngSource = { store: string; storeName: string; at: string };
+export type IngredientInput = Omit<Ingredient, "id" | "order" | "unitPrice" | "src">;
 /** 保存方法の選択肢 */
 export const STORAGES = ["冷蔵", "冷凍", "常温"];
 /** 分類の初期値（本部の食材管理で追加・削除できる） */
@@ -62,7 +65,11 @@ const numOrNull = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : Number(String(v).normalize("NFKC").replace(/[,\s円¥]/g, ""));
   return Number.isFinite(n) ? n : NaN;
 };
-/** 入力を確かめて整える。問題があれば項目ごとのエラー文を返す */
+/**
+ * 入力を確かめて整える。問題があれば項目ごとのエラー文を返す。
+ * 必ず入れるのは商品名だけ。納品価格・発注単位・使用単位などは未入力でも登録でき（店舗の棚卸画面からの登録など）、
+ * 未入力の食材は本部の全体管理・食材管理の「未入力のある食材」で確認して入力する
+ */
 export function checkIngredient(b: Record<string, unknown> | null): { ok: true; value: IngredientInput } | { ok: false; errors: Record<string, string> } {
   const e: Record<string, string> = {};
   const str = (k: string, max: number) => { const v = typeof b?.[k] === "string" ? (b![k] as string).trim() : ""; if (v.length > max) e[k] = `${max}文字までにしてください。`; return v; };
@@ -70,13 +77,24 @@ export function checkIngredient(b: Record<string, unknown> | null): { ok: true; 
   if (storage && !STORAGES.includes(storage)) e.storage = "保存方法を選んでください。";
   if (!name) e.name = "商品名を入力してください。";
   const price = numOrNull(b?.price), perPack = numOrNull(b?.perPack), gramsPerPack = numOrNull(b?.gramsPerPack), gramsPerPiece = numOrNull(b?.gramsPerPiece), no = numOrNull(b?.no);
-  if (price === null) e.price = "納品価格を入力してください。";
   ([["price", price, 10_000_000], ["perPack", perPack, 100_000], ["gramsPerPack", gramsPerPack, 1_000_000], ["gramsPerPiece", gramsPerPiece, 100_000], ["no", no, 1_000_000]] as const)
     .forEach(([k, v, max]) => { if (v !== null && (!Number.isFinite(v) || v < 0 || v > max)) e[k] = `0〜${max.toLocaleString("ja-JP")}の数で入力してください。`; });
-  if (!orderUnit) e.orderUnit = "発注単位を入力してください。";
-  if (!useUnit) e.useUnit = "使用単位を入力してください。";
   if (Object.keys(e).length) return { ok: false, errors: e };
   return { ok: true, value: { no: no === null ? null : Math.round(no), active: b?.active !== false, vendor, name, cat, storage, detail, orderUnit, price, perPack, gramsPerPack, gramsPerPiece, useUnit, note } };
+}
+
+/* ---------- 未入力の確認 ---------- */
+/** 未入力を確認する項目：納品価格（金額）・発注単位（発注ロット）・使用単位 */
+export type MissingKey = "price" | "orderUnit" | "useUnit";
+export const MISSING_KEYS: MissingKey[] = ["price", "orderUnit", "useUnit"];
+export const MISSING_LABEL: Record<MissingKey, string> = { price: "金額", orderUnit: "発注単位", useUnit: "使用単位" };
+/** 食材の未入力の項目（なければ空） */
+export function ingMissing(g: Pick<Ingredient, "price" | "orderUnit" | "useUnit">): MissingKey[] {
+  const out: MissingKey[] = [];
+  if (g.price === null || g.price === undefined || !Number.isFinite(g.price)) out.push("price");
+  if (!(g.orderUnit ?? "").trim()) out.push("orderUnit");
+  if (!(g.useUnit ?? "").trim()) out.push("useUnit");
+  return out;
 }
 
 /* ---------- 棚卸の品目とのつながり ---------- */
