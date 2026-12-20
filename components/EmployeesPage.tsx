@@ -270,7 +270,7 @@ export default function EmployeesPage() {
   const avgMonths = list.length ? list.reduce((q, e) => q + tenure(e.hired).months, 0) / list.length : 0;
   const count = (p: string) => list.filter((e) => e.position === p).length;
 
-  const head = <div className="top"><h1>社員給与</h1><a className="btnlink" href="/">← 本部（全体管理）へ</a></div>;
+  const head = <div className="top"><h1>社員給与</h1><div className="topbtns"><a className="btnlink primary" href="/admin/employees/parttime" title="各店舗のアルバイトスタッフの、各月の給与と年間合計">アルバイト給与（店舗別・年間）</a><a className="btnlink" href="/">← 本部（全体管理）へ</a></div></div>;
   if (phase === "loading") return <main>{head}<p className="sub">読み込み中…</p></main>;
   if (phase === "error") return <main>{head}<p className="warn big">サーバーに接続できません。</p></main>;
   if (phase === "login") return <main><h1>社員給与</h1><p className="sub">このページは本部だけが使えます。本部（全体管理）で管理者コードを入れてログインしてください。</p><p><a className="btnlink primary" href="/">本部のログインへ</a></p></main>;

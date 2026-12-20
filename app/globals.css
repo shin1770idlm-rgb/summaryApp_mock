@@ -1992,3 +1992,11 @@ th:first-child,td:first-child,.rmt-table .dcol,.hc-table .d,.yrtable .l{box-shad
 .pc-notel{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13px;margin-top:4px} /* 給与の内訳：インセンティブの下の備考 */
 .pc-notein{width:100%;margin:0;font-size:13px;resize:vertical;min-height:2.6em}
 .pc-nst{font-size:11px;color:var(--mute)}.pc-nst.saved{color:var(--ok)}.pc-nst.error{color:var(--ng)}
+/* ---------- アルバイト給与（店舗別・年間） ---------- */
+.pt-kpis{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.pt-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px;text-align:left}
+.pt-h small{font-size:12px;color:var(--mute);font-weight:400}
+.pt-h .pt-sum{margin-left:auto;font-size:14px;font-weight:400}.pt-h .pt-sum b{font-size:16px}
+.pt-table tr.none td{color:var(--mute)}
+.pt-table td.fut{background:color-mix(in srgb,var(--line) 18%,transparent)}
+.pt-table td a{color:var(--acc)}
