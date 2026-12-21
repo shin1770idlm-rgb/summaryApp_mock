@@ -57,7 +57,7 @@ function Vendors({ id }: { id: string }) {
   );
 }
 
-/** 店舗の「業者・パスワード」ページ：業者一覧（全員）と、パスワード管理（店長・本部） */
+/** 店舗の「業者・パスワード」ページ：パスワード管理（店長・本部。上）と、業者一覧（全員。下） */
 export default function StoreVendorsPage({ id }: { id: string }) {
   return (
     <StoreShell id={id} title="業者・パスワード">
@@ -66,8 +66,9 @@ export default function StoreVendorsPage({ id }: { id: string }) {
           <AlertBar />
           <StoreNav id={id} role={role} current="vendors" />
           <h1>{name} 業者・パスワード</h1>
-          <Vendors id={id} />
+          {/* パスワード一覧（店長・本部）を上に、業者一覧を下に */}
           {canManage(role) && <VaultPanel base={`/api/stores/${id}/vault`} />}
+          <Vendors id={id} />
         </main>
       )}
     </StoreShell>

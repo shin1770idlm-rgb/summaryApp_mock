@@ -119,6 +119,8 @@ export default function VendorsPage() {
       <AlertBar />
       {head}
       {msg && !adding && <p className={msg.bad ? "warn" : "okmsg"}>{msg.t}</p>}
+      {/* パスワード一覧を上に、業者一覧を下に */}
+      <VaultPanel base="/api/admin/vault" hq />
       <section>
         <div className="vd-head"><h2>業者（{list.length}件）</h2><button className="primary" onClick={() => openAdd()}>＋ 業者を追加</button></div>
         {list.length === 0 ? <Empty icon="list" title="業者がまだ登録されていません">「＋ 業者を追加」から登録してください。</Empty> : <>
@@ -172,8 +174,6 @@ export default function VendorsPage() {
           </div>
         </div>
       )}
-
-      <VaultPanel base="/api/admin/vault" hq />
     </main>
   );
 }
