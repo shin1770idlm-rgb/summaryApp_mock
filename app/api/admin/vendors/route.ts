@@ -2,7 +2,6 @@ import { VENDOR_MAX, VendorRec, checkVendor, vendorKey } from "@/lib/vendors";
 import { auditReq } from "@/lib/server/audit";
 import { configError } from "@/lib/server/guard";
 import { json, readJson } from "@/lib/server/http";
-import { readIngredients } from "@/lib/server/ingredients";
 import { redis } from "@/lib/server/redis";
 import { isAdmin } from "@/lib/server/session";
 import { VEND, VEND_IGNORE, readVendors, syncDailyVendors } from "@/lib/server/vendors";
@@ -10,17 +9,14 @@ import { VEND, VEND_IGNORE, readVendors, syncDailyVendors } from "@/lib/server/v
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** 業者の一覧（本部のみ）。suggest：食材管理にあって、まだ業者一覧にない業者名（追加の候補） */
+/** 取引先の一覧（本部のみ） */
 export async function GET(req: Request) {
   const e = configError();
   if (e) return e;
   if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
   try {
     await syncDailyVendors().catch(() => 0); // 日計表に入力がある取引先を自動で追加
-    const [vendors, ings] = await Promise.all([readVendors(), readIngredients().catch(() => [])]);
-    const have = new Set(vendors.map((v) => vendorKey(v.name)));
-    const suggest = [...new Set(ings.map((g) => g.vendor.trim()).filter((n) => n && !have.has(vendorKey(n))))].sort((a, b) => a.localeCompare(b, "ja"));
-    return json({ vendors, suggest });
+    return json({ vendors: await readVendors() });
   } catch { return json({ error: "redis_error" }, 502); }
 }
 

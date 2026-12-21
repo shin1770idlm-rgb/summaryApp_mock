@@ -1,6 +1,6 @@
 import { accRowsOf } from "@/lib/accounting";
 import type { MonthData } from "@/lib/logic";
-import { VENDOR_MAX, type VendorRec, vendorKey } from "@/lib/vendors";
+import { EMPTY_VENDOR, VENDOR_MAX, type VendorRec, normVendor, vendorKey } from "@/lib/vendors";
 import { pipeline, redis } from "./redis";
 import { P, dataBase, listStores } from "./stores";
 
@@ -11,7 +11,7 @@ const coll = new Intl.Collator("ja", { numeric: true, sensitivity: "base" });
 export async function readVendors(): Promise<VendorRec[]> {
   const raw = await redis(["HGETALL", VEND]);
   const vals: string[] = Array.isArray(raw) ? raw.filter((_, i) => i % 2 === 1).map(String) : Object.values((raw ?? {}) as Record<string, string>);
-  return vals.map((v) => JSON.parse(v) as VendorRec).sort((a, b) => coll.compare(a.name, b.name));
+  return vals.map((v) => normVendor(JSON.parse(v) as VendorRec)).sort((a, b) => coll.compare(a.name, b.name));
 }
 
 /** 自動追加しない名前（自動で追加した取引先を経理担当者が削除したもの。表記ゆれを除いた名前） */
@@ -57,7 +57,7 @@ export async function syncDailyVendors(months: string[] = recentMonths()): Promi
     const now = Date.now(), cmds: string[][] = [];
     for (const [, f] of todo) {
       const n = (await redis(["INCR", VEND + ":seq"])) as number;
-      const v: VendorRec = { id: "v" + n, name: f.name.slice(0, 60), contact: "", phone: "", note: "", createdAt: now, updatedAt: now, auto: { src: f.src, at: now } };
+      const v: VendorRec = { ...EMPTY_VENDOR, id: "v" + n, name: f.name.slice(0, 60), createdAt: now, updatedAt: now, auto: { src: f.src, at: now } };
       cmds.push(["HSET", VEND, v.id, JSON.stringify(v)]);
     }
     await pipeline(cmds);

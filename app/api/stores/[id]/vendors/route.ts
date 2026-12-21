@@ -15,7 +15,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   try {
     const role = await storeRole(req, id);
     if (!role || !(await getStore(id))) return json({ error: "unauthorized" }, 401);
-    const vendors = (await readVendors()).map(({ id: vid, name, contact, phone, note }) => ({ id: vid, name, contact, phone, note })); // 作成日時などは渡さない
+    // 店舗には連絡先だけを渡す（支払い・振込先・登録番号・作成日時などは渡さない）
+    const vendors = (await readVendors()).map(({ id: vid, name, contact, phone, contactPhone, note }) => ({ id: vid, name, contact, phone, contactPhone, note }));
     return json({ vendors, role });
   } catch { return json({ error: "redis_error" }, 502); }
 }

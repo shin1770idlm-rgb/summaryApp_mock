@@ -7,7 +7,7 @@ import VaultPanel from "./VaultPanel";
 import Loading from "./ui/Loading";
 import Empty from "./ui/Empty";
 
-type Vendor = { id: string; name: string; contact: string; phone: string; note: string };
+type Vendor = { id: string; name: string; contact: string; phone: string; contactPhone?: string; note: string };
 const norm = (s: string) => s.normalize("NFKC").toLowerCase();
 
 /* ================= 取引先一覧（本部の経理管理で登録した取引先。店舗では見るだけ） ================= */
@@ -22,7 +22,7 @@ function Vendors({ id }: { id: string }) {
   }, [id]);
   const view = useMemo(() => {
     const qq = norm(q.trim()), qd = qq.replace(/[^0-9]/g, "");
-    return (list ?? []).filter((v) => !qq || norm(`${v.name} ${v.contact} ${v.note}`).includes(qq) || (qd.length >= 2 && v.phone.replace(/[^0-9]/g, "").includes(qd)));
+    return (list ?? []).filter((v) => !qq || norm(`${v.name} ${v.contact} ${v.note}`).includes(qq) || (qd.length >= 2 && `${v.phone} ${v.contactPhone ?? ""}`.replace(/[^0-9 ]/g, "").split(" ").some((x) => x.includes(qd))));
   }, [list, q]);
   return (
     <section>
@@ -43,7 +43,7 @@ function Vendors({ id }: { id: string }) {
               {view.map((v) => (
                 <tr key={v.id}>
                   <td className="vd-name">{v.name}</td>
-                  <td>{v.contact || <span className="mute">–</span>}</td>
+                  <td>{v.contact || (v.contactPhone ? "担当者" : <span className="mute">–</span>)}{v.contactPhone && <div className="vd-tel"><a href={telHref(v.contactPhone)}>{v.contactPhone}</a></div>}</td>
                   <td className="vd-tel">{v.phone ? <a href={telHref(v.phone)}>{v.phone}</a> : <span className="mute">–</span>}</td>
                   <td className="vd-note">{v.note || <span className="mute">–</span>}</td>
                 </tr>

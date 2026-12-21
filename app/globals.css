@@ -2331,3 +2331,19 @@ tbody tr:hover>td:first-child{background-color:color-mix(in srgb,var(--acc) 4%,v
 .vd-table tr.vd-pend td{background:color-mix(in srgb,#d97706 7%,var(--card))}
 .vd-auto{display:inline-block;margin-left:8px;padding:0 7px;border-radius:999px;font-size:11px;font-weight:600;line-height:1.7;background:color-mix(in srgb,#d97706 16%,var(--card));color:var(--t-amber,#b45309);vertical-align:1px;white-space:nowrap}
 .vd-autonote{margin:0 0 8px;font-size:12.5px;color:var(--t-amber,#b45309);text-align:left}
+/* 取引先一覧：項目のまとまり（連絡先・支払い・振込先・そのほか）と、一覧の複数行のマス */
+.vd-form2{display:flex;flex-direction:column;gap:10px;text-align:left}
+.vd-form2 fieldset{border:1px solid var(--line);border-radius:8px;padding:8px 12px 12px;margin:0;min-width:0}
+.vd-form2 legend{font-size:12.5px;font-weight:700;color:var(--mute);padding:0 6px}
+.vd-form2 legend small{font-weight:400;margin-left:2px}
+.vd-form select{width:100%;margin-top:4px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--inp);color:var(--ink);font:inherit;text-align:left}
+.vd-table td.vd-cell{font-size:13px;line-height:1.55}
+.vd-table td.vd-cell small{color:var(--mute)}
+.vd-table td.vd-cell .vd-mail a{word-break:break-all}
+.vd-table td.vd-note{max-width:260px;white-space:pre-wrap}
+.emp-modal.vd-modal{width:min(820px,96vw);max-width:none;max-height:92vh;overflow:auto}
+.vd-table tr.vd-editing td{white-space:normal}
+.vd-table tr.vd-editing .vd-autonote{white-space:normal}
+.vd-form select{text-align-last:left}
+.vd-table td.vd-cell a{color:var(--acc);text-decoration:none}
+.vd-table td.vd-cell a:hover{text-decoration:underline}

@@ -1,35 +1,62 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
-import { VENDOR_LIMITS, VendorRec, telHref, vendorKey, vendorMissing, vendorPending } from "@/lib/vendors";
+import { ACCT_TYPES, CLOSE_DAYS, EMPTY_VENDOR, FEE_BY, PAY_DAYS, VENDOR_FIELDS, VENDOR_LIMITS, VENDOR_PAY, VendorFields, VendorRec, bankLine, telHref, vendorKey, vendorMissing, vendorPending } from "@/lib/vendors";
 import { AlertBar } from "./NumInput";
 import Loading from "./ui/Loading";
 import Note from "./ui/Note";
 import Empty from "./ui/Empty";
 
 type Phase = "loading" | "login" | "ready" | "error";
-type Form = { name: string; contact: string; phone: string; note: string };
-const EMPTY: Form = { name: "", contact: "", phone: "", note: "" };
-const toForm = (v: VendorRec): Form => ({ name: v.name, contact: v.contact, phone: v.phone, note: v.note });
+type Form = VendorFields;
+const EMPTY: Form = EMPTY_VENDOR;
+const toForm = (v: VendorRec): Form => Object.fromEntries(VENDOR_FIELDS.map((k) => [k, v[k] ?? ""])) as Form;
 const norm = (s: string) => s.normalize("NFKC").toLowerCase();
 
 /** 取引先の入力欄（追加と編集で共通） */
 function Fields({ f, set, errs, onEnter, idp }: { f: Form; set: (f: Form) => void; errs: Record<string, string>; onEnter: () => void; idp: string }) {
   const E = ({ k }: { k: string }) => (errs[k] ? <span className="ferr">{errs[k]}</span> : null);
   const key = (e: KeyboardEvent) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) onEnter(); };
+  /** 1行の入力欄 */
+  const T = (k: keyof Form, label: string, o: { ph?: string; type?: string; im?: "tel" | "numeric" | "email"; list?: string; req?: boolean; id?: string } = {}) => (
+    <label>{o.req ? <span>{label}<span className="vd-req">必須</span></span> : label}
+      <input id={o.id} type={o.type ?? "text"} inputMode={o.im} list={o.list} maxLength={VENDOR_LIMITS[k]} value={f[k]} onChange={(e) => set({ ...f, [k]: e.target.value })} onKeyDown={key} placeholder={o.ph} /><E k={k} />
+    </label>
+  );
+  const S = (k: keyof Form, label: string, L: readonly string[]) => (
+    <label>{label}
+      <select value={f[k]} onChange={(e) => set({ ...f, [k]: e.target.value })}><option value="">選んでください</option>{L.map((x) => <option key={x}>{x}</option>)}{f[k] && !L.includes(f[k]) && <option>{f[k]}</option>}</select><E k={k} />
+    </label>
+  );
   return (
-    <div className="vd-form">
-      <label><span>取引先名<span className="vd-req">必須</span></span>
-        <input id={idp + "-name"} type="text" maxLength={VENDOR_LIMITS.name} value={f.name} onChange={(e) => set({ ...f, name: e.target.value })} onKeyDown={key} placeholder="例：肉の山本" /><E k="name" />
-      </label>
-      <label>担当者
-        <input type="text" maxLength={VENDOR_LIMITS.contact} value={f.contact} onChange={(e) => set({ ...f, contact: e.target.value })} onKeyDown={key} placeholder="例：山本 様（営業）" /><E k="contact" />
-      </label>
-      <label>電話番号
-        <input type="tel" inputMode="tel" maxLength={VENDOR_LIMITS.phone} value={f.phone} onChange={(e) => set({ ...f, phone: e.target.value })} onKeyDown={key} placeholder="例：04-7100-1234" /><E k="phone" />
-      </label>
-      <label className="wide">備考
-        <textarea rows={2} maxLength={VENDOR_LIMITS.note} value={f.note} onChange={(e) => set({ ...f, note: e.target.value })} placeholder="締め日・支払い条件・発注方法・定休日など" /><E k="note" />
-      </label>
+    <div className="vd-form2">
+      <datalist id="vd-close">{CLOSE_DAYS.map((x) => <option key={x} value={x} />)}</datalist>
+      <datalist id="vd-payday">{PAY_DAYS.map((x) => <option key={x} value={x} />)}</datalist>
+      <fieldset><legend>連絡先</legend><div className="vd-form">
+        {T("name", "取引先名", { req: true, id: idp + "-name", ph: "例：肉の山本" })}
+        {T("contact", "担当者", { ph: "例：山本 様（営業）" })}
+        {T("phone", "電話番号（代表）", { type: "tel", im: "tel", ph: "例：04-7100-1234" })}
+        {T("contactPhone", "担当者電話番号", { type: "tel", im: "tel", ph: "例：090-1234-5678" })}
+        {T("email", "メールアドレス", { type: "email", im: "email", ph: "例：order@example.co.jp" })}
+      </div></fieldset>
+      <fieldset><legend>支払い</legend><div className="vd-form">
+        {S("payMethod", "支払い方法", VENDOR_PAY)}
+        {T("closeDay", "締め日", { list: "vd-close", ph: "例：月末・20日" })}
+        {T("payDay", "支払日", { list: "vd-payday", ph: "例：翌月末" })}
+        {S("feeBy", "振込手数料", FEE_BY)}
+      </div></fieldset>
+      <fieldset><legend>振込先{f.payMethod === "振り込み" ? "" : <small>（振り込みのとき）</small>}</legend><div className="vd-form">
+        {T("bankName", "銀行名", { ph: "例：千葉銀行" })}
+        {T("bankBranch", "支店名", { ph: "例：柏支店" })}
+        {S("acctType", "口座種別", ACCT_TYPES)}
+        {T("acctNo", "口座番号", { im: "numeric", ph: "例：1234567" })}
+        {T("acctHolder", "口座名義（カナ）", { ph: "例：カ）ニクノヤマモト" })}
+      </div></fieldset>
+      <fieldset><legend>そのほか</legend><div className="vd-form">
+        {T("invoiceNo", "インボイス登録番号", { ph: "例：T1234567890123" })}
+        <label className="wide">備考
+          <textarea rows={2} maxLength={VENDOR_LIMITS.note} value={f.note} onChange={(e) => set({ ...f, note: e.target.value })} placeholder="発注方法・定休日・最低発注金額など" /><E k="note" />
+        </label>
+      </div></fieldset>
     </div>
   );
 }
@@ -41,7 +68,6 @@ function Fields({ f, set, errs, onEnter, idp }: { f: Form; set: (f: Form) => voi
 export default function AccVendorsPage() {
   const [phase, setPhase] = useState<Phase>("loading");
   const [list, setList] = useState<VendorRec[]>([]);
-  const [suggest, setSuggest] = useState<string[]>([]);
   const [q, setQ] = useState("");
   const [form, setForm] = useState<Form>(EMPTY);
   const [errs, setErrs] = useState<Record<string, string>>({});
@@ -49,7 +75,6 @@ export default function AccVendorsPage() {
   const [delArmed, setDelArmed] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [showSug, setShowSug] = useState(false);
   const [adding, setAdding] = useState(false); // 取引先の追加ダイアログ
 
   const load = useCallback(async () => {
@@ -57,8 +82,8 @@ export default function AccVendorsPage() {
       const r = await fetch("/api/admin/vendors", { cache: "no-store", credentials: "same-origin" });
       if (r.status === 401) { setPhase("login"); return; }
       if (!r.ok) { setPhase("error"); return; }
-      const j = (await r.json()) as { vendors: VendorRec[]; suggest?: string[] };
-      setList(j.vendors); setSuggest(j.suggest ?? []); setPhase("ready");
+      const j = (await r.json()) as { vendors: VendorRec[] };
+      setList(j.vendors); setPhase("ready");
     } catch { setPhase("error"); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -98,7 +123,6 @@ export default function AccVendorsPage() {
   }
   /** 追加のダイアログを開く（name を渡すと業者名を入れた状態で開く） */
   const openAdd = (name = "") => { setForm({ ...EMPTY, name }); setErrs({}); setMsg(null); setAdding(true); setTimeout(() => document.getElementById("vd-add-name")?.focus(), 0); };
-  const pick = (name: string) => openAdd(name);
   const closeAdd = () => {
     if (busy) return;
     if (Object.values(form).some((v) => typeof v === "string" && v.trim()) && !window.confirm("入力した内容は破棄されます。閉じてよいですか？")) return;
@@ -128,7 +152,7 @@ export default function AccVendorsPage() {
   const view = useMemo(() => {
     const qq = norm(q.trim());
     const qd = qq.replace(/[^0-9]/g, "");
-    return list.filter((v) => !onlyPend || vendorPending(v)).filter((v) => !qq || norm(`${v.name} ${v.contact} ${v.note}`).includes(qq) || (qd.length >= 2 && v.phone.replace(/[^0-9]/g, "").includes(qd)));
+    return list.filter((v) => !onlyPend || vendorPending(v)).filter((v) => !qq || norm(`${v.name} ${v.contact} ${v.email} ${v.payMethod} ${bankLine(v)} ${v.invoiceNo} ${v.note}`).includes(qq) || (qd.length >= 2 && `${v.phone} ${v.contactPhone}`.replace(/[^0-9 ]/g, "").split(" ").some((x) => x.includes(qd))));
   }, [list, q, onlyPend]);
 
   const head = <div className="top"><h1>取引先一覧</h1><div className="topbtns"><a className="btnlink" href="/admin/accounting">← 経理管理へ</a><a className="btnlink" href="/">本部（全体管理）へ</a></div></div>;
@@ -145,25 +169,36 @@ export default function AccVendorsPage() {
         <div className="vd-head"><h2>取引先（{list.length}件）</h2><button className="primary" onClick={() => openAdd()}>＋ 取引先を追加</button></div>
         {list.length === 0 ? <Empty icon="list" title="取引先がまだ登録されていません">「＋ 取引先を追加」から登録してください。</Empty> : <>
           <div className="acc-bar">
-            <label className="inline">検索<input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="取引先名・担当者・電話番号・備考" /></label>
+            <label className="inline">検索<input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="取引先名・担当者・電話番号・銀行・備考" /></label>
             {pendN > 0 && <label className="inline chk"><input type="checkbox" checked={onlyPend} onChange={(e) => setOnlyPend(e.target.checked)} />情報の入力待ちだけ（{pendN}件）</label>}
             <span className="sub">{q || onlyPend ? `${view.length}件（全 ${list.length}件）` : `${list.length}件`}</span>
           </div>
           <div className="wrap">
             <table className="dtable vd-table">
-              <thead><tr><th>取引先名</th><th>担当者</th><th>電話番号</th><th>備考</th><th /></tr></thead>
+              <thead><tr><th>取引先名</th><th>連絡先</th><th>支払い</th><th>振込先</th><th>備考</th><th /></tr></thead>
               <tbody>
                 {view.map((v) => edit?.id === v.id ? (
-                  <tr key={v.id} className="vd-editing"><td colSpan={5}>
-                    {vendorPending(v) && <p className="vd-autonote">日計表（{v.auto!.src}）に入力があったので、自動で追加した取引先です。担当者・電話番号などを入れて「保存」を押すと、入力待ちが消えます（ほかに入れる情報がなくても、内容を確かめて保存してください）。</p>}
+                  <tr key={v.id} className="vd-editing"><td colSpan={6}>
+                    {vendorPending(v) && <p className="vd-autonote">日計表（{v.auto!.src}）に入力があったので、自動で追加した取引先です。担当者・電話番号・支払い方法・締め日・支払日・振込先などを入れて「保存」を押すと、入力待ちが消えます（わからない項目は空欄のままでも、内容を確かめて保存すれば済みになります）。{vendorMissing(edit.f).length > 0 && <b>　未入力：{vendorMissing(edit.f).join("・")}</b>}</p>}
                     <Fields idp={"vd-e-" + v.id} f={edit.f} set={(f) => setEdit({ ...edit, f })} errs={edit.errs} onEnter={saveEdit} />
                     <div className="vd-btns"><button onClick={() => setEdit(null)}>キャンセル</button><button className="primary" disabled={busy} onClick={saveEdit}>保存</button></div>
                   </td></tr>
                 ) : (
                   <tr key={v.id} className={vendorPending(v) ? "vd-pend" : ""}>
                     <td className="vd-name">{v.name}{vendorPending(v) && <span className="vd-auto" title={`日計表（${v.auto!.src}）から自動で追加。経理担当者の情報の入力待ちです${vendorMissing(v).length ? `（未入力：${vendorMissing(v).join("・")}）` : ""}`}>自動追加・入力待ち</span>}</td>
-                    <td>{v.contact || <span className="mute">–</span>}</td>
-                    <td className="vd-tel">{v.phone ? <a href={telHref(v.phone)}>{v.phone}</a> : <span className="mute">–</span>}</td>
+                    <td className="vd-cell">
+                      {v.phone ? <div className="vd-tel"><a href={telHref(v.phone)}>{v.phone}</a><small> 代表</small></div> : null}
+                      {v.contact || v.contactPhone ? <div>{v.contact || "担当者"}{v.contactPhone && <> <a className="vd-tel" href={telHref(v.contactPhone)}>{v.contactPhone}</a></>}</div> : null}
+                      {v.email && <div className="vd-mail"><a href={"mailto:" + v.email}>{v.email}</a></div>}
+                      {!v.phone && !v.contact && !v.contactPhone && !v.email && <span className="mute">–</span>}
+                    </td>
+                    <td className="vd-cell">
+                      {v.payMethod || v.closeDay || v.payDay ? <>
+                        {v.payMethod && <div><b>{v.payMethod}</b>{v.feeBy && <small>（手数料 {v.feeBy}）</small>}</div>}
+                        {(v.closeDay || v.payDay) && <div>{v.closeDay ? `${v.closeDay}締め` : "締め日 –"}・{v.payDay ? `${v.payDay}払い` : "支払日 –"}</div>}
+                      </> : <span className="mute">–</span>}
+                    </td>
+                    <td className="vd-cell">{bankLine(v) ? <>{bankLine(v)}{v.invoiceNo && <div><small>登録番号 {v.invoiceNo}</small></div>}</> : v.invoiceNo ? <small>登録番号 {v.invoiceNo}</small> : <span className="mute">–</span>}</td>
                     <td className="vd-note">{v.note || <span className="mute">–</span>}</td>
                     <td className="vd-ops">
                       <button className={vendorPending(v) ? "primary" : ""} onClick={() => { setEdit({ id: v.id, f: toForm(v), errs: {} }); setDelArmed(null); }}>{vendorPending(v) ? "情報を入力" : "編集"}</button>
@@ -171,17 +206,11 @@ export default function AccVendorsPage() {
                     </td>
                   </tr>
                 ))}
-                {!view.length && <tr><td colSpan={5} className="sub">{q ? `「${q}」に当てはまる取引先はありません。` : "当てはまる取引先はありません。"}</td></tr>}
+                {!view.length && <tr><td colSpan={6} className="sub">{q ? `「${q}」に当てはまる取引先はありません。` : "当てはまる取引先はありません。"}</td></tr>}
               </tbody>
             </table>
           </div>
         </>}
-        {suggest.length > 0 && (
-          <div className="vd-sug">
-            <button className="linkish" onClick={() => setShowSug((x) => !x)}>{showSug ? "▼" : "▶"} 食材管理の業者名にあって、まだ登録していない取引先（{suggest.length}件）</button>
-            {showSug && <div className="vd-chips">{suggest.map((n) => <button key={n} onClick={() => pick(n)} title="この名前で追加のダイアログを開く">＋ {n}</button>)}</div>}
-          </div>
-        )}
         <Note>各店舗の日計表に入力（月次の経費の金額、掛け払い・現金経費の金額）がある取引先は、今月・前月の分をこの一覧に自動で追加し、「自動追加・入力待ち」にします。「情報を入力」から担当者・電話番号などを入れて保存すると入力待ちが消え、本部ダッシュボードの要対応からも消えます（自動で追加した取引先を削除すると、同じ名前はもう自動では追加しません）。ここに登録した取引先は、食材管理の業者名の候補になります（食材の業者名は、この一覧から選びます）。食材管理で使っている業者名がこの一覧にないと、本部ダッシュボードの要対応に出ます。各店舗の「取引先・パスワード」画面でも見られます（見るだけ）。電話番号を押すと、スマートフォンでは電話をかけられます。</Note>
       </section>
 
