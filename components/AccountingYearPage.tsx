@@ -5,6 +5,7 @@ import AccCellDialog, { CellSaved, CellTarget } from "./AccCellDialog";
 import SimilarWarn from "./SimilarWarn";
 import Loading from "./ui/Loading";
 import Note from "./ui/Note";
+import { useVendorNames } from "@/lib/useVendorNames";
 import { readCache, writeCache } from "@/lib/cachedJson";
 
 type Phase = "loading" | "login" | "error" | "ready";
@@ -26,6 +27,7 @@ const STATE_LABEL = { none: "", empty: "未入力", nobill: "請求なし", ok: 
 
 /** 経理管理の入力確認（本部のみ）：12か月分、取引先ごとに請求金額の入力を一覧で確かめる */
 export default function AccountingYearPage() {
+  const vNames = useVendorNames(); // 取引先名の候補（経理管理の取引先一覧）
   const [sm, setSm] = useState(4);
   const [start, setStart] = useState(() => startOf(4));
   useEffect(() => { try { const v = Number(localStorage.getItem(LS)); if (v >= 1 && v <= 12) { setSm(v); setStart(startOf(v)); } } catch { /* 初期値のまま */ } }, []);
@@ -181,11 +183,12 @@ export default function AccountingYearPage() {
               <label>該当店舗<select value={vf.store} onChange={(e) => setV({ store: e.target.value })}><option value="">選んでください</option>{stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>{vErr.store && <span className="ferr">{vErr.store}</span>}</label>
               <label>分類<select value={vf.cat} onChange={(e) => setV({ cat: e.target.value, pm: needsPm(e.target.value) ? vf.pm : "" })}><option value="">選んでください</option>
                 {CAT_OPTS.map((g) => <optgroup key={g.kind} label={g.label}>{g.cats.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}</optgroup>)}</select>{vErr.cat && <span className="ferr">{vErr.cat}</span>}</label>
-              <label>取引先名<input type="text" maxLength={40} autoFocus value={vf.name} onChange={(e) => setV({ name: e.target.value })} />{vErr.name && <span className="ferr">{vErr.name}</span>}</label>
+              <label>取引先名（取引先一覧から選ぶ・入力も可）<input type="text" maxLength={40} autoFocus list="accy-vnames" value={vf.name} onChange={(e) => setV({ name: e.target.value })} />{vErr.name && <span className="ferr">{vErr.name}</span>}</label>
               {vf.cat && needsPm(vf.cat) && <label>支払い方法<select value={vf.pm} onChange={(e) => setV({ pm: e.target.value })}><option value="">選んでください</option>{PAY.map((p) => <option key={p}>{p}</option>)}</select>{vErr.pm && <span className="ferr">{vErr.pm}</span>}</label>}
               <label>開始月<select value={vf.from} onChange={(e) => setV({ from: e.target.value, ...(vf.to < e.target.value ? { to: e.target.value } : {}) })}>{months.map((m) => <option key={m} value={m}>{Number(m.slice(0, 4))}年{Number(m.slice(5))}月</option>)}</select></label>
               <label>終了月<select value={vf.to} onChange={(e) => setV({ to: e.target.value })}>{months.filter((m) => m >= vf.from).map((m) => <option key={m} value={m}>{Number(m.slice(0, 4))}年{Number(m.slice(5))}月</option>)}</select>{(vErr.to || vErr.until) && <span className="ferr">{vErr.to || vErr.until}</span>}</label>
             </div>
+            <datalist id="accy-vnames">{vNames.map((v) => <option key={v} value={v} />)}</datalist>
             <SimilarWarn what="取引先（この店舗・この期間）" names={vSim} act="登録" onGo={() => void addVendor(true)} onCancel={() => setVSim(null)} />
             <div className="tools"><button onClick={closeAdd} disabled={vBusy}>キャンセル</button><button className="primary" disabled={vBusy || !!vSim} onClick={() => void addVendor(false)}>{vBusy ? "登録中…" : "登録して行を追加"}</button></div>
             <Note>期間の各月の日計表に取引先が加わります（すでに同じ名前の取引先がある月は飛ばします）。金額は、追加した行のマスを押して入力・確認します。名前の変更・並べ替え・削除は、各店舗の日計表で行います。</Note>

@@ -6,6 +6,7 @@ import { type AccRow, type CashRow, type CreditRow, ACC_CATS, PAY, cashDiff, cas
 import { AmountInput, Diff, ERR, rk, thisMonth, useAccounting, yen } from "./AccParts";
 import Loading from "./ui/Loading";
 import Note from "./ui/Note";
+import { useVendorNames } from "@/lib/useVendorNames";
 
 type Kind = "monthly" | "credit" | "cash";
 const KIND_LABEL: Record<Kind, string> = { monthly: "月次の経費", credit: "掛け払い", cash: "現金経費" };
@@ -22,6 +23,7 @@ const ik = (x: Item) => x.kind + "|" + rk(x.r);
  * 「入力済みも表示」で、消えた行も出して直せる
  */
 export default function AccountingPage({ initialMonth, initialKind, initialShow }: { initialMonth?: string; initialKind?: string; initialShow?: string }) {
+  const vNames = useVendorNames(); // 取引先名の候補（経理管理の取引先一覧）
   const [month, setMonth] = useState(() => (initialMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(initialMonth) ? initialMonth : thisMonth()));
   const { phase, setPhase, stores, rows, credit, cash, msg, setMsg, load, save, saveState } = useAccounting(month);
   const [fStore, setFStore] = useState(""), [fKind, setFKind] = useState<"" | Kind>(() => (initialKind === "monthly" || initialKind === "credit" || initialKind === "cash" ? initialKind : "")), [q, setQ] = useState("");
@@ -101,6 +103,7 @@ export default function AccountingPage({ initialMonth, initialKind, initialShow 
   }).filter((s) => s.n > 0), [stores, rows]);
 
   const head = <div className="top"><h1>経理管理</h1><div className="topbtns">
+    <a className="btnlink" href="/admin/accounting/vendors">取引先一覧</a>
     <a className="btnlink" href="/admin/accounting/annual">入力確認（年間）</a>
     <a className="btnlink" href="/admin/accounting/trend">取引先別推移</a>
     <a className="btnlink" href={`/admin/accounting/remit?month=${month}`}>送金一覧</a>
@@ -195,10 +198,11 @@ export default function AccountingPage({ initialMonth, initialKind, initialShow 
             <div className="emp-form">
               <label>該当店舗<select value={form.store} onChange={(e) => { setForm({ ...form, store: e.target.value }); setSimilarNames(null); }}><option value="">選んでください</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>{errs.store && <span className="ferr">{errs.store}</span>}</label>
               <label>分類<select value={form.cat} onChange={(e) => { setForm({ ...form, cat: e.target.value }); setSimilarNames(null); }}><option value="">選んでください</option>{ACC_CATS.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}</select>{errs.cat && <span className="ferr">{errs.cat}</span>}</label>
-              <label>取引先名<input type="text" maxLength={40} autoFocus value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); setSimilarNames(null); }} />{errs.name && <span className="ferr">{errs.name}</span>}</label>
+              <label>取引先名（取引先一覧から選ぶ・入力も可）<input type="text" maxLength={40} autoFocus list="acc-vnames" value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); setSimilarNames(null); }} />{errs.name && <span className="ferr">{errs.name}</span>}</label>
               {(!form.cat || needsPm(form.cat)) && <label>支払い方法<select value={form.pm} onChange={(e) => setForm({ ...form, pm: e.target.value })}><option value="">選んでください</option>{PAY.map((p) => <option key={p}>{p}</option>)}</select>{errs.pm && <span className="ferr">{errs.pm}</span>}</label>}
               <label>請求金額（任意・円）<input type="text" inputMode="numeric" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="あとで入力できます" />{errs.amount && <span className="ferr">{errs.amount}</span>}</label>
             </div>
+            <datalist id="acc-vnames">{vNames.map((v) => <option key={v} value={v} />)}</datalist>
             <SimilarWarn what="取引先（この店舗・この月）" names={similarNames} act="登録" onGo={() => void addVendor(true)} onCancel={() => setSimilarNames(null)} />
             {msg?.bad && <div className="warn">{msg.t}</div>}
             <div className="tools"><button onClick={closeV} disabled={busy}>キャンセル</button><button className="primary" disabled={busy || !!similarNames} onClick={() => addVendor(false)}>登録して日計表に反映</button></div>

@@ -50,7 +50,7 @@ export const STORE_PAGES: { k: "daily" | "shift" | "inventory" | "haccp" | "vend
   { k: "shift", icon: "shift", label: "シフト表", c: "c3" },
   { k: "inventory", icon: "inventory", label: "棚卸", c: "c5" },
   { k: "haccp", icon: "haccp", label: "HACCP", c: "c4" },
-  { k: "vendors", icon: "vendors", label: "業者・パスワード", c: "c2" },
+  { k: "vendors", icon: "vendors", label: "取引先・パスワード", c: "c2" },
   { k: "fl", icon: "fl", label: "FL確認", c: "c6", mgr: true },
   { k: "annual", icon: "annual", label: "年間一覧", c: "c1", mgr: true },
 ];
@@ -66,7 +66,7 @@ export function StoreNav({ id, role, current }: { id: string; role: Role; curren
       {role === "admin" && <a className="st-hq" href="/" title="本部（全体管理）へ戻る"><span>← 本部へ</span></a>}{/* 本部でログイン中だけ */}
       <a className="st-home" href={`/stores/${id}`}><Icon name="home" size={16} /><span>店舗ページ</span></a>
       {L.map((p) => {
-        const label = p.k === "vendors" && !canManage(role) ? "業者一覧" : p.label;
+        const label = p.k === "vendors" && !canManage(role) ? "取引先一覧" : p.label;
         return p.k === current
           ? <b key={p.k} className="on" aria-current="page"><Icon name={p.icon} size={16} /><span>{label}</span></b>
           : <a key={p.k} href={`/stores/${id}/${p.k}`}><Icon name={p.icon} size={16} /><span>{label}</span></a>;

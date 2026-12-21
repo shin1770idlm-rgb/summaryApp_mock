@@ -25,7 +25,7 @@ const HQ_MENU: { href: string; icon: IconName; label: string; sub: string; c: st
   { href: "/admin/tax", icon: "tax", label: "税理士提出", sub: "提出シート・棚卸表", c: "c2" },
   { href: "/admin/employees", icon: "employees", label: "社員給与", sub: "台帳・会社設定・手当", c: "c3" },
   { href: "/admin/ingredients", icon: "ingredients", label: "食材管理", sub: "食材・単価・分類", c: "c4" },
-  { href: "/admin/vendors", icon: "vendors", label: "業者・パスワード", sub: "連絡先・ログイン情報", c: "c5" },
+  { href: "/admin/vendors", icon: "vendors", label: "パスワード管理", sub: "ログイン情報", c: "c5" },
   { href: "/admin/audit", icon: "audit", label: "操作ログ", sub: "だれが・いつ・何を", c: "c6" },
 ];
 
@@ -265,7 +265,7 @@ export default function AdminPage() {
             </div>
             {warn && <div className="warn">{warn}</div>}
             <div className="tools"><button onClick={closeAdd} disabled={busy}>キャンセル</button><button className="primary" disabled={busy} onClick={() => void add()}>追加</button></div>
-            <Note>店舗IDは店舗のURL（/stores/店舗ID）にも使い、あとから変えられません。運営会社は登録済みの会社名が候補に出ます（同じ会社は同じ名前で）。運営会社・決算月は、あとから「全店舗設定」で変えられます。決算月はこの店舗の年間一覧の始まり（決算月の翌月から12か月）になります。追加すると、店舗管理画面のログイン情報が本部の「業者・パスワード」のパスワード管理に自動で登録されます。</Note>
+            <Note>店舗IDは店舗のURL（/stores/店舗ID）にも使い、あとから変えられません。運営会社は登録済みの会社名が候補に出ます（同じ会社は同じ名前で）。運営会社・決算月は、あとから「全店舗設定」で変えられます。決算月はこの店舗の年間一覧の始まり（決算月の翌月から12か月）になります。追加すると、店舗管理画面のログイン情報が本部の「パスワード管理」に自動で登録されます。</Note>
           </div>
         </div>
       )}

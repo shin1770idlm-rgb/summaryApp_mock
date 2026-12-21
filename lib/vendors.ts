@@ -25,7 +25,7 @@ export function checkVendor(b: Record<string, unknown> | null): { ok: true; valu
     return v;
   };
   const name = str("name"), contact = str("contact"), note = str("note"), phone = normPhone(str("phone"));
-  if (!name) e.name = "業者名を入力してください。";
+  if (!name) e.name = "取引先名を入力してください。";
   if (!e.phone && !phoneOk(phone)) e.phone = "電話番号は数字・ハイフン・＋・かっこで入力してください（数字4〜15桁）。";
   return Object.keys(e).length ? { ok: false, errors: e } : { ok: true, value: { name, contact, phone, note } };
 }

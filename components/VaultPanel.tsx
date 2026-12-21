@@ -341,7 +341,7 @@ export default function VaultPanel({ base, hq = false }: { base: string; hq?: bo
           </div>
 
           <div className="pv-sec"><h3>各店舗のパスワード<span className="pv-cnt">{gview.reduce((a, g) => a + g.entries.length, 0)}件</span></h3></div>
-          <p className="sub pv-hint">各店舗の「業者・パスワード」画面で登録されたものです。本部では見るだけで、追加・変更は各店舗の画面で行います。</p>
+          <p className="sub pv-hint">各店舗の「取引先・パスワード」画面で登録されたものです。本部では見るだけで、追加・変更は各店舗の画面で行います。</p>
           {gview.map((g) => (
             <div className="pv-group" key={g.id}>
               <div className="pv-ghead"><b>{g.name}</b><span className="pv-cnt">{g.entries.length}件</span><a className="btnlink" href={`/stores/${g.id}/vendors`} target="_blank" rel="noopener noreferrer">店舗の画面で編集</a></div>

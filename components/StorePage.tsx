@@ -96,7 +96,7 @@ export default function StorePage({ id }: { id: string }) {
     ["shift", "シフト表", "シフトの作成・希望の反映・人件費率"],
     ["inventory", "棚卸", "棚卸の数量・棚卸金額・原価率"],
     ["haccp", "HACCP", "衛生管理の記録・温度・PDF出力"],
-    ["vendors", "業者・パスワード", canManage(role) ? "業者の連絡先・パスワード管理" : "業者の担当者・電話番号"],
+    ["vendors", "取引先・パスワード", canManage(role) ? "取引先の連絡先・パスワード管理" : "取引先の担当者・電話番号"],
     ["fl", "FL確認", "コストと請求金額でFL比率を確認"],
     ["annual", "年間一覧", "1年分の数字とグラフ・昨年比"],
   ];
@@ -116,7 +116,7 @@ export default function StorePage({ id }: { id: string }) {
         {STORE_PAGES.filter((p) => !p.mgr || canManage(role)).map((p) => (
           <a key={p.k} className={"st-tile " + p.c} href={`/stores/${id}/${p.k}`}>
             <span className="hq-ic"><Icon name={p.icon} size={26} /></span>
-            <span className="st-tx"><b>{p.k === "vendors" && !canManage(role) ? "業者一覧" : p.label}</b><small>{desc[p.k]}</small></span>
+            <span className="st-tx"><b>{p.k === "vendors" && !canManage(role) ? "取引先一覧" : p.label}</b><small>{desc[p.k]}</small></span>
           </a>
         ))}
       </nav>

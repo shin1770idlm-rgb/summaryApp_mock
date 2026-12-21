@@ -27,7 +27,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ vid: str
     if (dup) return json({ error: "invalid", errors: { name: `「${dup.name}」がすでに登録されています。` } }, 409);
     const next: VendorRec = { ...cur, ...r.value, updatedAt: Date.now() };
     await redis(["HSET", VEND, vid, JSON.stringify(next)]);
-    await auditReq(req, "業者を変更", cur.name === next.name ? next.name : `${cur.name} → ${next.name}`);
+    await auditReq(req, "取引先を変更", cur.name === next.name ? next.name : `${cur.name} → ${next.name}`);
     return json({ ok: true, vendor: next });
   } catch { return json({ error: "redis_error" }, 502); }
 }
@@ -43,7 +43,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ vid: 
     const raw = (await redis(["HGET", VEND, vid])) as string | null;
     if (!raw) return json({ error: "not_found" }, 404);
     await redis(["HDEL", VEND, vid]);
-    await auditReq(req, "業者を削除", (JSON.parse(raw) as VendorRec).name);
+    await auditReq(req, "取引先を削除", (JSON.parse(raw) as VendorRec).name);
     return json({ ok: true });
   } catch { return json({ error: "redis_error" }, 502); }
 }

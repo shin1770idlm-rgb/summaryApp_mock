@@ -32,13 +32,13 @@ export async function POST(req: Request) {
   if (!r.ok) return json({ error: "invalid", errors: r.errors }, 400);
   try {
     const list = await readVendors();
-    if (list.length >= VENDOR_MAX) return json({ error: "invalid", errors: { name: `業者は${VENDOR_MAX}件まで登録できます。` } }, 400);
+    if (list.length >= VENDOR_MAX) return json({ error: "invalid", errors: { name: `取引先は${VENDOR_MAX}件まで登録できます。` } }, 400);
     const dup = list.find((v) => vendorKey(v.name) === vendorKey(r.value.name));
     if (dup) return json({ error: "invalid", errors: { name: `「${dup.name}」がすでに登録されています。` } }, 409);
     const n = (await redis(["INCR", VEND + ":seq"])) as number, now = Date.now();
     const v: VendorRec = { id: "v" + n, ...r.value, createdAt: now, updatedAt: now };
     await redis(["HSET", VEND, v.id, JSON.stringify(v)]);
-    await auditReq(req, "業者を追加", v.name);
+    await auditReq(req, "取引先を追加", v.name);
     return json({ ok: true, vendor: v }, 201);
   } catch { return json({ error: "redis_error" }, 502); }
 }

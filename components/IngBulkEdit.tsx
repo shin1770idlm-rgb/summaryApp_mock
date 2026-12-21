@@ -41,7 +41,7 @@ export default function IngBulkEdit({ items, cats, vendors, reg = null, onClose,
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
   const changed = items.filter((g) => !same(rows[g.id], orig[g.id]));
   const regKeys = useMemo(() => (reg ? new Set(reg.map(vendorKey)) : null), [reg]);
-  /** 取引先一覧（業者一覧）にない業者名（入力は許す。ダッシュボードの要対応に出る） */
+  /** 経理管理の取引先一覧にない業者名（入力は許す。ダッシュボードの要対応に出る） */
   const unreg = (v: string) => !!regKeys && !!v.trim() && !regKeys.has(vendorKey(v));
   const set = (id: string, k: keyof BulkForm, v: string | boolean) => {
     setRows((R) => ({ ...R, [id]: { ...R[id], [k]: v } }));
@@ -95,7 +95,7 @@ export default function IngBulkEdit({ items, cats, vendors, reg = null, onClose,
                     : <input type="text" inputMode={c.kind === "num" ? "decimal" : undefined} list={c.kind === "vendor" ? "ibe-vendors" : c.kind === "unit" ? "ibe-units" : undefined}
                         value={f[c.k] as string} onChange={(ev) => set(g.id, c.k, ev.target.value)} aria-label={lab(c)} className={c.kind === "num" ? "r" : ""} />;
                   const uv = c.k === "vendor" && unreg(f.vendor);
-                  return <td key={c.k} className={(c.k === "name" ? "fx " : "") + (c.kind === "chk" ? "c " : "") + cls(c.k)} title={t ?? (uv ? "取引先一覧（業者一覧）にない業者です。このまま登録できます" : undefined)}>{inner}{t && <span className="ibe-err">{t}</span>}{!t && uv && <span className="ibe-unreg">取引先一覧にない業者</span>}</td>;
+                  return <td key={c.k} className={(c.k === "name" ? "fx " : "") + (c.kind === "chk" ? "c " : "") + cls(c.k)} title={t ?? (uv ? "経理管理の取引先一覧にない業者です。このまま登録できます" : undefined)}>{inner}{t && <span className="ibe-err">{t}</span>}{!t && uv && <span className="ibe-unreg">取引先一覧にない業者</span>}</td>;
                 })}
                 <td className="r calc">{up === null ? "–" : `${unitYen(up)}円／${f.useUnit || "–"}`}</td>
                 <td className={cls("note")} title={e.note}><input type="text" value={f.note} onChange={(ev) => set(g.id, "note", ev.target.value)} aria-label={`${g.name}の備考`} />{e.note && <span className="ibe-err">{e.note}</span>}</td>
