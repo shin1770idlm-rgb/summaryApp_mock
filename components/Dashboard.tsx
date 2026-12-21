@@ -7,6 +7,7 @@ import IngMissingPanel from "./IngMissingPanel";
 import Loading from "./ui/Loading";
 import Note from "./ui/Note";
 import Empty from "./ui/Empty";
+import { readCache, writeCache } from "@/lib/cachedJson";
 
 type Row = StoreKpi & { id: string; name: string; hasData: boolean };
 const thisMonth = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; };
@@ -49,13 +50,16 @@ export default function Dashboard({ onUnauthorized }: { onUnauthorized: () => vo
 
   useEffect(() => {
     let alive = true;
-    setRows(null); setErr("");
+    setErr("");
+    // 前回の内容があれば先に出し、最新の内容が届いたら置きかえる
+    const ck = `hq:dash:${month}`;
+    setRows(readCache<Row[]>(ck));
     fetch(`/api/admin/dashboard?month=${month}`, { cache: "no-store", credentials: "same-origin" })
       .then(async (r) => {
         if (r.status === 401) { onUnauthorized(); return; }
         if (!r.ok) { if (alive) setErr("データを読み込めませんでした。"); return; }
         const j = (await r.json()) as { stores: Row[] };
-        if (alive) setRows(j.stores);
+        if (alive) { setRows(j.stores); writeCache(ck, j.stores); }
       })
       .catch(() => alive && setErr("サーバーに接続できません。"));
     return () => { alive = false; };
@@ -163,12 +167,15 @@ function HqTodo({ onUnauthorized }: { onUnauthorized: () => void }) {
   const choose = (v: number) => { setPeriod(v); try { localStorage.setItem(PKEY, String(v)); } catch { /* 覚えられなくても切り替える */ } };
   useEffect(() => {
     let alive = true;
-    setData(null); setErr("");
+    setErr("");
+    const ck = `hq:todo:${period}`;
+    setData(readCache(ck));
     fetch(`/api/admin/todo?months=${period}`, { cache: "no-store", credentials: "same-origin" })
       .then(async (r) => {
         if (r.status === 401) { onUnauthorized(); return; }
         if (!r.ok) { if (alive) setErr("要対応を読み込めませんでした。"); return; }
-        if (alive) setData(await r.json());
+        const j = await r.json();
+        if (alive) { setData(j); writeCache(ck, j); }
       })
       .catch(() => alive && setErr("サーバーに接続できません。"));
     return () => { alive = false; };

@@ -5,6 +5,7 @@ import AccCellDialog, { CellSaved, CellTarget } from "./AccCellDialog";
 import SimilarWarn from "./SimilarWarn";
 import Loading from "./ui/Loading";
 import Note from "./ui/Note";
+import { readCache, writeCache } from "@/lib/cachedJson";
 
 type Phase = "loading" | "login" | "error" | "ready";
 const yen = (v: number) => Math.round(v).toLocaleString("ja-JP");
@@ -35,13 +36,15 @@ export default function AccountingYearPage() {
   const [fStore, setFStore] = useState(""), [fKind, setFKind] = useState<"" | "monthly" | "credit" | "cash">(""), [onlyEmpty, setOnlyEmpty] = useState(false);
 
   const load = useCallback(async () => {
-    setPhase("loading");
+    const ck = `hq:accyear:${start}`;
+    const c = readCache<{ rows: YearRow[]; stores: { id: string; name: string }[] }>(ck);
+    if (c) { setRows(c.rows); setStores(c.stores); setPhase("ready"); } else setPhase("loading"); // 前回の内容があれば先に出す
     try {
       const r = await fetch(`/api/admin/accounting/year?start=${start}`, { cache: "no-store", credentials: "same-origin" });
       if (r.status === 401) { setPhase("login"); return; }
       if (!r.ok) { setPhase("error"); return; }
       const j = (await r.json()) as { rows: YearRow[]; stores: { id: string; name: string }[] };
-      setRows(j.rows); setStores(j.stores); setPhase("ready");
+      setRows(j.rows); setStores(j.stores); setPhase("ready"); writeCache(ck, j);
     } catch { setPhase("error"); }
   }, [start]);
   useEffect(() => { void load(); }, [load]);

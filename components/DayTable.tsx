@@ -127,29 +127,6 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
     return boxed(out);
   };
 
-  /**
-   * 前日と同じ勤務にする：前日の社員・アルバイトの開始・終了時間と休憩を、この日のまだ入力していない人にだけ写す（入力済みの人はそのまま）
-   */
-  const copyKeys = (r: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
-    const prev = c.rows.find((x) => x.d === r.d - 1);
-    if (!prev) return null;
-    const kv: Record<string, string> = {};
-    ([["s", S.staffs], ["p", S.parts]] as const).forEach(([pre, L]) => L.forEach((m) => {
-      const sk = pre + m.id + "st", ek = pre + m.id + "en", bk = pre + m.id + "br";
-      const has = (a: any, k: string) => a[k] !== undefined && a[k] !== ""; // eslint-disable-line @typescript-eslint/no-explicit-any
-      if (has(r.a, sk) || has(r.a, ek) || !has(prev.a, sk) || !has(prev.a, ek)) return;
-      kv[sk] = String(prev.a[sk]); kv[ek] = String(prev.a[ek]);
-      if (has(prev.a, bk) && !has(r.a, bk)) kv[bk] = String(prev.a[bk]);
-    }));
-    return kv;
-  };
-  const copyBtn = (r: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
-    if (!setVals || r.d === 1) return null;
-    const kv = copyKeys(r), n = kv ? Object.keys(kv).filter((k) => k.endsWith("st")).length : 0;
-    return <button className="shbtn cpbtn" disabled={!n} title={n ? `${mo}/${r.d - 1} の勤務時間（開始・終了・休憩）を、この日にまだ入力していない ${n}人 に写します` : "写せる勤務がありません（前日が未入力か、この日は入力済み）"}
-      onClick={() => kv && setVals(r.d, kv)}>前日と同じ勤務{n ? `（${n}人）` : ""}</button>;
-  };
-
   /** 社員勤怠・アルバイト勤怠ブロック（給与・時給・人件費の金額は「詳細情報表示」を押したときだけ出す） */
   const labor = (kind: "st" | "pt"): Row[] => {
     const L = kind === "st" ? S.staffs : S.parts, pre = kind === "st" ? "s" : "p";
@@ -161,7 +138,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
             const has = !!shiftDays?.has(r.d);
             return <button className="shbtn" disabled={!has} title={has ? `${mo}/${r.d} のシフトを、社員・アルバイトの開始・終了時間に反映します` : "この日のシフトはありません"} onClick={() => onShift(r.d)}>シフト反映</button>;
           }, tot: "" }
-        : { label: null, l2: "氏名", cell: (r) => (kind === "pt" ? copyBtn(r) : ""), tot: "" }, // アルバイト勤怠の一番上：前日と同じ勤務（社員・アルバイト全員）
+        : { label: null, l2: "氏名", cell: () => "", tot: "" },
       ...L.flatMap((m): Row[] => {
         const q = (kind === "st" ? c.st[m.id] : c.pt[m.id]) as { h: number; cost: number; rest: number; ot?: number; d?: number };
         const sk = pre + m.id + "st", ek = pre + m.id + "en", bkKey = pre + m.id + "br";

@@ -9,10 +9,16 @@ const KEY = process.env.NEXT_PUBLIC_STORE_KEY || "nikkei-hyo-next-v1";   // こ�
 const INTERVAL = Number(process.env.NEXT_PUBLIC_SYNC_INTERVAL) || 60000; // 他のユーザーの更新を確認する間隔(ms)
 const DEBOUNCE = 700;                                                    // 入力が止まってから保存するまで(ms)
 
-export type SyncStatus = "loading" | "saved" | "saving" | "local" | "error" | "locked";
+export type SyncStatus = "loading" | "syncing" | "saved" | "saving" | "local" | "error" | "locked";
 type Remote = { revs: Record<string, number>; data: Record<string, unknown>; ext?: Ext };
 
 const thisMonth = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; };
+const addM = (ym: string, k: number) => { const [y, m] = ym.split("-").map(Number); const d = new Date(y, m - 1 + k, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+/**
+ * サーバーから読む月の範囲：表示する月の13か月前から（昨年同日・前月の棚卸などに使う月まで）。
+ * それより前の月は、その月を表示したときに読み足す（全部の月を毎回読まないので、データが増えても速い）
+ */
+const BACK = 13;
 
 /**
  * 状態の保存：サーバー（Redis）に共有して保存する。サーバーが使えないときは、この端末のlocalStorageだけで動く。
@@ -34,7 +40,10 @@ export function useStore(storeId?: string, role?: string) {
     mode: "local" as "local" | "server", revs: {} as Record<string, number>,
     saved: {} as Record<string, string>, busy: false, again: false, timer: 0 as unknown as ReturnType<typeof setTimeout>,
     retry: 0 as unknown as ReturnType<typeof setTimeout>, tries: 0,
+    from: "", syncing: false, queue: [] as ((d: State) => void)[],
   });
+  /** 読む月の範囲を付けた URL */
+  const url = (revsOnly = false, from = ctx.current.from, to = "") => `${base}?from=${from}${to ? "&to=" + to : ""}${revsOnly ? "&revs=1" : ""}`;
   /** 保存に失敗したとき：少しずつ間をあけて自動で送り直す（5秒・10秒・20秒…最大60秒）。通信が戻ったときもすぐ送る */
   const scheduleRetry = () => {
     const c = ctx.current;
@@ -80,7 +89,7 @@ export function useStore(storeId?: string, role?: string) {
   const pull = useCallback(async (initial: boolean): Promise<"ok" | "locked" | "local"> => {
     const c = ctx.current;
     let r: Response;
-    try { r = await api(base); } catch { c.mode = "local"; setNote("サーバーに接続できません"); if (initial) setStatus("local"); return "local"; }
+    try { r = await api(url()); } catch { c.mode = "local"; setNote("サーバーに接続できません"); if (initial) setStatus("local"); return "local"; }
     if (r.status === 401) { setStatus("locked"); return "locked"; }
     if (!r.ok) {
       c.mode = "local";
@@ -100,9 +109,16 @@ export function useStore(storeId?: string, role?: string) {
       Object.keys(j.data).forEach((u) => { if (u.startsWith("month:")) base.data[u.slice(6)] = j.data[u] as never; });
       const next = structuredClone(base);
       ensureMonth(next, next.month);
-      commit(next); cacheLocal(next);
       Object.keys(j.data).forEach((u) => (c.saved[u] = stable(j.data[u])));
+      // 表示する月がまだ保存されていない（空の月）ときは、空のままでは保存しない（入力したら保存する）
+      const mu = "month:" + next.month;
+      if (c.saved[mu] === undefined && j.revs[mu] === undefined) c.saved[mu] = stable(next.data[next.month]);
+      // 前回の内容を先に出している間に入力した分は、サーバーの最新の内容の上にやり直して、保存する
+      const q = c.queue; c.queue = []; c.syncing = false;
+      if (q.length) { q.forEach((f) => f(next)); ensureMonth(next, next.month); }
+      commit(next); cacheLocal(next);
       setStatus("saved");
+      if (q.length) void flushRef.current();
     } else { // サーバーが空：この端末の内容を最初のデータとして保存する
       setStatus("saving");
       void flushRef.current();
@@ -157,7 +173,7 @@ export function useStore(storeId?: string, role?: string) {
     const c = ctx.current;
     if (c.mode !== "server" || c.busy || (typeof document !== "undefined" && document.hidden)) return;
     try {
-      const r = await api(base + "?revs=1");
+      const r = await api(url(true));
       if (r.status === 401) { setStatus("locked"); return; }
       if (!r.ok) return;
       const { revs } = (await r.json()) as Remote;
@@ -176,6 +192,8 @@ export function useStore(storeId?: string, role?: string) {
           Object.keys(saved.data).forEach((k) => ensureMonth(saved, k));
           ensureMonth(saved, saved.month);
           commit(saved);
+          // 前回の内容（この端末の控え）があれば、サーバーの読み込みを待たずに画面を出す
+          if (storeId) { ctx.current.syncing = true; setStatus("syncing"); }
         } else if (!USE_SEED) {
           const n = { ...sRef.current, month: thisMonth() };
           ensureMonth(n, n.month);
@@ -184,7 +202,9 @@ export function useStore(storeId?: string, role?: string) {
       } catch { /* 読み込めなければ初期データのまま */ }
       if (!alive) return;
       if (!storeId) { ctx.current.mode = "local"; setStatus("local"); return; } // 単体の日計表：サーバーには接続しない
+      { const m = sRef.current.month || thisMonth(); ctx.current.from = addM(m < thisMonth() ? m : thisMonth(), -BACK); }
       const res = await pull(true);
+      if (res !== "ok") { ctx.current.syncing = false; ctx.current.queue = []; }
       if (res === "local" && alive) { setStatus("local"); }
     })();
     const tick = () => void poll();
@@ -201,16 +221,42 @@ export function useStore(storeId?: string, role?: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /**
+   * 読んでいない古い月を表示したとき：その月の13か月前までを読み足す。
+   * 読み終わるまでの空の月は保存しない（読み足した内容で置きかえる）
+   */
+  const loadOlder = useCallback(async (month: string) => {
+    const c = ctx.current, need = addM(month, -BACK);
+    if (c.mode !== "server" || !c.from || need >= c.from) return;
+    const to = addM(c.from, -1);
+    try {
+      const r = await api(url(false, need, to));
+      if (!r.ok) return;
+      const j = (await r.json()) as Remote;
+      c.from = need;
+      applyRemote({ revs: j.revs, data: Object.fromEntries(Object.entries(j.data).filter(([u]) => u.startsWith("month:"))) });
+    } catch { /* 読めなければ、そのまま（入力すれば保存される） */ }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, applyRemote]);
+
   const update = useCallback((fn: (d: State) => void) => {
+    const c = ctx.current;
+    const before = sRef.current.month;
     const next = structuredClone(sRef.current);
     fn(next);
     ensureMonth(next, next.month);
+    if (c.syncing) c.queue.push(fn); // 前回の内容を出している間の入力：最新を読んだあとにやり直す
+    if (c.mode === "server" && next.month !== before && c.from && next.month < c.from) {
+      // まだ読んでいない古い月：空の月を保存しないようにして、読み足す
+      const mu = "month:" + next.month;
+      if (c.revs[mu] === undefined && c.saved[mu] === undefined) c.saved[mu] = stable(next.data[next.month]);
+      void loadOlder(next.month);
+    } else if (c.mode === "server" && next.month !== before && addM(next.month, -BACK) < c.from) void loadOlder(next.month);
     commit(next);
     cacheLocal(next);
-    const c = ctx.current;
     if (c.mode === "server") { setStatus("saving"); clearTimeout(c.timer); c.timer = setTimeout(() => void flush(), DEBOUNCE); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flush]);
+  }, [flush, loadOlder]);
 
   return { S, update, status, note, ext };
 }

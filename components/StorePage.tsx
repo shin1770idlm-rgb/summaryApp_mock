@@ -5,6 +5,7 @@ import Icon, { type IconName } from "./Icon";
 import type { TodoItem, TodoPage } from "@/lib/todo";
 import Loading from "./ui/Loading";
 import Note from "./ui/Note";
+import { readCache, writeCache } from "@/lib/cachedJson";
 
 type Phase = "loading" | "notfound" | "error" | "login" | "home";
 
@@ -170,9 +171,12 @@ function TodoPanel({ id }: { id: string }) {
   const [err, setErr] = useState(false);
   useEffect(() => {
     let alive = true;
+    const ck = `${id}:todo`; // 店舗のログアウトで消える控え
+    const c = readCache<{ today: string; items: TodoItem[] }>(ck);
+    if (c) { setItems(c.items); setToday(c.today); }
     const load = () => fetch(`/api/stores/${id}/todo`, { cache: "no-store", credentials: "same-origin" })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((j: { today: string; items: TodoItem[] }) => { if (alive) { setItems(j.items); setToday(j.today); setErr(false); } })
+      .then((j: { today: string; items: TodoItem[] }) => { if (alive) { setItems(j.items); setToday(j.today); setErr(false); writeCache(ck, j); } })
       .catch(() => { if (alive) setErr(true); });
     void load();
     const on = () => { if (!document.hidden) void load(); }; // 画面に戻ったとき（ほかの画面で入力したあと）に最新にする

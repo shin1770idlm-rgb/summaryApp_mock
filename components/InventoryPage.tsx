@@ -153,6 +153,27 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
     if (d.items.some((x) => x.ing === g.id && (x.basis ?? "order") === ib)) return;
     d.items.push({ id: nextId(d), n: g.name, unit: ingUnit(g as Ingredient, ib), cat: ic, vendor: g.vendor, price: ingPrice(g as Ingredient, ib), ing: g.id, basis: ib });
   });
+  /**
+   * 食材管理の全商品を棚卸表に登録（本部だけ）：使用中の食材のうち、まだ棚卸表にない（発注単位で数える）ものを全部足す。
+   * 分類は、食材管理の分類が「飲料」なら飲料、「消耗品」なら消耗品、それ以外は食材にする
+   */
+  const admin = role === "admin";
+  const [bulkAsk, setBulkAsk] = useState(false);
+  const bulkCands = useMemo(() => (ings ?? []).filter((g) => g.active && !S.items.some((x) => x.ing === g.id)), [ings, S.items]);
+  const addAll = () => {
+    const L = bulkCands;
+    if (!L.length) { notify("食材管理の使用中の食材は、すべて棚卸表に登録済みです。", "info"); setBulkAsk(false); return; }
+    update((d) => {
+      let id = nextId(d);
+      L.forEach((g) => {
+        if (d.items.some((x) => x.ing === g.id)) return;
+        const cat = g.cat === "飲料" ? "飲料" : g.cat === "消耗品" ? "消耗品" : "食材";
+        d.items.push({ id: id++, n: g.name, unit: ingUnit(g as Ingredient, "order"), cat, vendor: g.vendor, price: ingPrice(g as Ingredient, "order"), ing: g.id, basis: "order" });
+      });
+    });
+    setBulkAsk(false);
+    notify(`食材管理の ${L.length}品目 を棚卸表に登録しました。`);
+  };
   /* ----- 食材の登録（食材管理に新しく登録。金額などは未入力でもよい） ----- */
   const [reg, setReg] = useState(false);
   const ingBy = useMemo(() => new Map((ings ?? []).map((g) => [g.id, g])), [ings]);
@@ -188,11 +209,22 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
       <AlertBar />
       <StoreNav id={id} role={role} current="inventory" />
       {/* 食材の登録（画面上部の「＋ 食材を登録」で開く。会社共通の食材管理に登録し、そのまま棚卸の品目にも追加できる） */}
+      {bulkAsk && (
+        <div className="emp-back" onClick={() => setBulkAsk(false)}>
+          <div className="emp-modal inv-bulk" role="dialog" aria-label="食材管理の全商品を登録" onClick={(e) => e.stopPropagation()}>
+            <h2>食材管理の全商品を棚卸表に登録</h2>
+            <p>{bulkCands.length ? <>食材管理の使用中の食材のうち、棚卸表にまだない <b>{bulkCands.length}品目</b> を登録します。</> : "食材管理の使用中の食材は、すべて棚卸表に登録済みです。"}</p>
+            <p className="sub">数え方は発注単位（納品価格で計算）です。分類は、食材管理の分類が飲料・消耗品ならその分類、それ以外は食材にします。登録後に「品目の設定」で変えられます。</p>
+            <div className="tools"><button onClick={() => setBulkAsk(false)}>やめる</button>{bulkCands.length > 0 && <button className="primary" onClick={addAll}>{bulkCands.length}品目を登録</button>}</div>
+          </div>
+        </div>
+      )}
       {reg && ings && <IngRegisterDialog id={id} ings={ings} cats={ingCats} vendors={regVendors} onClose={() => setReg(false)} onDone={onRegistered} />}
       <div className="top">
         <h1>{name} 棚卸　{y}年{mo}月</h1>
         <div className="topbtns">
           <SyncBadge status={status} />
+          {admin && <button type="button" className="inv-all" onClick={() => setBulkAsk(true)} disabled={ings === null} title="食材管理の使用中の食材を、まとめて棚卸表に登録します（本部だけ）">食材管理の全商品を登録</button>}
           {full && <button type="button" className="primary inv-reg" onClick={() => setReg(true)} disabled={ings === null} title={ings === null ? "食材管理の一覧を読み込み中です" : "食材管理にない食材を登録します"}>＋ 食材を登録</button>}
           <label className="topmonth">対象月
             <input type="month" value={S.month} onChange={(e) => e.target.value && update((d) => { d.month = e.target.value; })} />
@@ -263,6 +295,8 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
                   <button className="arr-end" aria-label={`${it.n}を末尾へ`} title="末尾へ" disabled={idx === items.length - 1} onClick={() => moveItem(it.id, items.length - 1)}><span className="arr-h">末尾⇥</span><span className="arr-v">⤓末尾</span></button>
                 </div>
               )}
+              {full && !(custom && arrange) && <button type="button" className={"st-del" + (delArmed === it.id ? " danger" : "")} title="棚卸表から削除（数えた記録も表示されなくなります）" aria-label={`${it.n}を棚卸表から削除`} tabIndex={-1}
+                onClick={() => delItem(it.id)} onBlur={() => setDelArmed(null)}>{delArmed === it.id ? "削除する" : "×"}</button>}
               <div className="stn">
                 <div className="nm">{it.n || "（名前なし）"}</div>
                 <div className="stm"><span className="nw">前回 {prev ? `${fmtDate(prev.date)} ${fmtQty(prev.qty)}${it.unit}` : "–"}</span></div>

@@ -234,10 +234,10 @@ export function hqItems(o: HqInput): HqItem[] {
   const latest = (L: { m: string }[]) => L[L.length - 1].m;
   const sum = (L: { n: number }[]) => L.reduce((q, x) => q + x.n, 0);
   const cd = accOf((a) => a.creditDiff), kd = accOf((a) => a.cashDiff), pe = accOf((a) => a.monthly + a.credit), ca = accOf((a) => a.cash);
-  if (cd.length) out.push({ key: "acc-cdiff", level: "late", title: `掛け払い：請求書と日計表の差異 ${sum(cd)}件`, detail: monthsTxt(cd, "件"), href: `/admin/accounting?month=${latest(cd)}&tab=credit` });
-  if (kd.length) out.push({ key: "acc-kdiff", level: "late", title: `現金経費：経理の金額と日計表の差異 ${sum(kd)}件`, detail: monthsTxt(kd, "件"), href: `/admin/accounting?month=${latest(kd)}&tab=cash` });
-  if (pe.length) out.push({ key: "acc-pend", level: "today", title: `経理：請求金額の未入力 ${sum(pe)}件`, detail: monthsTxt(pe, "件"), href: `/admin/accounting/pending?month=${latest(pe)}` });
-  if (ca.length) out.push({ key: "acc-cash", level: "today", title: `現金経費の照合：未入力 ${sum(ca)}件`, detail: monthsTxt(ca, "件"), href: `/admin/accounting?month=${latest(ca)}&tab=cash` });
+  if (cd.length) out.push({ key: "acc-cdiff", level: "late", title: `掛け払い：請求書と日計表の差異 ${sum(cd)}件`, detail: monthsTxt(cd, "件"), href: `/admin/accounting?month=${latest(cd)}&kind=credit&show=all` });
+  if (kd.length) out.push({ key: "acc-kdiff", level: "late", title: `現金経費：経理の金額と日計表の差異 ${sum(kd)}件`, detail: monthsTxt(kd, "件"), href: `/admin/accounting?month=${latest(kd)}&kind=cash&show=all` });
+  if (pe.length) out.push({ key: "acc-pend", level: "today", title: `経理：請求金額の未入力 ${sum(pe)}件`, detail: monthsTxt(pe, "件"), href: `/admin/accounting?month=${latest(pe)}` });
+  if (ca.length) out.push({ key: "acc-cash", level: "today", title: `現金経費の照合：未入力 ${sum(ca)}件`, detail: monthsTxt(ca, "件"), href: `/admin/accounting?month=${latest(ca)}&kind=cash` });
 
   /* 入金チェック：期間の月の、今日より前の送金のある日 */
   const rn: { m: string; n: number }[] = [], rd: { m: string; n: number }[] = [];

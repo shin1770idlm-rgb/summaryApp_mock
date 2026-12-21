@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { AccRow, CashRow, CreditRow, parseAmount } from "@/lib/accounting";
+import { readCache, writeCache } from "@/lib/cachedJson";
 
 /** 経理管理画面と未入力一覧ページで共通の部品・データの読み書き */
 export type Phase = "loading" | "login" | "ready" | "error";
@@ -73,12 +74,16 @@ export function useAccounting(month: string) {
   const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null);
 
   const load = useCallback(async () => {
+    // 前回の内容があれば先に出す（入力欄は、最新の内容が届くと置きかわる）
+    const ck = `hq:acc:${month}`;
+    const c = readCache<{ stores: Store[]; rows: AccRow[]; credit?: CreditRow[]; cash?: CashRow[] }>(ck);
+    if (c) { setStores(c.stores); setRows(c.rows); setCredit(c.credit ?? []); setCash(c.cash ?? []); setPhase((p) => (p === "loading" ? "ready" : p)); }
     try {
       const r = await fetch(`/api/admin/accounting?month=${month}`, { cache: "no-store", credentials: "same-origin" });
       if (r.status === 401) { setPhase("login"); return; }
       if (!r.ok) { setPhase("error"); return; }
       const j = (await r.json()) as { stores: Store[]; rows: AccRow[]; credit?: CreditRow[]; cash?: CashRow[] };
-      setStores(j.stores); setRows(j.rows); setCredit(j.credit ?? []); setCash(j.cash ?? []); setSaves({}); setPhase("ready");
+      setStores(j.stores); setRows(j.rows); setCredit(j.credit ?? []); setCash(j.cash ?? []); setSaves({}); setPhase("ready"); writeCache(ck, j);
     } catch { setPhase("error"); }
   }, [month]);
   useEffect(() => { void load(); }, [load]);

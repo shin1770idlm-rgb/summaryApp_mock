@@ -7,6 +7,7 @@ import AnnualCharts from "./AnnualCharts";
 import { NO_COMPANY, addMonths, fiscalLabel, fiscalStart, fiscalStartMonth } from "@/lib/fiscal";
 import Loading from "./ui/Loading";
 import Note from "./ui/Note";
+import { readCache, writeCache } from "@/lib/cachedJson";
 
 type Company = { name: string; n: number; fiscalEnd: number | null };
 type Res = { start: string; stores: AnnualStore[]; fiscalEnd?: number; fiscalSet?: boolean; companies?: Company[]; noCompany?: { n: number; fiscalEnd: number | null } | null };
@@ -67,10 +68,12 @@ export default function AnnualPanel({ onUnauthorized, storeId }: { onUnauthorize
   useEffect(() => { if (one) return; try { const v = Number(localStorage.getItem(LS)); if (v >= 1 && v <= 12) { setSm(v); setQ(startOf(v)); } } catch { /* 初期値のまま */ } }, [one]);
   useEffect(() => {
     let off = false;
-    setRes(null); setErr("");
+    setErr("");
+    const ck = `${storeId ? storeId + ":annual" : "hq:annual"}:${q}:${company}`;
+    setRes(readCache<Res>(ck)); // 前回の内容があれば先に出す
     const url = storeId ? `/api/stores/${encodeURIComponent(storeId)}/annual${q ? `?start=${q}` : ""}` : `/api/admin/annual?start=${q}${company ? `&company=${encodeURIComponent(company)}` : ""}`;
     fetch(url, { cache: "no-store", credentials: "same-origin" })
-      .then(async (r) => { if (off) return; if (r.status === 401) { onUnauthorized(); return; } if (r.status === 403) { setErr("年間一覧は店長・本部だけが見られます。"); return; } if (!r.ok) { setErr("読み込めませんでした。"); return; } setRes((await r.json()) as Res); })
+      .then(async (r) => { if (off) return; if (r.status === 401) { onUnauthorized(); return; } if (r.status === 403) { setErr("年間一覧は店長・本部だけが見られます。"); return; } if (!r.ok) { setErr("読み込めませんでした。"); return; } const j = (await r.json()) as Res; setRes(j); writeCache(ck, j); })
       .catch(() => !off && setErr("サーバーに接続できません。"));
     return () => { off = true; };
   }, [q, company, onUnauthorized, storeId]);

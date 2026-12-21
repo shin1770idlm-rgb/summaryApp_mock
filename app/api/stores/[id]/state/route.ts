@@ -36,14 +36,18 @@ async function guard(req: Request, ctx: Ctx): Promise<Response | { P: string; ro
 /** スタッフには、給与・時給を取り除いた設定を返す */
 const view = (role: Role, unit: string, v: unknown) => (unit === "settings" && !canManage(role) ? stripForStaff(v) : v);
 
-/** 全データ（または版だけ）を返す */
+/** 設定と月のデータ（または版だけ）を返す。?from・?to で月の範囲を絞れる */
 export async function GET(req: Request, ctx: Ctx) {
   const g = await guard(req, ctx);
   if (g instanceof Response) return g;
   const { P, role } = g;
   try {
-    const revsOnly = new URL(req.url).searchParams.get("revs") === "1";
-    const months = ((await redis(["SMEMBERS", P + "months"])) as string[]).sort();
+    const sp = new URL(req.url).searchParams;
+    const revsOnly = sp.get("revs") === "1";
+    // 読む月の範囲（?from=YYYY-MM&to=YYYY-MM）。指定がなければ全部の月。データが増えても速く読めるように、画面は必要な月だけを読む
+    const ym = (v: string | null) => (v && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : "");
+    const from = ym(sp.get("from")), to = ym(sp.get("to"));
+    const months = ((await redis(["SMEMBERS", P + "months"])) as string[]).filter((m) => (!from || m >= from) && (!to || m <= to)).sort();
     const units = ["settings", ...months.map((m) => "month:" + m)];
     const cmds: (string | number)[][] = units.map((u) => ["GET", P + "r:" + u]);
     if (!revsOnly) units.forEach((u) => cmds.push(["GET", P + "d:" + u]));

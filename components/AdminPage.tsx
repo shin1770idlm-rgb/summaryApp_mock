@@ -11,6 +11,7 @@ import Icon, { type IconName } from "./Icon";
 import Loading from "./ui/Loading";
 import Note from "./ui/Note";
 import Empty from "./ui/Empty";
+import { readCache, writeCache } from "@/lib/cachedJson";
 
 type Tab = "dash" | "annual" | "target" | "stores" | "settings" | "export" | "import";
 /** 全体管理画面のタブ（この画面の中で切り替える） */
@@ -74,11 +75,15 @@ export default function AdminPage() {
   const toLogin = useCallback(() => setPhase("login"), []);
 
   const load = useCallback(async () => {
+    // 前回の店舗の一覧があれば先に出す（ログイン中かどうかは、このあとの読み込みで確かめる）
+    const c = readCache<Store[]>("hq:stores");
+    if (c) { setStores(c); setPhase((p) => (p === "loading" ? "ready" : p)); }
     try {
       const r = await fetch("/api/admin/stores", { cache: "no-store", credentials: "same-origin" });
       if (r.status === 401) { setPhase("login"); return; }
       if (!r.ok) { const j = (await r.json().catch(() => ({}))) as { error?: string }; setMsg(SETUP[j.error ?? ""] ?? "サーバーに接続できません。"); setPhase("error"); return; }
-      setStores(((await r.json()) as { stores: Store[] }).stores);
+      const L = ((await r.json()) as { stores: Store[] }).stores;
+      setStores(L); writeCache("hq:stores", L);
       setPhase("ready");
     } catch { setMsg("サーバーに接続できません。"); setPhase("error"); }
   }, []);
