@@ -38,7 +38,7 @@ export async function GET(req: Request) {
     // 昨年比のため、各月の昨年同月も読む
     const lyOf = (mo: string) => `${+mo.slice(0, 4) - 1}${mo.slice(4)}`;
     const units = ["settings", ...months.map((m) => "month:" + m), ...months.map((m) => "month:" + lyOf(m))];
-    const [res, ext, ings] = await Promise.all([pipeline(stores.flatMap((s) => units.map((u) => ["GET", dataBase(s.id) + "d:" + u]))), readExt(true), readIngredientRefs()]);
+    const [res, ext, ings] = await Promise.all([pipeline(stores.flatMap((s) => units.map((u) => ["GET", dataBase(s.id) + "d:" + u]))), readExt(true, months), readIngredientRefs()]);
     const list = stores.flatMap((s, i) => {
       const get = (j: number) => { const r = res[i * units.length + j] as string | null; return r ? JSON.parse(r) : null; };
       const set = get(0);

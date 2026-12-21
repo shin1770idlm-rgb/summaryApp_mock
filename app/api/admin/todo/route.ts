@@ -38,7 +38,7 @@ export async function GET(req: Request) {
         ...dm.map((m) => ["GET", P + "d:month:" + m]), ...months.map((m) => ["HGETALL", P + "haccp:" + m]), ...months.map((m) => ["HGETALL", P + "dep:" + m])];
     };
     const N = per("x").length;
-    const [res, ext] = await Promise.all([pipeline(stores.flatMap((s) => per(s.id))), readExt(true)]);
+    const [res, ext] = await Promise.all([pipeline(stores.flatMap((s) => per(s.id))), readExt(true, [pm])]);
     const out = stores.map((s, i) => {
       const r = res.slice(i * N, (i + 1) * N);
       const set = parse<Partial<State>>(r[0]);

@@ -60,7 +60,7 @@ export async function GET(req: Request, ctx: Ctx) {
       if (raw) data[u] = view(role, u, JSON.parse(raw));
     });
     // 会社設定と社員の一覧（全体のときだけ。版の確認では読まない）
-    const ext = revsOnly ? undefined : await readExt(canManage(role));
+    const ext = revsOnly ? undefined : await readExt(canManage(role), months); // 読んだ月の、その月だけの手当の変更も
     return json({ revs, data, role, ext });
   } catch {
     return json({ error: "redis_error" }, 502);

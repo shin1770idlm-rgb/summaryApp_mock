@@ -72,7 +72,7 @@ export async function deleteStore(id: string) {
 export function stripForStaff(settings: unknown): unknown {
   if (!settings || typeof settings !== "object") return settings;
   const s = { ...(settings as Record<string, unknown>) };
-  const clean = (L: unknown) => (Array.isArray(L) ? L.map((p) => { const { sal: _s, w: _w, wh: _h, ...rest } = p as Record<string, unknown>; return rest; }) : L);
+  const clean = (L: unknown) => (Array.isArray(L) ? L.map((p) => { const { sal: _s, alw: _a, alwM: _m, w: _w, wh: _h, ...rest } = p as Record<string, unknown>; return rest; }) : L);
   s.staffs = clean(s.staffs);
   s.parts = clean(s.parts);
   delete s.pw;

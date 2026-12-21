@@ -45,7 +45,8 @@ export function checkCompany(b: Record<string, unknown> | null): { ok: true; val
 }
 
 /** 日計表に渡す社員の情報（住所などの個人情報は含めない） */
-export type EmpRef = { id: string; name: string; base?: number; position?: string };
+/** allow：社員に登録している手当の月額（交通費＝名前に「通勤」「交通」を含む手当は除く）。allowM：その月だけ手当を変えた月の手当の月額（月 → 金額） */
+export type EmpRef = { id: string; name: string; base?: number; allow?: number; allowM?: Record<string, number>; position?: string };
 /** サーバーから届く、店舗の外のデータ（会社設定・社員の一覧）。スタッフには給与を含めない */
 export type Ext = { company: Company | null; employees: EmpRef[] };
 
@@ -64,7 +65,11 @@ export function applyExt(S: State, ext: Ext | null): State {
     staffs: S.staffs.map((p) => {
       if (!p.emp) return p;
       const e = byId.get(p.emp);
-      return { ...p, n: e?.name ?? p.n, sal: e?.base ?? 0, missing: !e };
+      // 給与は社員給与ページの基本給、手当（月ごと。その月だけの変更があればその金額）も日計表の社員人件費に入れる
+      const q: typeof p = { ...p, n: e?.name ?? p.n, sal: e?.base ?? 0, missing: !e };
+      if (e?.allow !== undefined) q.alw = e.allow; else delete q.alw;
+      if (e?.allowM && Object.keys(e.allowM).length) q.alwM = e.allowM; else delete q.alwM;
+      return q;
     }),
   };
 }

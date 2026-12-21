@@ -32,7 +32,7 @@ export async function GET(req: Request) {
     if (!stores.length) return json({ month, stores: [] });
     // 店舗ごとに：設定・当月・昨年同月・前月（棚卸の月初在庫に使う）を1回の通信で読む
     const units = ["settings", "month:" + month, "month:" + ly, "month:" + pm];
-    const [res, ext, ings] = await Promise.all([pipeline(stores.flatMap((s) => units.map((u) => ["GET", dataBase(s.id) + "d:" + u]))), readExt(true), readIngredientRefs()]);
+    const [res, ext, ings] = await Promise.all([pipeline(stores.flatMap((s) => units.map((u) => ["GET", dataBase(s.id) + "d:" + u]))), readExt(true, [month, ly, pm]), readIngredientRefs()]);
     const out = stores.map((s, i) => {
       const [set, cur, last, prev] = units.map((_, j) => res[i * units.length + j] as string | null).map((r) => (r ? JSON.parse(r) : null));
       const S = { ...initialState(), ...(set ?? {}), month, data: {} } as State;

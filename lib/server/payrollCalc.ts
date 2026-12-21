@@ -25,7 +25,7 @@ export async function computePayroll(month: string) {
   const units = ["settings", "month:" + month];
   const [res, ext, ings, extras, edits, reg] = await Promise.all([
     stores.length ? pipeline(stores.flatMap((s) => units.map((u) => ["GET", dataBase(s.id) + "d:" + u]))) : Promise.resolve([]),
-    readExt(true), readIngredientRefs(), readExtras(month), readEdits(month), readReg(month),
+    readExt(true, [month]), readIngredientRefs(), readExtras(month), readEdits(month), readReg(month),
   ]);
   const work: Record<string, PayWork> = {};
   const out: PayStore[] = stores.map((s, i) => {

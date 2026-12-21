@@ -8,7 +8,13 @@ export type Vendor = { id: number; n: string; pm?: string; cls?: string };
  */
 /** wh：アルバイトの時給の履歴（m の月から w の時給。月の順）。ないときは w を全部の月に使う */
 export type WageStep = { m: string; w: number };
-export type Person = { id: number; n: string; sal?: number; w?: number; wh?: WageStep[]; bg?: number; fs?: number; emp?: string; missing?: boolean };
+/** alw・alwM：社員給与ページの手当の月額（alwM はその月だけ変えた月）。社員給与ページとつながった社員に、画面で付ける（保存しない） */
+export type Person = { id: number; n: string; sal?: number; alw?: number; alwM?: Record<string, number>; w?: number; wh?: WageStep[]; bg?: number; fs?: number; emp?: string; missing?: boolean };
+
+/** その月の社員の手当（月額。社員給与ページの手当。その月だけの変更があればその金額） */
+export const allowAt = (p: Pick<Person, "alw" | "alwM">, month: string) => p.alwM?.[month] ?? p.alw ?? 0;
+/** その月の社員の月額の給与（基本給 ＋ 手当）。日計表の社員人件費の日割りのもと */
+export const monthlyPayAt = (p: Pick<Person, "sal" | "alw" | "alwM">, month: string) => (p.sal || 0) + allowAt(p, month);
 
 /** その月（YYYY-MM）のアルバイトの時給：履歴があれば、その月かそれより前で一番新しい時給。なければ w */
 export function wageAt(p: Pick<Person, "w" | "wh">, month: string): number {
@@ -312,8 +318,9 @@ function core(S: State, ly: Ly | null) {
     if (!D.closed[d] && N) { const f = fac(new Date(y, mo - 1, d).getDay()); sS += (S.salesT / N) * f; sC += (S.custT / N) * f; }
 
   const SL = S.staffs, PL = S.parts, wd = n - S.holiday;
-  const totSal = SL.reduce((q, p) => q + (p.sal || 0), 0);
-  const base = SL.length && wd > 0 ? totSal / (SL.length * wd) : 0; // 社員1日あたりの基本額
+  // 社員の月額（社員給与ページの基本給 ＋ 手当）。社員ごとに、月額 ÷ 所定の出勤日数（月の日数 − 社員公休日数）を1日分とする
+  const totSal = SL.reduce((q, p) => q + monthlyPayAt(p, S.month), 0);
+  const dayBase = (p: Person) => (wd > 0 ? monthlyPayAt(p, S.month) / wd : 0); // 社員1日あたりの基本額（基本給＋手当）
   // od: 残業のあった日と、その日の残業時間（最低勤務時間を超えた時間。上限をかける前）。本部の給与計算で残業代を出すのに使う
   const st: Record<number, { h: number; ot: number; d: number; cost: number; rest: number; od: { d: number; oh: number }[] }> = {};
   const pt: Record<number, { h: number; hb: number; cost: number; rest: number }> = {}; // hb：うち22時以降（深夜）の勤務時間
@@ -373,6 +380,7 @@ function core(S: State, ly: Ly | null) {
 
     let sc = 0, pc = 0, sumS = 0, sumP = 0, sumSf = 0, sumSb = 0, sumPf = 0, sumPb = 0, sumSr = 0, sumPr = 0; // sum*: その日の社員全員・アルバイト全員の合計勤務時間
     SL.forEach((p) => {
+      const base = dayBase(p);
       const sws = g("s" + p.id + "st"), swe = g("s" + p.id + "en");
       const q = st[p.id], sh = splitHours(sws, swe), h = sh.f + sh.b; // h: 開始〜終了の時間（残業・半休の判定に使う）
       const sbrs = parseBreaks(a["s" + p.id + "br"]);

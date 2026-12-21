@@ -18,7 +18,7 @@ export async function readAnnual(stores: { id: string; name: string }[], start: 
   const [sy, sm] = start.split("-");
   const pmonths = yearMonths(`${+sy - 1}-${sm}`); // 1年前の12か月（昨年同月）
   const units = ["settings", ...months.map((m) => "month:" + m), ...pmonths.map((m) => "month:" + m)];
-  const [res, ext, ings] = await Promise.all([pipeline(stores.flatMap((s) => units.map((u) => ["GET", dataBase(s.id) + "d:" + u]))), readExt(true), readIngredientRefs()]);
+  const [res, ext, ings] = await Promise.all([pipeline(stores.flatMap((s) => units.map((u) => ["GET", dataBase(s.id) + "d:" + u]))), readExt(true, [...months, ...pmonths]), readIngredientRefs()]);
   return {
     months,
     stores: stores.map((s, i) => {

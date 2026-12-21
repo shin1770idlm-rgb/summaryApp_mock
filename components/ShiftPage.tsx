@@ -195,7 +195,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
   const orderNow = () => M.map((p) => p.key);
   const move = (i: number, j: number) => { if (j < 0 || j >= M.length) return; edit((x) => { const o = orderNow(); [o[i], o[j]] = [o[j], o[i]]; x.order = o; }); };
   const del = (p: Member) => setAsk({ text: `${p.n}さんを削除しますか？シフトと、日計表の勤務時間も消えます。`, run: () => { edit((x) => removeMember(x, p.key)); setSel((s) => s.filter((k) => k !== p.key)); } });
-  // 社員は、社員給与ページに登録された社員から選ぶ（給与は社員給与ページの基本給）
+  // 社員は、社員給与ページに登録された社員から選ぶ（給与は社員給与ページの基本給と手当）
   const usedEmp = new Set(S.staffs.map((p) => p.emp).filter(Boolean) as string[]);
   const empChoices = (ext?.employees ?? []).filter((e) => !usedEmp.has(e.id));
   const addStaff = () => {
@@ -465,7 +465,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
               </div>
               <div className="sub">名前の列の背景色（任意）</div>
               <ColorPick allowNone value={nbg} onPick={setNbg} />
-              <div className="sub">社員は、社員給与ページ（本部）に登録された社員から選びます。給与は社員給与ページの基本給を使います。スタッフは日計表と共通です。</div>
+              <div className="sub">社員は、社員給与ページ（本部）に登録された社員から選びます。給与は社員給与ページの基本給と手当を使います。スタッフは日計表と共通です。</div>
             </section>
           </div>
         </div>

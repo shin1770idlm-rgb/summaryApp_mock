@@ -65,7 +65,7 @@ export function useStore(storeId?: string, role?: string) {
   const box = (): Storage | null => { try { return storeId ? sessionStorage : localStorage; } catch { return null; } };
   const cacheLocal = (s: State) => {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const v = storeId ? { ...s, pw: "", staffs: s.staffs.map(({ sal: _s, ...p }) => p), parts: s.parts.map(({ w: _w, wh: _h, ...p }) => p) } : s;
+    const v = storeId ? { ...s, pw: "", staffs: s.staffs.map(({ sal: _s, alw: _a, alwM: _m, ...p }) => p), parts: s.parts.map(({ w: _w, wh: _h, ...p }) => p) } : s;
     try { box()?.setItem(cacheKey, JSON.stringify(v)); } catch { /* 保存できない環境では無視 */ }
   };
 
@@ -234,6 +234,8 @@ export function useStore(storeId?: string, role?: string) {
       if (!r.ok) return;
       const j = (await r.json()) as Remote;
       c.from = need;
+      // 読み足した月の「その月だけの手当」を、今の社員の情報に足す（基本給などは今の内容のまま）
+      if (j.ext) setExt((x) => x && { ...x, employees: x.employees.map((e) => { const o = j.ext!.employees.find((q) => q.id === e.id)?.allowM; return o ? { ...e, allowM: { ...o, ...(e.allowM ?? {}) } } : e; }) });
       applyRemote({ revs: j.revs, data: Object.fromEntries(Object.entries(j.data).filter(([u]) => u.startsWith("month:"))) });
     } catch { /* 読めなければ、そのまま（入力すれば保存される） */ }
   // eslint-disable-next-line react-hooks/exhaustive-deps
