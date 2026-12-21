@@ -2000,3 +2000,23 @@ th:first-child,td:first-child,.rmt-table .dcol,.hc-table .d,.yrtable .l{box-shad
 .pt-table tr.none td{color:var(--mute)}
 .pt-table td.fut{background:color-mix(in srgb,var(--line) 18%,transparent)}
 .pt-table td a{color:var(--acc)}
+/* アルバイト給与：勤務の内訳ダイアログ */
+.pt-table td.pt-cell{cursor:pointer}
+.pt-table td.pt-cell:hover,.pt-table td.pt-cell:focus-visible{background:color-mix(in srgb,var(--acc) 10%,var(--card));outline:none}
+.pt-table td.pt-cell .pt-add{color:var(--line);font-weight:700}
+.pt-table td.pt-cell:hover .pt-add{color:var(--acc)}
+.pt-dlg{width:min(760px,96vw);text-align:left}
+.pt-dlg h2{font-size:16px}
+.pt-dsum{margin-left:auto;font-size:13px}.pt-dsum b{font-size:15px}.pt-dsum small{color:#b45309;margin-left:4px}
+.pt-dwrap{max-height:56vh;overflow:auto}
+.pt-dtable{font-size:13px}
+.pt-dtable th{position:sticky;top:0;z-index:1;background:var(--card)}
+.pt-dtable td{white-space:nowrap;padding:3px 6px}
+.pt-dtable td.dt{text-align:left}.pt-dtable td.dt small{margin-left:4px}
+.pt-dtable td.n{text-align:right}
+.pt-dtable input{width:5.6em;margin:0;padding:4px 6px;text-align:center;font-size:14px}
+.pt-dtable input.br{width:13em;text-align:left}
+.pt-dtable tr.chg td{background:color-mix(in srgb,#d97706 12%,var(--card))}
+.pt-dtable tr.sun td.dt{color:var(--ng)}.pt-dtable tr.sat td.dt{color:var(--acc)}
+.pt-dlg > .sub{font-size:12.5px}
+.pt-dtable td.dt,.pt-dtable th{white-space:nowrap!important}
