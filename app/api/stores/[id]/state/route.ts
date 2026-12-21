@@ -69,11 +69,22 @@ export async function PUT(req: Request, ctx: Ctx) {
   if (g instanceof Response) return g;
   const { P, role } = g;
   let b: { unit?: unknown; baseRev?: unknown; value?: unknown };
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BYTES * 2) return json({ error: "too_large" }, 413); // 読む前に、大きすぎる送信を断る
   try { b = await req.json(); } catch { return json({ error: "bad_request" }, 400); }
   if (typeof b.unit !== "string" || !UNIT.test(b.unit) || typeof b.baseRev !== "number" || !b.value || typeof b.value !== "object")
     return json({ error: "bad_request" }, 400);
   if (b.unit === "settings" && !canManage(role)) return json({ error: "forbidden" }, 403);
   let value: unknown = b.value;
+  // 売上の入力タイプ（salesInput）は本部だけが「全店舗設定」で決める。店長が設定を保存しても、保存済みの値のままにする
+  if (b.unit === "settings" && role !== "admin") {
+    try {
+      const curRaw = (await redis(["GET", P + "d:settings"])) as string | null;
+      const cur = curRaw ? (JSON.parse(curRaw) as Record<string, unknown>) : null;
+      const v = { ...(b.value as Record<string, unknown>) };
+      if (cur && "salesInput" in cur) v.salesInput = cur.salesInput; else delete v.salesInput;
+      value = v;
+    } catch { return json({ error: "redis_error" }, 502); }
+  }
   if (!canManage(role)) {
     // スタッフ：日々の入力・休業日・取引先・棚卸の数量だけを受け取り、ほかは保存済みの値のまま残す
     try {

@@ -1,4 +1,4 @@
-import { createHash } from "crypto";
+import { createHmac } from "crypto";
 import { pipeline } from "./redis";
 import { P } from "./stores";
 
@@ -20,7 +20,9 @@ export function clientIp(req: Request): string {
   const xf = req.headers.get("x-forwarded-for");
   const last = xf ? xf.split(",").map((x) => x.trim()).filter(Boolean).pop() : "";
   const ip = (req.headers.get("x-vercel-forwarded-for")?.split(",")[0] || req.headers.get("x-real-ip") || last || "").trim() || "unknown";
-  return createHash("sha256").update(ip).digest("hex").slice(0, 24);
+  // 鍵付きのハッシュ（HMAC）にする：鍵を知らないと、操作ログに残る値から IP アドレスを総当たりで割り出せない
+  const key = process.env.SESSION_SECRET || process.env.ACCESS_CODE || "nikkei";
+  return createHmac("sha256", "ip:" + key).update(ip).digest("hex").slice(0, 24);
 }
 
 /** いま止めているなら、あと何秒か（止めていなければ 0） */
