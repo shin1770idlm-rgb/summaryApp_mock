@@ -65,28 +65,8 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
   const x = (r: any, k: string) => +r.a[k] || 0; // eslint-disable-line @typescript-eslint/no-explicit-any
   const sumKey = (k: string) => c.rows.reduce((s, r) => s + (+r.a[k] || 0), 0);
 
-  /**
-   * いつもと比べて極端な値か：同じ月のほかの日（0より大きい値が3日以上あるとき）の中央値と比べ、4倍より大きいか、4分の1より小さいとき。
-   * 桁の打ち間違いなどに気づけるように、欄を黄色にして目安を出す（入力は止めない）
-   */
-  const medians = new Map<string, number | null>();
-  const median = (k: string) => {
-    if (medians.has(k)) return medians.get(k)!;
-    const v = c.rows.map((r) => +r.a[k] || 0).filter((n) => n > 0).sort((a, b) => a - b);
-    const m = v.length >= 3 ? v[Math.floor(v.length / 2)] : null;
-    medians.set(k, m);
-    return m;
-  };
-  const oddWarn = (k: string, v: unknown): string | undefined => {
-    if (/^[sp]\d+(st|en)$/.test(k)) return undefined;
-    const n = Number(v), m = median(k);
-    if (!m || !Number.isFinite(n) || n <= 0) return undefined;
-    if (n > m * 4) return `いつもより大きい値です（この月の目安 ${yen(m)}）。桁を確かめてください。`;
-    if (n < m / 4) return `いつもより小さい値です（この月の目安 ${yen(m)}）。桁を確かめてください。`;
-    return undefined;
-  };
   const inp = (r: any, k: string, cls?: string) => ( // eslint-disable-line @typescript-eslint/no-explicit-any
-    <NumInput className={cls} mode={/^[sp]\d+(st|en)$/.test(k) ? "time" : "sum"} value={r.a[k] as number | string | undefined} onChange={(v) => setVal(r.d, k, v)} warn={oddWarn(k, r.a[k])} />
+    <NumInput className={cls} mode={/^[sp]\d+(st|en)$/.test(k) ? "time" : "sum"} value={r.a[k] as number | string | undefined} onChange={(v) => setVal(r.d, k, v)} />
   );
   /** 前半・後半を横に並べた入力欄（pays があれば、その下に給与を出す） */
   const pair = (r: any, k1: string, k2: string, _step?: string, pays?: [number, number]) => ( // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -270,7 +250,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
   /** 対象売上（税抜）の入力欄。未入力のときは、税込から計算した税抜（計算に使っている金額）を薄く出す */
   const exIn = (r: any, k: string, ik: string, rate: number) => { // eslint-disable-line @typescript-eslint/no-explicit-any
     const inc = x(r, ik), auto = inc ? Math.trunc((inc * 100) / (100 + rate) + 1e-7) : 0;
-    return <NumInput mode="sum" value={r.a[k] as number | string | undefined} placeholder={auto ? yen(auto) : undefined} onChange={(v) => setVal(r.d, k, v)} warn={oddWarn(k, r.a[k])} />;
+    return <NumInput mode="sum" value={r.a[k] as number | string | undefined} placeholder={auto ? yen(auto) : undefined} onChange={(v) => setVal(r.d, k, v)} />;
   };
   const sp: Row = { sp: true };
   const joined = (cats: string[]): Row[] => cats.flatMap((cat, i) => (i ? [sp, ...block(cat)] : block(cat)));

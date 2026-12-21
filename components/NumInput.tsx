@@ -25,8 +25,6 @@ type Props = {
   label?: string;
   enterKeyHint?: "next" | "done" | "enter";
   placeholder?: string;             // 未入力のときに薄く出す文字（計算した値の目安など）
-  /** いつもと比べて極端な値のときに出す注意（欄を黄色にし、マウスを乗せると文を出す。入力は止めない） */
-  warn?: string;
 };
 
 /** 欄を選んでいないときの見た目：3桁ごとにカンマを入れる（時刻・小数の途中などはそのまま） */
@@ -36,7 +34,7 @@ const withComma = (v: string) => (/^-?\d{4,}(\.\d+)?$/.test(v) ? Number(v).toLoc
  * 全角数字は半角に直し、数字と小数点以外が入ったら注意を出して入力を取り消す。
  * mode があれば、「:」や「+」「-」を含む入力は欄を離れるまで文字のまま持ち、離れたときに数に直して保存する（直せないときは注意を出して元に戻す）
  */
-export default function NumInput({ value, onChange, className, readOnly, mode, label, enterKeyHint, placeholder, warn }: Props) {
+export default function NumInput({ value, onChange, className, readOnly, mode, label, enterKeyHint, placeholder }: Props) {
   const [draft, setDraft] = useState<string | null>(null); // 入力中の文字（「1.」「17:」「1200+」など途中の状態を保つ）
   const [focus, setFocus] = useState(false);
   const special = (raw: string) => {
@@ -74,10 +72,9 @@ export default function NumInput({ value, onChange, className, readOnly, mode, l
     setDraft(null);
   };
   return (
-    <input type="text" inputMode="decimal" autoComplete="off" className={[className, warn ? "warnv" : ""].filter(Boolean).join(" ") || undefined} readOnly={readOnly} aria-label={label} enterKeyHint={enterKeyHint} placeholder={placeholder}
+    <input type="text" inputMode="decimal" autoComplete="off" className={className} readOnly={readOnly} aria-label={label} enterKeyHint={enterKeyHint} placeholder={placeholder}
       value={draft ?? (value === undefined || value === null ? "" : focus || mode === "time" ? String(value) : withComma(String(value)))}
-      aria-invalid={warn ? true : undefined}
-      title={warn ?? (mode === "time" ? "17.5 か 17:30 のように入力（深夜1時は 25）" : mode === "sum" ? "1200+850 のような足し算もできます" : undefined)}
+      title={mode === "time" ? "17.5 か 17:30 のように入力（深夜1時は 25）" : mode === "sum" ? "1200+850 のような足し算もできます" : undefined}
       onFocus={() => setFocus(true)}
       onChange={(e) => { if ((e.nativeEvent as InputEvent).isComposing) setDraft(e.target.value); else apply(e.target.value); }}
       onCompositionEnd={(e) => apply(e.currentTarget.value)}

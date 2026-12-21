@@ -2125,7 +2125,7 @@ tbody tr:hover>td:first-child{background-color:color-mix(in srgb,var(--acc) 4%,v
 @media (prefers-reduced-motion:reduce){.emp-modal,.ov>.md,.ov>.pd,.sx .modal,.ov,.emp-back,.sx .back,.toast-i{animation:none}}
 /* 「〜しました」の知らせは、トーストで出す（components/ui/Toaster.tsx）。画面の中には出さない */
 .okmsg{display:none!important}
-/* ---------- 日計表：今日の列・注意の欄・前日と同じ ---------- */
+/* ---------- 日計表：今日の列・前日と同じ ---------- */
 /* 進み具合の帯（棚卸で使う） */
 .tp-bar{height:8px;border-radius:8px;background:color-mix(in srgb,var(--line) 70%,transparent);overflow:hidden}
 .tp-bar i{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,var(--acc),color-mix(in srgb,var(--acc) 60%,#4fc3f7));transition:width .35s ease}
@@ -2133,8 +2133,6 @@ tbody tr:hover>td:first-child{background-color:color-mix(in srgb,var(--acc) 4%,v
 .tblbox th.today,.tblbox td.today,
 .tblbox thead tr.hd1 th.today,.tblbox thead tr.hd2 th.today,.tblbox thead tr.hd1 th.today.sat,.tblbox thead tr.hd1 th.today.sun,.tblbox thead tr.hd2 th.today.sat,.tblbox thead tr.hd2 th.today.sun{background-color:color-mix(in srgb,var(--acc) 7%,var(--card))} /* 今日の列は、日付・曜日の見出し（上に固定している行）も同じ色に */
 .tblbox thead th.today.dh{color:var(--acc);font-weight:700}
-/* いつもと比べて極端な値の欄 */
-input.warnv{background:var(--warn-soft)!important;border-color:var(--warn)!important}
 /* 前日と同じ */
 .cpbtn{border-style:dashed}
 /* 1日ずつ表示（スマートフォン）：入力欄を大きく */
