@@ -17,7 +17,6 @@ import { Role, StoreNav, canManage } from "./StoreShell";
 import { notify } from "@/lib/notify";
 import { applyDayShift, dayShiftPlan, parseShift } from "@/lib/ops";
 import Note from "./ui/Note";
-import TodayPanel from "./TodayPanel";
 
 type PersonTarget = { kind: "st" | "pt"; id: number | null };
 
@@ -154,7 +153,6 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
         </div>
       </div>
 
-      <TodayPanel S={S} c={c} />
       {full && <Settings S={S} update={update} />}{/* 月の設定：画面の上に常に出す（編集はダイアログで） */}
       <Kpi S={S} c={c} />
       {full ? <>

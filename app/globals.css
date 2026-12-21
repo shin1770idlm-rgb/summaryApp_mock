@@ -2125,31 +2125,10 @@ tbody tr:hover>td:first-child{background-color:color-mix(in srgb,var(--acc) 4%,v
 @media (prefers-reduced-motion:reduce){.emp-modal,.ov>.md,.ov>.pd,.sx .modal,.ov,.emp-back,.sx .back,.toast-i{animation:none}}
 /* 「〜しました」の知らせは、トーストで出す（components/ui/Toaster.tsx）。画面の中には出さない */
 .okmsg{display:none!important}
-/* ---------- 日計表：今日のまとめ（TodayPanel）・今日の列・注意の欄・前日と同じ ---------- */
-.tdy-panel{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:stretch;text-align:left;padding:14px 16px}
+/* ---------- 日計表：今日の列・注意の欄・前日と同じ ---------- */
+/* 進み具合の帯（棚卸で使う） */
 .tp-bar{height:8px;border-radius:8px;background:color-mix(in srgb,var(--line) 70%,transparent);overflow:hidden}
 .tp-bar i{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,var(--acc),color-mix(in srgb,var(--acc) 60%,#4fc3f7));transition:width .35s ease}
-.tp-rings{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center}
-.tp-ring{display:flex;align-items:center;gap:10px;position:relative}
-.tp-ring svg{flex:none}
-.tp-rbg{fill:none;stroke:color-mix(in srgb,var(--line) 75%,transparent);stroke-width:7}
-.tp-rfg{fill:none;stroke:var(--acc);stroke-width:7;stroke-linecap:round;transition:stroke-dashoffset .6s ease}
-.tp-ring.done .tp-rfg{stroke:var(--ok)}
-.tp-rv{position:absolute;left:0;width:64px;text-align:center;font-weight:800;font-size:14px;font-variant-numeric:tabular-nums}
-.tp-ring.done .tp-rv{color:var(--ok)}
-.tp-rl{display:flex;flex-direction:column;line-height:1.35}
-.tp-rl b{font-size:13px}.tp-rl small{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
-.tp-days{display:flex;flex-direction:column;line-height:1.3;min-width:150px}
-.tp-days b{font-size:22px;font-variant-numeric:tabular-nums}.tp-days b small{font-size:13px;color:var(--mute);font-weight:500}
-.tp-days span{font-size:12px;color:var(--mute)}
-.tp-dots{display:flex;flex-wrap:wrap;gap:3px;margin-top:5px;max-width:240px}
-.tp-dots i{width:7px;height:7px;border-radius:2px;background:color-mix(in srgb,var(--line) 80%,transparent)}
-.tp-dots i.on{background:var(--acc)}.tp-dots i.cl{background:transparent;border:1px dashed var(--line)}
-.tp-cheer{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:210;padding:10px 20px;border-radius:999px;background:var(--ok);color:#fff;font-weight:700;box-shadow:var(--sh-3);animation:cheer 4s ease forwards}
-@keyframes cheer{0%{opacity:0;transform:translate(-50%,-10px) scale(.9)}8%{opacity:1;transform:translate(-50%,0) scale(1.04)}14%{transform:translate(-50%,0) scale(1)}85%{opacity:1}100%{opacity:0}}
-@keyframes pop{0%{transform:scale(.7)}70%{transform:scale(1.08)}100%{transform:scale(1)}}
-@media (prefers-reduced-motion:reduce){.tp-cheer{animation:none}.tp-bar i,.tp-rfg{transition:none}}
-@media(max-width:640px){.tdy-panel{padding:12px}.tp-rings{gap:10px 16px}.tp-days{min-width:0}}
 /* 今日の列（日計表） */
 .tblbox th.today,.tblbox td.today,
 .tblbox thead tr.hd1 th.today,.tblbox thead tr.hd2 th.today,.tblbox thead tr.hd1 th.today.sat,.tblbox thead tr.hd1 th.today.sun,.tblbox thead tr.hd2 th.today.sat,.tblbox thead tr.hd2 th.today.sun{background-color:color-mix(in srgb,var(--acc) 7%,var(--card))} /* 今日の列は、日付・曜日の見出し（上に固定している行）も同じ色に */
@@ -2161,7 +2140,6 @@ input.warnv{background:var(--warn-soft)!important;border-color:var(--warn)!impor
 /* 1日ずつ表示（スマートフォン）：入力欄を大きく */
 .oneday td input[type=text]{font-size:16px;padding:7px 8px;min-height:40px}
 .oneday .dt-mode{position:sticky;top:0;z-index:5;background:var(--card);padding:6px 0;box-shadow:0 6px 8px -8px rgba(0,0,0,.25)}
-@media(max-width:640px){.tp-rings{display:grid;grid-template-columns:1fr 1fr;width:100%}.tp-ring{flex-direction:column;align-items:flex-start;gap:4px}.tp-rv{top:22px}.tp-days{grid-column:1/-1}}
 /* ---------- 店舗のページ：スマートフォンでは、ページの切り替えを画面の下に固定（片手で押しやすく） ---------- */
 @media(max-width:640px){
   .snav.st-nav{position:fixed;left:0;right:0;bottom:0;z-index:40;margin:0;border-radius:16px 16px 0 0;border-width:1px 0 0;flex-wrap:nowrap;overflow-x:auto;gap:2px;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));box-shadow:0 -6px 18px rgba(16,24,40,.08);scrollbar-width:none;-webkit-overflow-scrolling:touch}
