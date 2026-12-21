@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { pct, yen } from "@/lib/logic";
 import type { StoreKpi } from "@/lib/ops";
 import { HQ_PERIODS, HQ_PERIOD_LABEL, type HqItem } from "@/lib/todo";
@@ -160,6 +160,8 @@ function HqTodo({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [data, setData] = useState<{ today: string; months: string[]; stores: { id: string; name: string; items: HqItem[] }[]; vendors?: { name: string; n: number }[] } | null>(null);
   const [err, setErr] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  /** 要対応の中身を出すか（最初は隠して、件数とボタンだけを出す） */
+  const [shown, setShown] = useState(false);
   /** どれくらい前までさかのぼって出すか（この端末に覚える） */
   const PKEY = "nikkei:hq-todo-months";
   const [period, setPeriod] = useState(1);
@@ -180,25 +182,32 @@ function HqTodo({ onUnauthorized }: { onUnauthorized: () => void }) {
       .catch(() => alive && setErr("サーバーに接続できません。"));
     return () => { alive = false; };
   }, [onUnauthorized, period]);
-  const head = (
+  const toggle = <button type="button" className="hqt-toggle" aria-expanded={shown} aria-controls="hqt-body" onClick={() => setShown((x) => !x)}>{shown ? "要対応を隠す ▴" : "要対応を表示 ▾"}</button>;
+  const head = (cnt?: ReactNode) => (
     <h2>要対応
-      {data && <small>{+data.months[0].slice(0, 4)}年{+data.months[0].slice(5)}月1日 〜 {+data.today.slice(5, 7)}月{+data.today.slice(8)}日</small>}
-      <label className="hqt-period">表示する期間
+      {shown && data && <small>{+data.months[0].slice(0, 4)}年{+data.months[0].slice(5)}月1日 〜 {+data.today.slice(5, 7)}月{+data.today.slice(8)}日</small>}
+      {!shown && cnt}
+      {shown && <label className="hqt-period">表示する期間
         <select value={period} onChange={(e) => choose(Number(e.target.value))}>{HQ_PERIODS.map((v) => <option key={v} value={v}>{HQ_PERIOD_LABEL(v)}</option>)}</select>
-      </label>
+      </label>}
+      {toggle}
     </h2>
   );
-  if (err) return <section className="hqtodo">{head}<p className="warn">{err}</p></section>;
-  if (!data) return <section className="hqtodo">{head}<p className="sub">確認しています…</p></section>;
+  if (err) return <section className="hqtodo">{head()}{shown && <p className="warn">{err}</p>}</section>;
+  if (!data) return <section className="hqtodo">{head(<span className="hqt-cnt sub">確認しています…</span>)}</section>;
   // 経理管理の取引先一覧に未登録の業者（食材管理）：会社全体の項目として、店舗の前に出す（取引先一覧に登録すると消える）
   const vItems: HqItem[] = (data.vendors ?? []).map((v) => ({ key: "vend:" + v.name, level: "today", title: `「${v.name}」が取引先一覧にありません`,
     detail: `食材管理の${v.n}品目で使っています。経理管理の取引先一覧に登録して、担当者・電話番号などを入れてください`, href: `/admin/accounting/vendors?add=${encodeURIComponent(v.name)}` }));
   const S = [...(vItems.length ? [{ id: "__vendors", name: "取引先の登録（本部）", items: vItems }] : []), ...data.stores.filter((s) => s.items.length)];
   const all = S.flatMap((s) => s.items), n = (lv: HqItem["level"]) => all.filter((i) => i.level === lv).length;
   const isOpen = (id: string) => open[id] ?? (id === "__vendors" || S.length <= 3); // 店舗が少なければ最初から開く（未登録の取引先はいつも開く）
+  // 隠しているときも、件数だけは見出しの横に出す
+  const cnt = all.length === 0 ? <span className="hqt-cnt ok">✓ なし</span>
+    : <span className="hqt-cnt">{(["late", "today", "info"] as const).map((lv) => n(lv) > 0 && <span key={lv} className={"todo-lv lv-" + lv}>{LV[lv]} {n(lv)}件</span>)}</span>;
+  if (!shown) return <section className="hqtodo hqt-closed" aria-label="要対応">{head(cnt)}</section>;
   return (
-    <section className="hqtodo" aria-label="要対応">
-      {head}
+    <section className="hqtodo" aria-label="要対応" id="hqt-body">
+      {head()}
       {all.length === 0 ? <p className="todo-done">✓ この期間に、対応が必要なものはありません。</p> : <>
         <div className="hqt-sum">
           {(["late", "today", "info"] as const).map((lv) => n(lv) > 0 && <span key={lv} className={"todo-lv lv-" + lv}>{LV[lv]} {n(lv)}件</span>)}

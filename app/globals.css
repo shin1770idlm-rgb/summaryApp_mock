@@ -2320,3 +2320,10 @@ tbody tr:hover>td:first-child{background-color:color-mix(in srgb,var(--acc) 4%,v
 .ing-vh .linkbtn{font-size:12px;margin-left:4px}
 .ing-unreg{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;font-size:10.5px;font-weight:600;line-height:1.6;background:color-mix(in srgb,#d97706 15%,var(--card));color:var(--t-amber,#b45309);vertical-align:1px}
 .ibe-unreg{display:block;font-size:10.5px;color:var(--t-amber,#b45309);line-height:1.3;margin-top:2px}
+/* 本部ダッシュボード：要対応は最初は隠して、件数とボタンだけを出す */
+.hqtodo h2{align-items:center}
+.hqt-toggle{margin-left:auto;font-size:13px;font-weight:600;padding:5px 12px;white-space:nowrap}
+.hqt-period+.hqt-toggle{margin-left:4px}
+.hqt-cnt{display:inline-flex;flex-wrap:wrap;gap:6px;font-size:12.5px;font-weight:400}
+.hqt-cnt.ok{color:var(--ok);font-weight:600}
+.hqtodo.hqt-closed h2{margin-bottom:0}
