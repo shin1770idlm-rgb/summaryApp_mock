@@ -125,7 +125,7 @@ export default function AnnualPanel({ onUnauthorized, storeId }: { onUnauthorize
         {!one && <div className="acc-bar">
           <label className="inline">グラフの対象<select value={sel} onChange={(e) => setSel(e.target.value)}><option value="all">{allName}</option>{list.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         </div>}
-        <AnnualCharts months={months} stores={list} sel={sel} onPick={(id) => setSel(sel === id ? "all" : id)} allName={allName} />
+        <AnnualCharts months={months} stores={list} sel={sel} onPick={(id) => setSel(sel === id ? "all" : id)} allName={allName} unit={one} />
         <div className="an-cols" role="group" aria-label="表に出す列">
           <span>表に出す列</span>
           {COLS.map((c, i) => <button key={c} type="button" className={"an-col" + (hide.includes(i) ? "" : " on")} aria-pressed={!hide.includes(i)} onClick={() => toggleCol(i)}>{hide.includes(i) ? "" : "✓ "}{c}</button>)}
