@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyExt } from "@/lib/company";
-import { State, calc, ensureMonth, setMonthTarget, targetsOf } from "@/lib/logic";
+import { State, calc, ensureMonth, setMonthTarget, setWageFrom, targetsOf } from "@/lib/logic";
 import { notify } from "@/lib/notify";
 import {
   CN, JC, PAL, Period, WD, cleanTimeInput, cost, hrs, iso, isHoliday, lab, members, nameFs, nh, nowPeriod, parseTime, pkey,
@@ -230,7 +230,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
     });
     setEd(null);
   };
-  const setWage = (p: Member, v: string) => edit((x) => { const t = x.parts.find((q) => q.id === p.id); if (t) t.w = Math.max(0, +v || 0); }, "wage:" + p.key);
+  const setWage = (p: Member, v: string) => edit((x) => { const t = x.parts.find((q) => q.id === p.id); if (t) setWageFrom(t, x.month, Math.max(0, +v || 0)); }, "wage:" + p.key); // 表示中の月から（前の月は今までの時給）
 
   /* ----- ポジション ----- */
   const addDuty = () => {
@@ -326,8 +326,8 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
     const w = Math.max(0, +bw || 0), t = selected.filter((p) => p.kind === "pt");
     if (!t.length) { notify("アルバイトが選択されていません（社員は時給を設定しません）。"); return; }
     const skip = selected.length - t.length;
-    setAsk({ text: `選択中のアルバイト${t.length}人の時給を${w}円に変更します。${skip ? `（社員${skip}人は対象外です）` : ""}よろしいですか？`, run: () => edit((x) => {
-      x.parts.forEach((q) => { if (t.some((p) => p.id === q.id)) q.w = w; });
+    setAsk({ text: `選択中のアルバイト${t.length}人の時給を${Number(ym.slice(5))}月から${w}円に変更します（それより前の月は今までの時給のまま）。${skip ? `（社員${skip}人は対象外です）` : ""}よろしいですか？`, run: () => edit((x) => {
+      x.parts.forEach((q) => { if (t.some((p) => p.id === q.id)) setWageFrom(q, x.month, w); }); // 表示中の月から
     }) });
   };
   const reflectReq = (list: Member[] = M) => {

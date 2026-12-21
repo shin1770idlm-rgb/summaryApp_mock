@@ -3,6 +3,7 @@
  * シフトの値は "15-22"（開始-終了。0.5時間刻み、24時以降は 25 のように書く）または "休"。
  */
 import type { Calc, MonthData, State } from "./logic";
+import { wageAt } from "./logic";
 
 export const WD = ["日", "月", "火", "水", "木", "金", "土"];
 export const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -145,7 +146,7 @@ export type Member = { key: string; kind: "st" | "pt"; id: number; n: string; w:
 export function members(S: State): Member[] {
   const all: Member[] = [
     ...S.staffs.map((p) => ({ key: "s" + p.id, kind: "st" as const, id: p.id, n: p.n, w: 0, bg: p.bg, fs: p.fs })),
-    ...S.parts.map((p) => ({ key: "p" + p.id, kind: "pt" as const, id: p.id, n: p.n, w: p.w || 0, bg: p.bg, fs: p.fs })),
+    ...S.parts.map((p) => ({ key: "p" + p.id, kind: "pt" as const, id: p.id, n: p.n, w: wageAt(p, S.month), bg: p.bg, fs: p.fs })), // 時給は表示中の月の時給
   ];
   const ord = S.order ?? [];
   const pos = (k: string) => { const i = ord.indexOf(k); return i < 0 ? 1e6 + all.findIndex((x) => x.key === k) : i; };
@@ -214,7 +215,7 @@ export function changeKind(S: State, key: string): string | null {
   const [p] = from.splice(i, 1);
   const nid = Math.max(0, ...to.map((x) => x.id)) + 1;
   const np = { ...p, id: nid };
-  if (isSt) { delete np.sal; np.w = np.w ?? 1200; } else { delete np.w; np.sal = np.sal ?? 0; }
+  if (isSt) { delete np.sal; np.w = np.w ?? 1200; } else { delete np.w; delete np.wh; np.sal = np.sal ?? 0; }
   to.push(np);
   const nk = (isSt ? "p" : "s") + nid;
   Object.values(S.data).forEach((mon) => {

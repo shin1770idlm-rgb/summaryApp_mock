@@ -36,3 +36,21 @@ export async function editMonth<T>(storeId: string, month: string, fn: (m: Month
   }
   throw new EditError("busy");
 }
+
+/**
+ * 店舗の設定（d:settings）を、サーバー側で書き換えて保存する（本部のアルバイト給与画面の時給の変更から使う）。
+ * editMonth と同じく、版を確かめて書き、ずれていたら読み直してやり直す
+ */
+export async function editSettings<T>(storeId: string, fn: (s: State) => T): Promise<T> {
+  const P = dataBase(storeId), unit = "settings";
+  for (let i = 0; i < 5; i++) {
+    const [raw, revRaw] = await Promise.all([redis(["GET", P + "d:" + unit]) as Promise<string | null>, redis(["GET", P + "r:" + unit]) as Promise<string | null>]);
+    if (!raw) throw new EditError("not_found");
+    const s = JSON.parse(raw) as State;
+    s.parts = s.parts ?? [];
+    const out = fn(s); // EditError を投げると中止
+    const [ok] = (await redis(["EVAL", CAS, 2, P + "d:" + unit, P + "r:" + unit, Number(revRaw ?? 0), JSON.stringify(s)])) as [number, number];
+    if (ok === 1) return out;
+  }
+  throw new EditError("busy");
+}

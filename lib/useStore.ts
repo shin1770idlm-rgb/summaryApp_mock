@@ -65,7 +65,7 @@ export function useStore(storeId?: string, role?: string) {
   const box = (): Storage | null => { try { return storeId ? sessionStorage : localStorage; } catch { return null; } };
   const cacheLocal = (s: State) => {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const v = storeId ? { ...s, pw: "", staffs: s.staffs.map(({ sal: _s, ...p }) => p), parts: s.parts.map(({ w: _w, ...p }) => p) } : s;
+    const v = storeId ? { ...s, pw: "", staffs: s.staffs.map(({ sal: _s, ...p }) => p), parts: s.parts.map(({ w: _w, wh: _h, ...p }) => p) } : s;
     try { box()?.setItem(cacheKey, JSON.stringify(v)); } catch { /* 保存できない環境では無視 */ }
   };
 

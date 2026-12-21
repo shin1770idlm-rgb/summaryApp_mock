@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { CATS, Calc, DOW, PM_CATS, State, ach, breakTotal, hn, parseBreaks, pct, targetsOf, yen } from "@/lib/logic";
+import { CATS, Calc, DOW, PM_CATS, State, ach, breakTotal, hn, parseBreaks, pct, targetsOf, wageAt, yen } from "@/lib/logic";
 import NumInput from "./NumInput";
 import { FitText, VendorName } from "./VendorName";
 
@@ -146,7 +146,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
         const name = <VendorName stacked name={m.n} editTitle="編集（パスワードが必要です）" onEdit={() => onPerson(kind, m.id)} onMove={(d) => movePerson(kind, m.id, d)}
           sub={<>
             {m.missing && <div className="warn" title="社員給与ページから削除された社員です。✎ から別の社員を選ぶか、削除してください。">社員給与ページに未登録</div>}
-            {showPay && <div className="pay">{kind === "st" ? `給与 ${yen(m.sal || 0)}円` : `時給 ${yen(m.w || 0)}円`}</div>}
+            {showPay && <div className="pay">{kind === "st" ? `給与 ${yen(m.sal || 0)}円` : `時給 ${yen(wageAt(m, S.month))}円`}</div>}
           </>} />;
         return [
           { label: null, l2: name, rs2: 3, l3: "", cell: capCells("開始時間", "終了時間"), tot: "" },

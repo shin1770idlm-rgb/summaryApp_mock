@@ -1,7 +1,7 @@
 import { applyExt } from "@/lib/company";
-import { State, calc, ensureMonth, initialState } from "@/lib/logic";
+import { State, calc, ensureMonth, initialState, wageAt } from "@/lib/logic";
 import { yearMonths } from "@/lib/accounting";
-import type { PtData, PtRow, PtStore } from "@/lib/parttime";
+import { PT_CHK_KEY, type PtChk, type PtData, type PtRow, type PtStore } from "@/lib/parttime";
 import { auditReq } from "@/lib/server/audit";
 import { readExt } from "@/lib/server/company";
 import { configError } from "@/lib/server/guard";
@@ -30,16 +30,24 @@ export async function GET(req: Request) {
   try {
     const stores = await listStores();
     const units = ["settings", ...months.map((m) => "month:" + m)];
-    const [res, ext] = await Promise.all([
+    const [res, ext, chkRaw] = await Promise.all([
       stores.length ? pipeline(stores.flatMap((s) => units.map((u) => ["GET", dataBase(s.id) + "d:" + u]))) as Promise<(string | null)[]> : Promise.resolve([] as (string | null)[]),
       readExt(true),
+      pipeline(months.map((m) => ["HGETALL", PT_CHK_KEY(m)])) as Promise<(string[] | Record<string, string> | null)[]>,
     ]);
+    // 経理の確認（月ごと。「店舗ID:アルバイトID」→ 確認したときの値）
+    const chk = chkRaw.map((h) => {
+      const o: Record<string, PtChk> = {};
+      const ent: [string, string][] = Array.isArray(h) ? Array.from({ length: Math.floor(h.length / 2) }, (_, i) => [h[i * 2], h[i * 2 + 1]]) : Object.entries(h ?? {});
+      for (const [k, v] of ent) { try { o[k] = JSON.parse(v) as PtChk; } catch { /* 読めない値は無視 */ } }
+      return o;
+    });
     const out: PtStore[] = stores.map((s, si) => {
       const raw = (j: number) => res[si * units.length + j];
       const set = raw(0) ? JSON.parse(raw(0)!) : null;
       const base = { ...initialState(), ...(set ?? {}) } as State;
       const parts = base.parts ?? [];
-      const rows: PtRow[] = parts.map((p) => ({ pid: p.id, name: p.n || `アルバイト${p.id}`, wage: p.w || 0, cells: Array(12).fill(null), total: 0, hours: 0 }));
+      const rows: PtRow[] = parts.map((p) => ({ pid: p.id, name: p.n || `アルバイト${p.id}`, wage: p.w || 0, wages: months.map((m) => wageAt(p, m)), cells: Array(12).fill(null), total: 0, hours: 0, night: 0 }));
       const has = months.map((_, mi) => !!raw(mi + 1));
       months.forEach((m, mi) => {
         const r = raw(mi + 1);
@@ -51,11 +59,12 @@ export async function GET(req: Request) {
           const q = c.pt[row.pid];
           if (!q || !(q.h > 0 || q.cost > 0)) return;
           const pay = Math.round(q.cost);
-          row.cells[mi] = { h: Math.round(q.h * 100) / 100, pay };
-          row.total += pay; row.hours += q.h;
+          const k = chk[mi][`${s.id}:${row.pid}`];
+          row.cells[mi] = { h: Math.round(q.h * 100) / 100, hb: Math.round((q.hb ?? 0) * 100) / 100, pay, ...(k ? { chk: k } : {}) };
+          row.total += pay; row.hours += q.h; row.night += q.hb ?? 0;
         });
       });
-      rows.forEach((r) => (r.hours = Math.round(r.hours * 100) / 100));
+      rows.forEach((r) => { r.hours = Math.round(r.hours * 100) / 100; r.night = Math.round(r.night * 100) / 100; });
       const monthTotal = months.map((_, mi) => rows.reduce((q, r) => q + (r.cells[mi]?.pay ?? 0), 0));
       return { id: s.id, name: s.name, hidden: !!s.hidden, rows, monthTotal, total: monthTotal.reduce((a, b) => a + b, 0), months: has };
     });

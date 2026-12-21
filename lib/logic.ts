@@ -6,7 +6,31 @@ export type Vendor = { id: number; n: string; pm?: string; cls?: string };
  * emp: 社員給与ページの社員ID（社員のみ）。つながっている社員は、氏名と給与を社員給与ページから取る（sal は保存しない）。
  * missing: 社員給与ページから削除された社員（表示用。保存しない）
  */
-export type Person = { id: number; n: string; sal?: number; w?: number; bg?: number; fs?: number; emp?: string; missing?: boolean };
+/** wh：アルバイトの時給の履歴（m の月から w の時給。月の順）。ないときは w を全部の月に使う */
+export type WageStep = { m: string; w: number };
+export type Person = { id: number; n: string; sal?: number; w?: number; wh?: WageStep[]; bg?: number; fs?: number; emp?: string; missing?: boolean };
+
+/** その月（YYYY-MM）のアルバイトの時給：履歴があれば、その月かそれより前で一番新しい時給。なければ w */
+export function wageAt(p: Pick<Person, "w" | "wh">, month: string): number {
+  const h = p.wh;
+  if (!h?.length) return p.w || 0;
+  let v: number | null = null;
+  for (const x of h) if (x.m <= month) v = x.w;
+  return v ?? h[0].w ?? p.w ?? 0;
+}
+/**
+ * その月から時給を変える（それより前の月は今までの時給のまま。次に時給を変えた月があれば、その前の月まで）。
+ * 履歴の初めには、今までの時給を「0000-01」から（すべての前の月）として残す。w は一番新しい時給にそろえる（シフトの見込みなどで使う）
+ */
+export function setWageFrom(p: Person, month: string, w: number) {
+  const base = p.wh?.length ? p.wh.slice() : [{ m: "0000-01", w: p.w || 0 }];
+  const i = base.findIndex((x) => x.m === month);
+  if (i >= 0) base[i] = { m: month, w }; else base.push({ m: month, w });
+  base.sort((a, b) => (a.m < b.m ? -1 : a.m > b.m ? 1 : 0));
+  const out = base.filter((x, k) => k === 0 || x.w !== base[k - 1].w); // 前と同じ時給の段は省く
+  p.w = out[out.length - 1].w;
+  if (out.length <= 1) delete p.wh; else p.wh = out;
+}
 export type Day = Record<string, string | number>;
 export type MonthData = {
   closed: Record<number, boolean>;
@@ -292,9 +316,9 @@ function core(S: State, ly: Ly | null) {
   const base = SL.length && wd > 0 ? totSal / (SL.length * wd) : 0; // 社員1日あたりの基本額
   // od: 残業のあった日と、その日の残業時間（最低勤務時間を超えた時間。上限をかける前）。本部の給与計算で残業代を出すのに使う
   const st: Record<number, { h: number; ot: number; d: number; cost: number; rest: number; od: { d: number; oh: number }[] }> = {};
-  const pt: Record<number, { h: number; cost: number; rest: number }> = {};
+  const pt: Record<number, { h: number; hb: number; cost: number; rest: number }> = {}; // hb：うち22時以降（深夜）の勤務時間
   SL.forEach((p) => (st[p.id] = { h: 0, ot: 0, d: 0, cost: 0, rest: 0, od: [] }));
-  PL.forEach((p) => (pt[p.id] = { h: 0, cost: 0, rest: 0 }));
+  PL.forEach((p) => (pt[p.id] = { h: 0, hb: 0, cost: 0, rest: 0 }));
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rows: any[] = [];
@@ -374,7 +398,7 @@ function core(S: State, ly: Ly | null) {
       const { f, b } = splitHours(ws, we);
       const brs = parseBreaks(a["p" + p.id + "br"]);
       pt[p.id].rest += breakTotal(brs); // その日の休憩時間の合計
-      const w = p.w || 0, bs = breakSplit(brs, ws, we);
+      const w = wageAt(p, S.month), bs = breakSplit(brs, ws, we); // 時給はその月の時給（履歴があれば）
       // 表示する勤務時間は、勤務中の休憩を除いた時間
       const nf = Math.max(0, f - bs.f), nb = Math.max(0, b - bs.b);
       sumP += nf + nb; sumPf += nf; sumPb += nb; sumPr += bs.f + bs.b;
@@ -382,7 +406,7 @@ function core(S: State, ly: Ly | null) {
       // 0.5時間刻みで時給を加算する（端数は切り捨て）。後半（22時以降）は1.25倍。
       // 休憩は、22時までの休憩×通常時給＋22時以降の休憩×通常時給×1.25 を日給から引く
       const pf = Math.max(0, step05(f) * w - bs.f * w), pb = Math.max(0, step05(b) * w * 1.25 - bs.b * w * 1.25);
-      r.pcs[p.id] = { f: pf, b: pb }; pt[p.id].h += nf + nb; pt[p.id].cost += pf + pb; pc += pf + pb;
+      r.pcs[p.id] = { f: pf, b: pb }; pt[p.id].h += nf + nb; pt[p.id].hb += nb; pt[p.id].cost += pf + pb; pc += pf + pb;
     });
     r.staff = sc; r.ab = pc; r.staffH = sumS; r.partH = sumP; r.staffHf = sumSf; r.staffHb = sumSb; r.partHf = sumPf; r.partHb = sumPb; r.staffR = sumSr; r.partR = sumPr;
     r.cost = r.out + r.rf + r.rd + r.ro + r.ab + r.staff;

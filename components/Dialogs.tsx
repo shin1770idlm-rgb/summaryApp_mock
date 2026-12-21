@@ -3,7 +3,7 @@ import { ReactNode, useState } from "react";
 import NumInput from "./NumInput";
 import type { EmpRef } from "@/lib/company";
 import { removeMember } from "@/lib/shift";
-import { Brk, CATS, CAT_KEYS, CLASSES, CLS_CATS, PAY, PM_CATS, State, breakTotal, encodeBreaks, hashPw, parseBreaks } from "@/lib/logic";
+import { Brk, CATS, CAT_KEYS, CLASSES, CLS_CATS, PAY, PM_CATS, State, breakTotal, encodeBreaks, hashPw, parseBreaks, setWageFrom, wageAt } from "@/lib/logic";
 import { findSimilar } from "@/lib/dupcheck";
 
 type Update = (fn: (d: State) => void) => void;
@@ -104,7 +104,7 @@ export function PersonDialog({ S, kind, id, update, employees, onClose }: { S: S
   const cur = id == null ? null : list.find((p) => p.id === id) ?? null;
   const linked = isSt && employees !== null; // 社員給与ページから選ぶ
   const [name, setName] = useState(cur?.n ?? "");
-  const [val, setVal] = useState(cur ? String((isSt ? cur.sal : cur.w) ?? "") : "");
+  const [val, setVal] = useState(cur ? String((isSt ? cur.sal : wageAt(cur, S.month)) ?? "") : ""); // 時給は表示中の月の時給
   const [emp, setEmp] = useState(cur?.emp ?? "");
   const [warn, setWarn] = useState("");
   const [delArmed, setDelArmed] = useState(false);
@@ -129,7 +129,7 @@ export function PersonDialog({ S, kind, id, update, employees, onClose }: { S: S
     update((d) => {
       const L = isSt ? d.staffs : d.parts;
       if (id == null) L.push({ id: Math.max(0, ...L.map((p) => p.id)) + 1, n, ...(isSt ? { sal: v } : { w: v }) });
-      else { const p = L.find((x) => x.id === id); if (p) { p.n = n; if (isSt) p.sal = v; else p.w = v; } }
+      else { const p = L.find((x) => x.id === id); if (p) { p.n = n; if (isSt) p.sal = v; else if (v !== wageAt(p, S.month)) setWageFrom(p, S.month, v); } } // 時給を変えたら、表示中の月から（前の月は今までの時給のまま）
     });
     onClose();
   }
@@ -158,7 +158,8 @@ export function PersonDialog({ S, kind, id, update, employees, onClose }: { S: S
         </div>}
       </> : <>
         <label>氏名<input type="text" maxLength={30} autoFocus value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <label>{isSt ? "給与（円）" : "時給（円）"}<NumInput value={val} onChange={setVal} /></label>
+        <label>{isSt ? "給与（円）" : cur ? `時給（円）${Number(S.month.slice(5))}月から` : "時給（円）"}<NumInput value={val} onChange={setVal} /></label>
+        {!isSt && cur && <div className="note" style={{ margin: 0, textAlign: "left" }}>時給を変えると、{S.month.slice(0, 4)}年{Number(S.month.slice(5))}月から新しい時給で計算します。それより前の月は今までの時給のままです。{cur.wh?.length ? `（時給の変更：${cur.wh.filter((x) => x.m !== "0000-01").map((x) => `${x.m.slice(0, 4)}年${Number(x.m.slice(5))}月〜 ${x.w.toLocaleString("ja-JP")}円`).join("、")}）` : ""}</div>}
         {isSt && <div className="note" style={{ margin: 0, textAlign: "left" }}>サーバーにつながっていないため、給与をここで入力します。</div>}
       </>}
       <Warn text={warn} />
