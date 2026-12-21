@@ -174,7 +174,7 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
       {panel === "monthly" && <PanelDialog wide title={`月次の経費（月額）　${ymLabel}`} onClose={() => setPanel(null)}>
         <Monthly S={S} showDetail={showPay} update={update} onVendor={onVendor} onMove={moveVendor} readOnly={!full} />
       </PanelDialog>}
-      {vendor && <VendorDialog key={`${vendor.cat}-${vendor.id}`} S={S} cat={vendor.cat} id={vendor.id} update={update} onClose={() => setVendor(null)} />}
+      {vendor && <VendorDialog key={`${vendor.cat}-${vendor.id}`} S={S} cat={vendor.cat} id={vendor.id} update={update} onClose={() => setVendor(null)} storeId={storeId} />}
       {brk && <BreakDialog key={`${brk.kind}-${brk.id}-${brk.day}`} S={S} kind={brk.kind} id={brk.id} day={brk.day} update={update} onClose={() => setBrk(null)} />}
       {person && <PersonDialog key={`${person.kind}-${person.id}`} S={S} kind={person.kind} id={person.id} update={update} employees={ext?.employees ?? null} onClose={() => setPerson(null)} />}
       {auth && <PasswordDialog S={S} update={update} onOk={() => { const f = auth.run; setAuth(null); f(); }} onClose={() => setAuth(null)} />}

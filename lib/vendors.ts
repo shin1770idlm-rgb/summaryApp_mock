@@ -96,3 +96,10 @@ export function unregisteredVendors(ings: { vendor: string; active: boolean }[],
   }
   return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, "ja"));
 }
+
+/**
+ * 日計表での使われ方（取引先一覧の「日計表」の詳細）。店舗・経費の項目ごとに1行。
+ * pm：支払い方法（日計表で選んだもの）・cls：取引先の分類・last：登録がある一番新しい月・amounts：months の各月の金額（その月に登録がなければ null）
+ */
+export type VendorUse = { store: string; storeName: string; cat: string; catName: string; pm: string; cls: string; last: string; amounts: (number | null)[] };
+export type VendorUsage = { months: string[]; byKey: Record<string, VendorUse[]> };

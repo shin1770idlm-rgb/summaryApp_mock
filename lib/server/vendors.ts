@@ -1,6 +1,6 @@
-import { accRowsOf } from "@/lib/accounting";
-import type { MonthData } from "@/lib/logic";
-import { EMPTY_VENDOR, VENDOR_MAX, type VendorRec, normVendor, vendorKey } from "@/lib/vendors";
+import { accRowsOf, vendorMonthTotal } from "@/lib/accounting";
+import { CATS, CAT_KEYS, MONTHLY_CATS, type MonthData } from "@/lib/logic";
+import { EMPTY_VENDOR, VENDOR_MAX, type VendorRec, type VendorUsage, type VendorUse, normVendor, vendorKey } from "@/lib/vendors";
 import { pipeline, redis } from "./redis";
 import { P, dataBase, listStores } from "./stores";
 
@@ -17,11 +17,44 @@ export async function readVendors(): Promise<VendorRec[]> {
 /** 自動追加しない名前（自動で追加した取引先を経理担当者が削除したもの。表記ゆれを除いた名前） */
 export const VEND_IGNORE = VEND + ":ignore";
 
-/** 今月と前月（日本時間） */
-export function recentMonths(now = Date.now()): string[] {
-  const d = new Date(now + 9 * 3600e3), y = d.getUTCFullYear(), m = d.getUTCMonth() + 1;
-  const pm = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
-  return [`${y}-${String(m).padStart(2, "0")}`, pm];
+/** 今月から n か月前まで（日本時間。新しい順）。ふつうは今月と前月 */
+export function recentMonths(now = Date.now(), n = 2): string[] {
+  const d = new Date(now + 9 * 3600e3);
+  let y = d.getUTCFullYear(), m = d.getUTCMonth() + 1;
+  const out: string[] = [];
+  for (let i = 0; i < n; i++) { out.push(`${y}-${String(m).padStart(2, "0")}`); m--; if (m === 0) { m = 12; y--; } }
+  return out;
+}
+
+/**
+ * 日計表での取引先の使われ方（取引先一覧の「日計表」の詳細）：全店舗の months（新しい順）の日計表から、
+ * 取引先名（表記ゆれを除いた名前）ごとに、店舗・経費の項目・支払い方法・取引先の分類・各月の金額を集める
+ */
+export async function dailyVendorUsage(months: string[] = recentMonths(Date.now(), 3)): Promise<VendorUsage> {
+  const stores = await listStores();
+  const byKey: Record<string, VendorUse[]> = {};
+  if (!stores.length || !months.length) return { months, byKey };
+  const raw = (await pipeline(stores.flatMap((s) => months.map((m) => ["GET", dataBase(s.id) + "d:month:" + m])))) as (string | null)[];
+  const rows = new Map<string, VendorUse & { k: string }>();
+  stores.forEach((s, si) => months.forEach((m, mi) => {
+    const t = raw[si * months.length + mi];
+    if (!t) return;
+    let md: MonthData; try { md = JSON.parse(t) as MonthData; } catch { return; }
+    CAT_KEYS.forEach((cat) => (md.vends?.[cat] ?? []).forEach((v) => {
+      const k = vendorKey(v.n);
+      if (!v.n?.trim() || !k) return;
+      const id = `${s.id}|${cat}|${k}`;
+      let r = rows.get(id);
+      if (!r) { r = { k, store: s.id, storeName: s.name, cat, catName: CATS[cat] ?? cat, pm: v.pm ?? "", cls: v.cls ?? "", last: m, amounts: months.map(() => null) }; rows.set(id, r); }
+      if (m > r.last) { r.last = m; r.pm = v.pm ?? r.pm; r.cls = v.cls ?? r.cls; } // 支払い方法・分類は一番新しい月のもの
+      else if (m === r.last || !r.pm) { r.pm ||= v.pm ?? ""; r.cls ||= v.cls ?? ""; }
+      const a = MONTHLY_CATS.includes(cat) ? md.monthly?.[cat + "_" + v.id] : vendorMonthTotal(md, cat, v.id).sum;
+      r.amounts[mi] = (r.amounts[mi] ?? 0) + (a === undefined || a === null ? 0 : +a || 0);
+    }));
+  }));
+  for (const r of rows.values()) { const { k, ...u } = r; (byKey[k] ??= []).push(u); }
+  Object.values(byKey).forEach((L) => L.sort((a, b) => a.storeName.localeCompare(b.storeName, "ja") || CAT_KEYS.indexOf(a.cat) - CAT_KEYS.indexOf(b.cat)));
+  return { months, byKey };
 }
 
 /**

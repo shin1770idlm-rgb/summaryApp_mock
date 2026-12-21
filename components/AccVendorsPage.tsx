@@ -1,6 +1,6 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
-import { ACCT_TYPES, CLOSE_DAYS, EMPTY_VENDOR, FEE_BY, PAY_DAYS, VENDOR_FIELDS, VENDOR_LIMITS, VENDOR_PAY, VendorFields, VendorRec, bankLine, telHref, vendorKey, vendorMissing, vendorPending } from "@/lib/vendors";
+import { Fragment, useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { ACCT_TYPES, CLOSE_DAYS, EMPTY_VENDOR, FEE_BY, PAY_DAYS, VENDOR_FIELDS, VENDOR_LIMITS, VENDOR_PAY, VendorFields, VendorRec, type VendorUsage, bankLine, telHref, vendorKey, vendorMissing, vendorPending } from "@/lib/vendors";
 import { AlertBar } from "./NumInput";
 import Loading from "./ui/Loading";
 import Note from "./ui/Note";
@@ -87,6 +87,16 @@ export default function AccVendorsPage() {
     } catch { setPhase("error"); }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  /** 日計表での使われ方（店舗・経費の項目・支払い方法・分類・直近3か月の金額）。一覧とは別に読む */
+  const [usage, setUsage] = useState<VendorUsage | null>(null);
+  const [useOpen, setUseOpen] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (phase !== "ready") return;
+    fetch("/api/admin/vendors/usage", { cache: "no-store", credentials: "same-origin" })
+      .then(async (r) => { if (r.ok) setUsage((await r.json()) as VendorUsage); })
+      .catch(() => {});
+  }, [phase, list]);
+  const usesOf = (name: string) => usage?.byKey[vendorKey(name)] ?? [];
 
   const send = (url: string, method: string, body?: unknown) =>
     fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -183,9 +193,11 @@ export default function AccVendorsPage() {
                     <Fields idp={"vd-e-" + v.id} f={edit.f} set={(f) => setEdit({ ...edit, f })} errs={edit.errs} onEnter={saveEdit} />
                     <div className="vd-btns"><button onClick={() => setEdit(null)}>キャンセル</button><button className="primary" disabled={busy} onClick={saveEdit}>保存</button></div>
                   </td></tr>
-                ) : (
-                  <tr key={v.id} className={vendorPending(v) ? "vd-pend" : ""}>
-                    <td className="vd-name">{v.name}{vendorPending(v) && <span className="vd-auto" title={`日計表（${v.auto!.src}）から自動で追加。経理担当者の情報の入力待ちです${vendorMissing(v).length ? `（未入力：${vendorMissing(v).join("・")}）` : ""}`}>自動追加・入力待ち</span>}</td>
+                ) : (<Fragment key={v.id}>
+                  <tr className={vendorPending(v) ? "vd-pend" : ""}>
+                    <td className="vd-name">{v.name}{vendorPending(v) && <span className="vd-auto" title={`日計表（${v.auto!.src}）から自動で追加。経理担当者の情報の入力待ちです${vendorMissing(v).length ? `（未入力：${vendorMissing(v).join("・")}）` : ""}`}>自動追加・入力待ち</span>}
+                      {usage && (usesOf(v.name).length ? <button type="button" className="vd-usebtn" aria-expanded={!!useOpen[v.id]} onClick={() => setUseOpen((o) => ({ ...o, [v.id]: !o[v.id] }))}>日計表 {usesOf(v.name).length}件 {useOpen[v.id] ? "▾" : "▸"}</button>
+                        : <span className="vd-nouse">日計表での登録なし（直近3か月）</span>)}</td>
                     <td className="vd-cell">
                       {v.phone ? <div className="vd-tel"><a href={telHref(v.phone)}>{v.phone}</a><small> 代表</small></div> : null}
                       {v.contact || v.contactPhone ? <div>{v.contact || "担当者"}{v.contactPhone && <> <a className="vd-tel" href={telHref(v.contactPhone)}>{v.contactPhone}</a></>}</div> : null}
@@ -205,6 +217,17 @@ export default function AccVendorsPage() {
                       <button className={delArmed === v.id ? "danger" : ""} onClick={() => remove(v)} onBlur={() => setDelArmed(null)}>{delArmed === v.id ? "本当に削除" : "削除"}</button>
                     </td>
                   </tr>
+                  {useOpen[v.id] && usage && usesOf(v.name).length > 0 && <tr className="vd-userow"><td colSpan={6}>
+                    <table className="vd-use">
+                      <thead><tr><th>店舗</th><th>日計表の項目</th><th>支払い方法</th><th>取引先の分類</th>{usage.months.map((m) => <th key={m} className="n">{Number(m.slice(5))}月</th>)}</tr></thead>
+                      <tbody>{usesOf(v.name).map((u) => <tr key={u.store + u.cat}>
+                        <td>{u.storeName}</td><td>{u.catName}</td><td>{u.pm || <span className="mute">–</span>}</td><td>{u.cls || <span className="mute">–</span>}</td>
+                        {u.amounts.map((a, i) => <td key={i} className="n">{a === null ? <span className="mute" title="この月の日計表には登録がありません">–</span> : `${a.toLocaleString("ja-JP")}円`}</td>)}
+                      </tr>)}</tbody>
+                    </table>
+                    <p className="sub vd-usenote">各店舗の日計表（今月から3か月分）に、この取引先名で登録されている項目です。支払い方法・分類は一番新しい月のもの、金額はその月の合計（月次の経費は入力した金額、掛け払い・現金経費は日計表の金額の合計）です。</p>
+                  </td></tr>}
+                </Fragment>
                 ))}
                 {!view.length && <tr><td colSpan={6} className="sub">{q ? `「${q}」に当てはまる取引先はありません。` : "当てはまる取引先はありません。"}</td></tr>}
               </tbody>

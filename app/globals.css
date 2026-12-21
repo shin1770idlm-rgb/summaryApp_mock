@@ -2347,3 +2347,22 @@ tbody tr:hover>td:first-child{background-color:color-mix(in srgb,var(--acc) 4%,v
 .vd-form select{text-align-last:left}
 .vd-table td.vd-cell a{color:var(--acc);text-decoration:none}
 .vd-table td.vd-cell a:hover{text-decoration:underline}
+/* 取引先一覧：日計表での使われ方 */
+.vd-usebtn{display:block;margin-top:4px;padding:1px 8px;min-height:0!important;font-size:11.5px;font-weight:600;border-radius:999px;background:color-mix(in srgb,var(--acc) 8%,var(--card));border:1px solid color-mix(in srgb,var(--acc) 35%,var(--line));color:var(--acc)}
+.vd-nouse{display:block;margin-top:4px;font-size:11px;color:var(--mute);font-weight:400}
+.vd-table tr.vd-userow td{background:color-mix(in srgb,var(--acc) 3%,var(--card));padding:6px 10px 10px;white-space:normal}
+.vd-use{border-collapse:collapse;font-size:12.5px;width:auto;min-width:60%}
+.vd-use th,.vd-use td{border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);padding:4px 12px 4px 0;text-align:left;white-space:nowrap}
+.vd-use th{font-weight:600;color:var(--mute);font-size:11.5px}
+.vd-use .n{text-align:right;font-variant-numeric:tabular-nums}
+.vd-usenote{font-size:11.5px;margin:6px 0 0;text-align:left}
+.vd-table .vd-use th,.vd-table .vd-use td{position:static;left:auto;border-right:0;box-shadow:none;background:transparent;padding:4px 14px 4px 0!important;font-weight:400;height:auto;line-height:1.5}
+.vd-table .vd-use th{font-weight:600;color:var(--mute);font-size:11.5px}
+.vd-table .vd-use td.n,.vd-table .vd-use th.n{text-align:right}
+/* 日計表の取引先の追加：取引先一覧にあるか */
+.md .vreg{font-size:12px;line-height:1.45;color:var(--mute);text-align:left;margin:-2px 0 2px}
+.md .vreg.ok{color:var(--ok)}
+.md .vreg.new{color:var(--t-amber,#b45309)}
+.md .vreg .linkbtn{font-size:12px;margin-left:4px}
+.md .vreg-pick{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-start}
+.md .vreg-pick button{font-size:13px;padding:5px 10px;border-color:var(--acc);color:var(--acc)}
