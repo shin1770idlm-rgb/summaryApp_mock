@@ -1,6 +1,7 @@
 "use client";
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import Icon, { type IconName } from "./Icon";
+import Loading from "./ui/Loading";
 
 export type Role = "admin" | "manager" | "staff";
 export const ROLE_LABEL: Record<Role, string> = { admin: "本部", manager: "店長", staff: "スタッフ" };
@@ -30,7 +31,7 @@ export default function StoreShell({ id, title, children }: { id: string; title:
       })
       .catch(() => setInfo(null));
   }, [id]);
-  if (info === undefined) return <main><h1>{title}</h1><p className="sub">読み込み中…</p></main>;
+  if (info === undefined) return <main><h1>{title}</h1><Loading /></main>;
   if (info === null) {
     return (
       <main>
@@ -57,8 +58,11 @@ export const STORE_PAGES: { k: "daily" | "shift" | "inventory" | "haccp" | "vend
 /** 店舗の中のページの上に出す、ページの切り替え（アイコンつきのタブ） */
 export function StoreNav({ id, role, current }: { id: string; role: Role; current: "daily" | "shift" | "inventory" | "haccp" | "vendors" | "fl" | "annual" }) {
   const L = STORE_PAGES.filter((p) => !p.mgr || canManage(role));
+  // スマートフォンでは画面の下に固定したメニューになる（globals.css）。今のページが見えるところまで横にずらす
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => { const on = nav.current?.querySelector<HTMLElement>(".on"); if (on && nav.current && nav.current.scrollWidth > nav.current.clientWidth) nav.current.scrollLeft = on.offsetLeft - nav.current.clientWidth / 2 + on.offsetWidth / 2; }, [current]);
   return (
-    <nav className="snav st-nav" aria-label="店舗のページ">
+    <nav className="snav st-nav" aria-label="店舗のページ" ref={nav}>
       {role === "admin" && <a className="st-hq" href="/" title="本部（全体管理）へ戻る"><span>← 本部へ</span></a>}{/* 本部でログイン中だけ */}
       <a className="st-home" href={`/stores/${id}`}><Icon name="home" size={16} /><span>店舗ページ</span></a>
       {L.map((p) => {

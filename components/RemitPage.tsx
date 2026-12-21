@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Dep, depDiff, depState } from "@/lib/remit";
+import Loading from "./ui/Loading";
+import Note from "./ui/Note";
 
 type Store = { id: string; name: string; has: boolean; days: (number | null)[]; closed: boolean[]; dep: Record<number, Dep> };
 type Phase = "loading" | "login" | "error" | "ready";
@@ -116,7 +118,7 @@ export default function RemitPage({ initialMonth }: { initialMonth?: string }) {
         )}
         {msg && <p className="warn">{msg}</p>}
         {phase === "error" && <p className="warn">読み込めませんでした。</p>}
-        {phase === "loading" && <p className="sub">読み込み中…</p>}
+        {phase === "loading" && <Loading />}
         {phase === "ready" && (stores.length === 0 ? <p className="sub">店舗がありません。</p> : <>
           <div className="wrap rmt-wrap">
             <table className="yrtable rmt-table">
@@ -161,10 +163,10 @@ export default function RemitPage({ initialMonth }: { initialMonth?: string }) {
               </tr></tfoot>
             </table>
           </div>
-          <p className="note">
+          <Note>
             送金金額は日計表と同じく 現金売上(税込) − 現金経費計 です（現金売上＝現計＋外売り）。現金売上も現金経費も入っていない日は「–」、店休日は「休」と表示します。マイナスは現金経費が現金売上より多い日です（赤字・「−」付き）。
             金額を押すと入金チェックの画面が開き、実際の入金と一致していれば「一致」、ずれていれば実際の入金金額を入れて保存します（差額＝入金金額 − 送金金額）。✓ は確認済み、≠ は差額あり、⚠ は確認したあとで日計表が変わって送金金額が変わった日です。日付の「全店一致」で、その日の未確認の店舗をまとめて一致にできます。チェックは操作ログに記録します。
-          </p>
+          </Note>
         </>)}
       </section>
 

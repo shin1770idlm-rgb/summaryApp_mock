@@ -16,6 +16,8 @@ import Summary, { Kpi } from "./Summary";
 import { Role, StoreNav, canManage } from "./StoreShell";
 import { notify } from "@/lib/notify";
 import { applyDayShift, dayShiftPlan, parseShift } from "@/lib/ops";
+import Note from "./ui/Note";
+import TodayPanel from "./TodayPanel";
 
 type PersonTarget = { kind: "st" | "pt"; id: number | null };
 
@@ -152,6 +154,7 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
         </div>
       </div>
 
+      <TodayPanel S={S} c={c} onJump={(d) => window.dispatchEvent(new CustomEvent("dt-jump", { detail: d }))} />
       {full && <Settings S={S} update={update} />}{/* 月の設定：画面の上に常に出す（編集はダイアログで） */}
       <Kpi S={S} c={c} />
       {full ? <>
@@ -161,7 +164,7 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
           <button type="button" onClick={() => setPanel("pies")}><Icon name="fl" size={20} /> 円グラフ<small>経費の割合・仕入れの分類別内訳</small></button>
           <button type="button" onClick={() => setPanel("monthly")}><Icon name="tax" size={20} /> 月次の経費<small>月額合計 {yen(monthlyTotal(S.data[S.month]))}円</small></button>
         </div>
-      </> : <p className="note">スタッフとしてログインしています。売上・来客・経費・勤務時間を入力できます（人件費と各種設定は、店長と本部だけが見られます）。</p>}
+      </> : <Note>スタッフとしてログインしています。売上・来客・経費・勤務時間を入力できます（人件費と各種設定は、店長と本部だけが見られます）。</Note>}
 
       <section>
         <h2>日計表</h2>

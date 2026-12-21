@@ -2,6 +2,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { yen } from "@/lib/logic";
 import { TgCell, TgStore, diff, shiftMonth, suggest, unitOf } from "@/lib/targets";
+import Loading from "./ui/Loading";
+import Note from "./ui/Note";
 
 type Draft = { s: string; c: string; u: string };
 const ymOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -104,7 +106,7 @@ export default function TargetPanel({ onUnauthorized }: { onUnauthorized: () => 
         各月の「昨年比」は1年前の同じ月との比較（入力途中の月は同じ日数どうし）です。「目安」は 昨年同月 × 前月の昨年比 です。目標は各店舗の「編集」から入力します。
       </p>
       {err && <p className="warn">{err}</p>}
-      {!stores && !err && <p className="sub">読み込み中…</p>}
+      {!stores && !err && <Loading />}
       {msg && <div className="okmsg">{msg}</div>}
       {stores && <>
         {list.length === 0 && <p className="sub">店舗がありません。</p>}
@@ -154,9 +156,9 @@ export default function TargetPanel({ onUnauthorized }: { onUnauthorized: () => 
             );
           })}
         </div>
-        <p className="note">
+        <Note>
           保存した目標は、その店舗の{jm(month)}の日計表（月の設定・日割り目標・達成率）、シフト表の目標売上、ダッシュボードに使われます。店舗の日計表の「月の設定」から変えた場合も同じ目標が変わります。保存は操作ログに記録します。
-        </p>
+        </Note>
       </>}
 
       {edit && es && eg && (
@@ -171,7 +173,7 @@ export default function TargetPanel({ onUnauthorized }: { onUnauthorized: () => 
                 ))}
               </tbody>
             </table>
-            {eg.basis && <p className="note">目安：{eg.basis}</p>}
+            {eg.basis && <Note>目安：{eg.basis}</Note>}
             <div className="tg-form">
               {([["s", "売上目標（税抜）", "円", ets, es.ly?.sales ?? NaN], ["c", "来客目標", "人", etc, es.ly?.cust ?? NaN], ["u", "客単価目標（税抜）", "円", etu, unitOf(es.ly)]] as const).map(([k, label, u, v, lyv]) => (
                 <label key={k}>
@@ -181,8 +183,8 @@ export default function TargetPanel({ onUnauthorized }: { onUnauthorized: () => 
                 </label>
               ))}
             </div>
-            {Number.isFinite(ets) && Number.isFinite(etc) && etc > 0 && Number.isFinite(etu) && Math.abs(ets / etc - etu) >= etu * 0.01 && <p className="note">売上 ÷ 来客 は {yen(ets / etc)}円で、客単価の目標（{yen(etu)}円）と違います。</p>}
-            <p className="note">売上・来客を入力すると、客単価は 売上 ÷ 来客 に自動で合わせます（そのあと客単価だけ直すこともできます）。</p>
+            {Number.isFinite(ets) && Number.isFinite(etc) && etc > 0 && Number.isFinite(etu) && Math.abs(ets / etc - etu) >= etu * 0.01 && <Note>売上 ÷ 来客 は {yen(ets / etc)}円で、客単価の目標（{yen(etu)}円）と違います。</Note>}
+            <Note>売上・来客を入力すると、客単価は 売上 ÷ 来客 に自動で合わせます（そのあと客単価だけ直すこともできます）。</Note>
             {emsg && <p className="warn">{emsg}</p>}
             <div className="tools">
               <button onClick={() => setEdit({ ...edit, d: { s: String(eg.sales), c: String(eg.cust), u: String(eg.unit) } })} disabled={busy || !Number.isFinite(eg.sales)}>目安を入れる</button>

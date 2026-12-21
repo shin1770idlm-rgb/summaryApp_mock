@@ -8,6 +8,9 @@ import TargetPanel from "./TargetPanel";
 import StoreSettingsPanel, { CompanyInput, FiscalSelect, TYPE_LABEL, companyNames, type StoreType } from "./StoreSettingsPanel";
 import { DEFAULT_FISCAL_END, fiscalLabel, normCompany } from "@/lib/fiscal";
 import Icon, { type IconName } from "./Icon";
+import Loading from "./ui/Loading";
+import Note from "./ui/Note";
+import Empty from "./ui/Empty";
 
 type Tab = "dash" | "annual" | "target" | "stores" | "settings" | "export" | "import";
 /** 全体管理画面のタブ（この画面の中で切り替える） */
@@ -146,7 +149,7 @@ export default function AdminPage() {
     await load();
   }
 
-  if (phase === "loading") return <main><h1>本部（全体管理）</h1><p className="sub">読み込み中…</p></main>;
+  if (phase === "loading") return <main><h1>本部（全体管理）</h1><Loading /></main>;
   if (phase === "error") return <main><h1>本部（全体管理）</h1><p className="warn big">{msg}</p></main>;
   if (phase === "login") {
     return (
@@ -199,7 +202,7 @@ export default function AdminPage() {
           <button className="primary st-addbtn" onClick={() => { setAdding(true); setAdded(""); setWarn(""); }}>＋ 店舗を追加</button>
         </div>
         {added && <div className="okmsg">{added}</div>}
-        {stores.length === 0 && <p className="sub">まだ店舗がありません。「＋ 店舗を追加」から追加してください。</p>}
+        {stores.length === 0 && <Empty icon="store" title="まだ店舗がありません">「＋ 店舗を追加」から追加してください。</Empty>}
         {stores.length > 0 && !shownStores.length && <p className="sub">表示中の店舗はありません。「非表示店舗を表示」で、非表示にした店舗を見られます。</p>}
         <div className="stores">
           {shownStores.map((s) => (
@@ -257,7 +260,7 @@ export default function AdminPage() {
             </div>
             {warn && <div className="warn">{warn}</div>}
             <div className="tools"><button onClick={closeAdd} disabled={busy}>キャンセル</button><button className="primary" disabled={busy} onClick={() => void add()}>追加</button></div>
-            <p className="note">店舗IDは店舗のURL（/stores/店舗ID）にも使い、あとから変えられません。運営会社は登録済みの会社名が候補に出ます（同じ会社は同じ名前で）。運営会社・決算月は、あとから「全店舗設定」で変えられます。決算月はこの店舗の年間一覧の始まり（決算月の翌月から12か月）になります。追加すると、店舗管理画面のログイン情報が本部の「業者・パスワード」のパスワード管理に自動で登録されます。</p>
+            <Note>店舗IDは店舗のURL（/stores/店舗ID）にも使い、あとから変えられません。運営会社は登録済みの会社名が候補に出ます（同じ会社は同じ名前で）。運営会社・決算月は、あとから「全店舗設定」で変えられます。決算月はこの店舗の年間一覧の始まり（決算月の翌月から12か月）になります。追加すると、店舗管理画面のログイン情報が本部の「業者・パスワード」のパスワード管理に自動で登録されます。</Note>
           </div>
         </div>
       )}

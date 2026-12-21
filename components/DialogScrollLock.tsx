@@ -5,7 +5,7 @@ import { useEffect } from "react";
 const OVERLAY = ".ov, .emp-back, .sx .back";
 
 /**
- * ダイアログを開いている間は、後ろの画面がスクロールしないようにする（全画面共通）。
+ * ダイアログを開いている間は、後ろの画面がスクロールしないようにする（全画面共通）。Esc キーで手前のダイアログを閉じる。
  * ダイアログの中を下までスクロールしても後ろの画面は動かず、閉じると元の位置に戻る。
  * iPhone の Safari でも止まるよう、body を固定して今のスクロール位置を保つ
  */
@@ -28,10 +28,20 @@ export default function DialogScrollLock() {
       window.scrollTo(0, y);
     };
     const check = () => { raf = 0; if (document.querySelector(OVERLAY)) lock(); else unlock(); };
+    // Esc で、いちばん手前のダイアログを閉じる（背景を押したのと同じ。各ダイアログの「閉じる前の確認」もそのまま効く）。
+    // ダイアログ側で Esc を受けて閉じた場合は、少し待って残っているときだけ押す（二重に閉じない）
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing) return;
+      const all = document.querySelectorAll<HTMLElement>(OVERLAY);
+      const top = all[all.length - 1];
+      if (!top) return;
+      setTimeout(() => { if (top.isConnected) top.dispatchEvent(new MouseEvent("click", { bubbles: true })); }, 0);
+    };
+    window.addEventListener("keydown", onKey);
     const mo = new MutationObserver(() => { if (!raf) raf = requestAnimationFrame(check); });
     mo.observe(b, { childList: true, subtree: true });
     check();
-    return () => { mo.disconnect(); if (raf) cancelAnimationFrame(raf); unlock(); };
+    return () => { window.removeEventListener("keydown", onKey); mo.disconnect(); if (raf) cancelAnimationFrame(raf); unlock(); };
   }, []);
   return null;
 }

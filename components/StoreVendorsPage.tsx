@@ -4,6 +4,8 @@ import { telHref } from "@/lib/vendors";
 import { AlertBar } from "./NumInput";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
 import VaultPanel from "./VaultPanel";
+import Loading from "./ui/Loading";
+import Empty from "./ui/Empty";
 
 type Vendor = { id: string; name: string; contact: string; phone: string; note: string };
 const norm = (s: string) => s.normalize("NFKC").toLowerCase();
@@ -27,8 +29,8 @@ function Vendors({ id }: { id: string }) {
       <h2>業者一覧{list ? `（${list.length}件）` : ""}</h2>
       <p className="sub">本部の「業者一覧」で登録された業者です。追加・変更は本部が行います。</p>
       {err && <p className="warn">{err}</p>}
-      {!list && !err && <p className="sub">読み込み中…</p>}
-      {list && list.length === 0 && <p className="sub">業者はまだ登録されていません。</p>}
+      {!list && !err && <Loading />}
+      {list && list.length === 0 && <Empty icon="list" title="業者はまだ登録されていません" />}
       {list && list.length > 0 && <>
         <div className="acc-bar">
           <label className="inline">検索<input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="業者名・担当者・電話番号・備考" /></label>

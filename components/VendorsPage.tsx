@@ -3,6 +3,9 @@ import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "r
 import { VENDOR_LIMITS, VendorRec, telHref } from "@/lib/vendors";
 import { AlertBar } from "./NumInput";
 import VaultPanel from "./VaultPanel";
+import Loading from "./ui/Loading";
+import Note from "./ui/Note";
+import Empty from "./ui/Empty";
 
 type Phase = "loading" | "login" | "ready" | "error";
 type Form = { name: string; contact: string; phone: string; note: string };
@@ -107,7 +110,7 @@ export default function VendorsPage() {
   }, [list, q]);
 
   const head = <div className="top"><h1>業者・パスワード</h1><a className="btnlink" href="/">← 本部（全体管理）へ</a></div>;
-  if (phase === "loading") return <main>{head}<p className="sub">読み込み中…</p></main>;
+  if (phase === "loading") return <main>{head}<Loading /></main>;
   if (phase === "error") return <main>{head}<p className="warn big">サーバーに接続できません。</p></main>;
   if (phase === "login") return <main><h1>業者一覧</h1><p className="sub">このページは本部だけが使えます。本部（全体管理）で管理者コードを入れてログインしてください。</p><p><a className="btnlink primary" href="/">本部（全体管理）へ</a></p></main>;
 
@@ -118,7 +121,7 @@ export default function VendorsPage() {
       {msg && !adding && <p className={msg.bad ? "warn" : "okmsg"}>{msg.t}</p>}
       <section>
         <div className="vd-head"><h2>業者（{list.length}件）</h2><button className="primary" onClick={() => openAdd()}>＋ 業者を追加</button></div>
-        {list.length === 0 ? <p className="sub">業者がまだ登録されていません。「＋ 業者を追加」から登録してください。</p> : <>
+        {list.length === 0 ? <Empty icon="list" title="業者がまだ登録されていません">「＋ 業者を追加」から登録してください。</Empty> : <>
           <div className="acc-bar">
             <label className="inline">検索<input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="業者名・担当者・電話番号・備考" /></label>
             <span className="sub">{q ? `${view.length}件（全 ${list.length}件）` : `${list.length}件`}</span>
@@ -155,7 +158,7 @@ export default function VendorsPage() {
             {showSug && <div className="vd-chips">{suggest.map((n) => <button key={n} onClick={() => pick(n)} title="この業者名で追加のダイアログを開く">＋ {n}</button>)}</div>}
           </div>
         )}
-        <p className="note">電話番号を押すと、スマートフォンでは電話をかけられます。</p>
+        <Note>電話番号を押すと、スマートフォンでは電話をかけられます。</Note>
       </section>
 
       {adding && (
@@ -165,7 +168,7 @@ export default function VendorsPage() {
             <Fields idp="vd-add" f={form} set={(f) => { setForm(f); setErrs({}); }} errs={errs} onEnter={add} />
             {msg?.bad && <div className="warn">{msg.t}</div>}
             <div className="tools"><button onClick={closeAdd} disabled={busy}>キャンセル</button><button className="primary" disabled={busy} onClick={add}>追加</button></div>
-            <p className="note">業者名は、全角・半角や「株式会社」の有無の違いを同じとみなし、同じ業者は2つ登録できません。電話番号は全角で入れても半角にそろえます。</p>
+            <Note>業者名は、全角・半角や「株式会社」の有無の違いを同じとみなし、同じ業者は2つ登録できません。電話番号は全角で入れても半角にそろえます。</Note>
           </div>
         </div>
       )}

@@ -2,6 +2,8 @@
 import { useMemo, useState } from "react";
 import { AccRow, CreditRow, MONTH_RE, pendingCredit, pendingMonthly } from "@/lib/accounting";
 import { AmountInput, rk, thisMonth, useAccounting, yen } from "./AccParts";
+import Loading from "./ui/Loading";
+import Note from "./ui/Note";
 
 type Item = { kind: "amount"; r: AccRow } | { kind: "invoice"; r: CreditRow };
 const KIND = { amount: "月次の経費", invoice: "掛け払い" } as const;
@@ -37,7 +39,7 @@ export default function AccountingPendingPage({ initialMonth }: { initialMonth?:
       <div className="topbtns"><a className="btnlink" href="/admin/accounting">← 経理管理へ</a><a className="btnlink" href="/">本部（全体管理）へ</a></div>
     </div>
   );
-  if (phase === "loading") return <main>{head}<p className="sub">読み込み中…</p></main>;
+  if (phase === "loading") return <main>{head}<Loading /></main>;
   if (phase === "error") return <main>{head}<p className="warn big">サーバーに接続できません。</p></main>;
   if (phase === "login") return <main><h1>経理管理　未入力一覧</h1><p className="sub">このページは本部だけが使えます。本部（全体管理）で管理者コードを入れてログインしてください。</p><p><a className="btnlink primary" href="/">本部のログインへ</a></p></main>;
 
@@ -99,7 +101,7 @@ export default function AccountingPendingPage({ initialMonth }: { initialMonth?:
         </section>
       ))}
       <section>
-        <p className="note">この一覧には、金額も「請求なし」も入っていない取引先を、店舗ごとに出しています。その場で金額を入れるか「請求なし」を押すと「入力済み」になり、「最新の状態に更新」を押すと一覧から消えます。月次の経費の金額は日計表の月額に入り、掛け払いの金額は請求書の金額として差異の確認に使います（経理管理の「掛け払いの照合」タブ）。</p>
+        <Note>この一覧には、金額も「請求なし」も入っていない取引先を、店舗ごとに出しています。その場で金額を入れるか「請求なし」を押すと「入力済み」になり、「最新の状態に更新」を押すと一覧から消えます。月次の経費の金額は日計表の月額に入り、掛け払いの金額は請求書の金額として差異の確認に使います（経理管理の「掛け払いの照合」タブ）。</Note>
       </section>
     </main>
   );

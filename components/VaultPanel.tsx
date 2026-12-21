@@ -4,6 +4,8 @@ import { REVEAL_MS, UNLOCK_TTL, VAULT_LIMITS, VaultPublic, genPassword, safeUrl 
 import { telHref } from "@/lib/vendors";
 import { notify } from "@/lib/notify";
 import { copyText, storeUrl } from "./StoreSettingsPanel";
+import Note from "./ui/Note";
+import Empty from "./ui/Empty";
 
 /**
  * パスワード管理の画面（店舗と本部で共通）。
@@ -283,7 +285,7 @@ export default function VaultPanel({ base, hq = false }: { base: string; hq?: bo
             <button className="primary" disabled={busy || !pw}>ロック解除</button>
           </form>
           {uErr && <p className="warn">{uErr}</p>}
-          <p className="note">{hq ? "本部で登録したものは、店舗には表示されません。" : "スタッフには表示されません。"}表示・コピー・変更はすべて操作ログに記録されます。</p>
+          <Note>{hq ? "本部で登録したものは、店舗には表示されません。" : "スタッフには表示されません。"}表示・コピー・変更はすべて操作ログに記録されます。</Note>
         </div>
       ) : <>
         {!dataKey && <p className="warn">環境変数 DATA_KEY が設定されていないため、SESSION_SECRET から作った鍵で暗号化しています。DATA_KEY（32文字以上）の設定をおすすめします（README の「環境変数」）。</p>}
@@ -308,7 +310,7 @@ export default function VaultPanel({ base, hq = false }: { base: string; hq?: bo
               <div className="vd-btns"><button onClick={() => { setAdding(false); setForm(EMPTY); }}>キャンセル</button><button className="primary" disabled={busy} onClick={add}>追加</button></div>
             </div>
           )}
-          {list.length === 0 && !adding && <p className="sub">まだ登録されていません。「＋ 追加」から登録してください。</p>}
+          {list.length === 0 && !adding && <Empty icon="list" title="まだ登録されていません">「＋ 追加」から登録してください。</Empty>}
           {list.length > 0 && !view.length && <p className="sub">「{q}」に当てはまるものはありません。</p>}
           <div className="pv-list">
             {view.map((e) => edit?.eid === e.id ? (
@@ -349,7 +351,7 @@ export default function VaultPanel({ base, hq = false }: { base: string; hq?: bo
           ))}
           {!gview.length && <p className="sub">店舗がありません。</p>}
         </>}
-        <p className="note">パスワードは表示してから30秒で隠れます（ほかのタブに切り替えたときも隠れます）。コピーしたパスワードは30秒後にクリップボードから消します（ブラウザが許す場合）。共用の端末では、使い終わったら「今すぐロック」を押してください。</p>
+        <Note>パスワードは表示してから30秒で隠れます（ほかのタブに切り替えたときも隠れます）。コピーしたパスワードは30秒後にクリップボードから消します（ブラウザが許す場合）。共用の端末では、使い終わったら「今すぐロック」を押してください。</Note>
       </>}
     </section>
   );

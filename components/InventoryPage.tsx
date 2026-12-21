@@ -9,6 +9,9 @@ import IngRegisterDialog, { AddOpt } from "./IngRegisterDialog";
 import { notify } from "@/lib/notify";
 import NumInput, { AlertBar } from "./NumInput";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
+import Loading from "./ui/Loading";
+import Note from "./ui/Note";
+import Empty from "./ui/Empty";
 
 const today = () => { const n = new Date(); return { month: `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`, day: n.getDate() }; };
 const fmtDate = (date: string) => { const [, m, d] = date.split("-"); return `${+m}/${+d}`; };
@@ -109,6 +112,16 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
 
   /* ----- 棚卸の入力 ----- */
   const counts = S.data[S.month]?.stock?.counts[countDay] ?? {};
+  // 入力の画面：名前で探す・まだ数えていない品目だけ出す（並べ替え中は全部出す）
+  const [sq, setSq] = useState("");
+  // 「まだの品目だけ」：押したときにまだだった品目を覚えておく（入力した品目が、打っている途中で消えないように）
+  const [leftIds, setLeftIds] = useState<Set<number> | null>(null);
+  const onlyLeft = leftIds !== null;
+  const setOnlyLeft = (on: boolean) => setLeftIds(on ? new Set(items.filter((it) => counts[it.id] === undefined).map((it) => it.id)) : null);
+  const nq = sq.trim().normalize("NFKC").toLowerCase();
+  const vis = items.filter((it) => (!nq || `${it.n} ${it.vendor} ${itemCat(it)}`.normalize("NFKC").toLowerCase().includes(nq)) && (!leftIds || leftIds.has(it.id)));
+  const doneN = items.filter((it) => counts[it.id] !== undefined).length;
+  const step = (iid: number, cur: unknown, d: number) => setCount(iid, String(Math.max(0, Math.round(((+(cur as number) || 0) + d) * 100) / 100)));
   const setCount = (iid: number, v: string) =>
     update((d) => {
       const C = d.data[d.month].stock!.counts;
@@ -219,15 +232,23 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
               </span>
             ))}</div>}
           </div>
-          {custom && arrange && <p className="note arr-note"><span className="arr-h">◀ ▶ で1つ前・1つ後へ、「⇤先頭」「末尾⇥」で端へ</span><span className="arr-v">▲ ▼ で1つ上・1つ下へ、「⤒先頭」「⤓末尾」で端へ</span>動かせます。パソコンでは品目を押したまま動かして（ドラッグして）入れ替えることもできます。並べ替えた順番はすぐ保存され、この店舗の全員の棚卸と、本部の棚卸表（PDF）に使われます。</p>}
+          {custom && arrange && <Note className="arr-note"><span className="arr-h">◀ ▶ で1つ前・1つ後へ、「⇤先頭」「末尾⇥」で端へ</span><span className="arr-v">▲ ▼ で1つ上・1つ下へ、「⤒先頭」「⤓末尾」で端へ</span>動かせます。パソコンでは品目を押したまま動かして（ドラッグして）入れ替えることもできます。並べ替えた順番はすぐ保存され、この店舗の全員の棚卸と、本部の棚卸表（PDF）に使われます。</Note>}
           {!custom && sortKeys[0] !== "name" && groups.length > 1 && (
             <nav className="stjump" aria-label="分類へ移る">
               {groups.map((g, i) => <button key={g} type="button" onClick={() => document.getElementById("stg-" + i)?.scrollIntoView({ behavior: "smooth", block: "start" })}>{g}</button>)}
             </nav>
           )}
-          <div className={"stgrid" + (custom && arrange ? " arranging" : "")} onKeyDown={onGridKey}>{items.map((it, idx) => { const prev = lastCount(S, it.id, here); const v = counts[it.id];
-            const gk = sortKeys[0], g = groupOf(gk, it), newGroup = !custom && gk !== "name" && (idx === 0 || groupOf(gk, items[idx - 1]) !== g);
-            const ng = newGroup ? items.filter((x) => groupOf(gk, x) === g).length : 0;
+          {!(custom && arrange) && (
+            <div className="st-find">
+              <input type="search" value={sq} onChange={(e) => setSq(e.target.value)} placeholder="品目名・業者で探す" aria-label="品目を探す" />
+              <label className="inline st-left"><input type="checkbox" checked={onlyLeft} onChange={(e) => setOnlyLeft(e.target.checked)} />まだの品目だけ</label>
+              <div className="st-prog" title="この棚卸の日に数量を入れた品目"><div className="tp-bar"><i style={{ width: `${items.length ? (doneN / items.length) * 100 : 0}%` }} /></div><span>{doneN} / {items.length}品目{doneN === items.length && items.length ? " ✓" : ""}</span></div>
+            </div>
+          )}
+          {!(custom && arrange) && vis.length === 0 && <p className="sub">{onlyLeft && !nq ? "✓ この棚卸の日は、すべての品目を入力済みです。" : "当てはまる品目はありません。"}</p>}
+          <div className={"stgrid" + (custom && arrange ? " arranging" : "")} onKeyDown={onGridKey}>{(custom && arrange ? items : vis).map((it, idx, list) => { const prev = lastCount(S, it.id, here); const v = counts[it.id];
+            const gk = sortKeys[0], g = groupOf(gk, it), newGroup = !custom && gk !== "name" && (idx === 0 || groupOf(gk, list[idx - 1]) !== g);
+            const ng = newGroup ? list.filter((x) => groupOf(gk, x) === g).length : 0;
             return [newGroup && <div key={"g" + it.id} id={"stg-" + groups.indexOf(g)} className="stgh">{g}<span>{ng}品目</span></div>, (
             <div key={it.id} className={"stc" + (v !== undefined ? " done" : "") + (dragId === it.id ? " dragging" : "")}
               draggable={custom && arrange} onDragStart={(e) => { setDragId(it.id); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => setDragId(null)}
@@ -248,7 +269,9 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
                 <div className="stm sub2">{[itemCat(it), it.st, it.vendor].filter(Boolean).join("・")}</div>
               </div>
               <div className="stq">
-                <NumInput className="qin" mode="sum" enterKeyHint="next" label={`${it.n}の数量`} value={v as number | undefined} onChange={(x) => setCount(it.id, x)} /><span className="u">{it.unit}</span>
+                <button type="button" className="stp" aria-label={`${it.n}を1減らす`} tabIndex={-1} onClick={() => step(it.id, v, -1)} disabled={!(+(v as number) > 0)}>−</button>
+                <NumInput className="qin" mode="sum" enterKeyHint="next" label={`${it.n}の数量`} value={v as number | undefined} onChange={(x) => setCount(it.id, x)} />
+                <button type="button" className="stp" aria-label={`${it.n}を1増やす`} tabIndex={-1} onClick={() => step(it.id, v, 1)}>＋</button><span className="u">{it.unit}</span>
                 {full && <div className="amt">{v !== undefined ? yen((+v || 0) * it.price) + "円" : ""}</div>}
               </div>
             </div>
@@ -256,13 +279,13 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
           {full && dv.n > 0 && (
             <div className="sttot">{mo}月{countDay}日の棚卸金額（{dv.n}品目）{ITEM_CATS.filter((k) => dv.byCat[k]).map((k) => `　${k} ${yen(dv.byCat[k])}円`).join("")}　<b>合計 {yen(dv.total)}円</b></div>
           )}
-          <p className="note">数えていない品目は空のままにしてください。月末の棚卸を入れると、下の「棚卸を反映した原価」が計算されます。</p>
+          <Note>数えていない品目は空のままにしてください。月末の棚卸を入れると、下の「棚卸を反映した原価」が計算されます。</Note>
           {countDays.length > 0 && (
-            <p className="note">この月の棚卸：{countDays.map((d) => (
+            <Note>この月の棚卸：{countDays.map((d) => (
               <button key={d} className={"linkbtn" + (d === countDay ? " on" : "")} onClick={() => setCountDay(d)}>
                 {mo}/{d}{full ? `（${yen(dayValue(S, S.month, d).total)}円）` : ""}
               </button>
-            ))}</p>
+            ))}</Note>
           )}
         </section>
       )}
@@ -278,7 +301,7 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
               <div className={"sv " + (ac.ok && Number.isFinite(ac.rate) ? (ac.rate * 100 <= S.foodT ? "ok" : "ng") : "")}>{ac.ok ? pct(ac.rate) : "–"}</div>
               <div className="ss">原価 {ac.ok ? yen(ac.cost) + "円" : "–"}　／　日計表の飲食原価率 {pct(c.t.as ? c.t.food / c.t.as : NaN)}　／　目標 {S.foodT}%</div></div>
           </div>
-          <p className="note">実際の原価 ＝ 月初在庫 ＋ 当月の仕入 − 月末在庫。前月と当月の両方の棚卸があるときに計算します。消耗品は含めません。{Number.isFinite(countValue(S, S.month, false)) && `当月の棚卸金額（消耗品を含む）：${yen(countValue(S, S.month, false))}円`}</p>
+          <Note>実際の原価 ＝ 月初在庫 ＋ 当月の仕入 − 月末在庫。前月と当月の両方の棚卸があるときに計算します。消耗品は含めません。{Number.isFinite(countValue(S, S.month, false)) && `当月の棚卸金額（消耗品を含む）：${yen(countValue(S, S.month, false))}円`}</Note>
         </section>
       )}
 
@@ -319,7 +342,7 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
           <div className="tools"><button className="primary" onClick={() => setIshow(!ishow)}>{ishow ? "食材管理からの追加を閉じる" : "＋ 食材管理から追加"}</button><button onClick={addItem}>＋ 品目を手入力で追加</button></div>
           {ishow && (
             <div className="ingpick">
-              {ings === null ? <p className="sub">食材管理の一覧を読み込み中…</p> : ings.length === 0 ? <p className="sub">食材管理に食材がまだありません。本部の「食材管理」で登録してください。</p> : (<>
+              {ings === null ? <Loading label="食材管理の一覧を読み込み中…" /> : ings.length === 0 ? <Empty icon="list" title="食材管理に食材がまだありません">本部の「食材管理」で登録してください。</Empty> : (<>
                 <div className="acc-bar">
                   <label className="inline">検索<input type="text" value={iq} onChange={(e) => setIq(e.target.value)} placeholder="商品名・業者名" /></label>
                   <label className="inline">数え方<select value={ib} onChange={(e) => setIb(e.target.value as Basis)}><option value="order">発注単位（納品価格で計算）</option><option value="use">使用単位（使用単位あたりの価格で計算）</option></select></label>
@@ -341,7 +364,7 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
               </>)}
             </div>
           )}
-          <p className="note">食材管理にない食材は、画面上部の「＋ 食材を登録」で商品名・業者・分類・保存方法を入れて登録できます（金額・発注単位・使用単位は分かれば入力。未入力のときは本部が入力し、それまで棚卸の金額は0円で計算します）。単価は棚卸金額の計算に使います。食材管理から追加した品目は、名前・単位・取引先・単価が食材管理と連動します（食材管理で単価を変えると、棚卸金額もその単価で計算されます）。「発注単位」で数えると納品価格、「使用単位」で数えると使用単位あたりの価格で計算します。手入力の品目は、ここで単価を入力してください。</p>
+          <Note>食材管理にない食材は、画面上部の「＋ 食材を登録」で商品名・業者・分類・保存方法を入れて登録できます（金額・発注単位・使用単位は分かれば入力。未入力のときは本部が入力し、それまで棚卸の金額は0円で計算します）。単価は棚卸金額の計算に使います。食材管理から追加した品目は、名前・単位・取引先・単価が食材管理と連動します（食材管理で単価を変えると、棚卸金額もその単価で計算されます）。「発注単位」で数えると納品価格、「使用単位」で数えると使用単位あたりの価格で計算します。手入力の品目は、ここで単価を入力してください。</Note>
           </>)}
         </section>
       )}

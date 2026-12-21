@@ -4,6 +4,8 @@ import AccCellDialog, { CellTarget } from "./AccCellDialog";
 import { useEffect, useMemo, useState } from "react";
 import { type AccRow, type CreditRow, ACC_CATS, CASH_CATS, CREDIT_CATS, PAY, cashDiff, cashState, creditDiff, creditState, needsPm, pendingCash, pendingCredit, pendingMonthly } from "@/lib/accounting";
 import { AmountInput, Diff, ERR, rk, thisMonth, useAccounting, yen } from "./AccParts";
+import Loading from "./ui/Loading";
+import Note from "./ui/Note";
 
 const STATE = creditState;
 /** 照合の結果：一致は自動で ✓（緑）、差異ありは赤、未入力は灰色 */
@@ -129,7 +131,7 @@ export default function AccountingPage({ initialMonth, initialTab }: { initialMo
     <a className="btnlink" href="/admin/accounting/trend">取引先別推移</a>
     <a className="btnlink" href={`/admin/accounting/remit?month=${month}`}>送金一覧</a>
     <a className="btnlink" href="/">← 本部（全体管理）へ</a></div></div>;
-  if (phase === "loading") return <main>{head}<p className="sub">読み込み中…</p></main>;
+  if (phase === "loading") return <main>{head}<Loading /></main>;
   if (phase === "error") return <main>{head}<p className="warn big">サーバーに接続できません。</p></main>;
   if (phase === "login") return <main><h1>経理管理</h1><p className="sub">このページは本部だけが使えます。本部（全体管理）で管理者コードを入れてログインしてください。</p><p><a className="btnlink primary" href="/">本部のログインへ</a></p></main>;
 
@@ -176,7 +178,7 @@ export default function AccountingPage({ initialMonth, initialTab }: { initialMo
             </table>
           </div>
         )}
-        <p className="note">日計表の合計は、各店舗の日計表に日々入力された、その支払先の現金の支払いの月合計です。経理が領収書などから算出した金額を入力すると（Enter で保存して次の行へ移ります）、差異（経理の金額 − 日計表）を出し、<b>一致していれば自動で ✓ が付きます</b>。差異がある場合は、店舗の日計表の入力漏れ・入力ミスか、領収書を確認してください。日計表に支払いがなく、経理の金額も入れていない支払先は「支払いなし」で、照合の対象外です。経理の金額を入れても、日計表の金額や計算は変わりません。</p>
+        <Note>日計表の合計は、各店舗の日計表に日々入力された、その支払先の現金の支払いの月合計です。経理が領収書などから算出した金額を入力すると（Enter で保存して次の行へ移ります）、差異（経理の金額 − 日計表）を出し、<b>一致していれば自動で ✓ が付きます</b>。差異がある場合は、店舗の日計表の入力漏れ・入力ミスか、領収書を確認してください。日計表に支払いがなく、経理の金額も入れていない支払先は「支払いなし」で、照合の対象外です。経理の金額を入れても、日計表の金額や計算は変わりません。</Note>
       </section>
       </> : tab === "credit" ? <>
       <section>
@@ -214,7 +216,7 @@ export default function AccountingPage({ initialMonth, initialTab }: { initialMo
             </table>
           </div>
         )}
-        <p className="note">日計表の合計は、各店舗の日計表に日々入力された、その取引先の金額の月合計です（日計表に入力した金額のまま）。請求書の金額を入力すると（Enter で保存して次の行へ移ります）、差異（請求書 − 日計表）を出し、<b>一致していれば自動で ✓ が付きます</b>。請求書が来ない月は「請求なし」を押してください（請求書0円として比べるため、日計表に金額があれば差異になります）。差異がある場合は、店舗の日計表の入力漏れ・入力ミスか、請求書の内容を確認してください。請求書の金額を入れても、日計表の金額や計算は変わりません。</p>
+        <Note>日計表の合計は、各店舗の日計表に日々入力された、その取引先の金額の月合計です（日計表に入力した金額のまま）。請求書の金額を入力すると（Enter で保存して次の行へ移ります）、差異（請求書 − 日計表）を出し、<b>一致していれば自動で ✓ が付きます</b>。請求書が来ない月は「請求なし」を押してください（請求書0円として比べるため、日計表に金額があれば差異になります）。差異がある場合は、店舗の日計表の入力漏れ・入力ミスか、請求書の内容を確認してください。請求書の金額を入れても、日計表の金額や計算は変わりません。</Note>
       </section>
       </> : <>
       <section>
@@ -248,7 +250,7 @@ export default function AccountingPage({ initialMonth, initialTab }: { initialMo
             </table>
           </div>
         )}
-        <p className="note">取引先名を押すと、日計表の日ごとの金額を見ながら入力・確認できるダイアログが開きます（◀ ▶ で前後の月にも移れます）。請求がない月は「請求なし」を押すと、0円として入力済みになります（もう一度押すと取り消し）。金額は、欄を離れるか Enter を押すと保存され（Enter で次の行の入力欄へ移ります。Shift＋Enter で前の行）、各店舗の日計表の「月次の経費（月額）」に入ります（同じデータです）。空にすると未入力に戻ります。日計表を開いている人の画面には、1分ほどで反映されます。</p>
+        <Note>取引先名を押すと、日計表の日ごとの金額を見ながら入力・確認できるダイアログが開きます（◀ ▶ で前後の月にも移れます）。請求がない月は「請求なし」を押すと、0円として入力済みになります（もう一度押すと取り消し）。金額は、欄を離れるか Enter を押すと保存され（Enter で次の行の入力欄へ移ります。Shift＋Enter で前の行）、各店舗の日計表の「月次の経費（月額）」に入ります（同じデータです）。空にすると未入力に戻ります。日計表を開いている人の画面には、1分ほどで反映されます。</Note>
       </section>
 
       {byStore.length > 0 && (
@@ -277,7 +279,7 @@ export default function AccountingPage({ initialMonth, initialTab }: { initialMo
             <SimilarWarn what="取引先（この店舗・この月）" names={similarNames} act="登録" onGo={() => void addVendor(true)} onCancel={() => setSimilarNames(null)} />
             {msg?.bad && <div className="warn">{msg.t}</div>}
             <div className="tools"><button onClick={closeV} disabled={busy}>キャンセル</button><button className="primary" disabled={busy || !!similarNames} onClick={() => addVendor(false)}>登録して日計表に反映</button></div>
-            <p className="note">登録した取引先は、選んだ店舗の日計表の「月次の経費（月額）」の、選んだ分類に加わります（対象月：{y}年{+mo}月）。名前の変更・並べ替え・削除は、各店舗の日計表で行います。</p>
+            <Note>登録した取引先は、選んだ店舗の日計表の「月次の経費（月額）」の、選んだ分類に加わります（対象月：{y}年{+mo}月）。名前の変更・並べ替え・削除は、各店舗の日計表で行います。</Note>
           </div>
         </div>
       )}

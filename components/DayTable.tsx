@@ -58,12 +58,35 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
   // iPhone・iPad で入力欄を押したときの自動の拡大は、全画面で止めている（components/ViewportFix.tsx）
   useEffect(() => { setOne((d) => (d == null ? d : Math.min(Math.max(d, 1), last))); }, [last]);
   const shown = one == null ? c.rows : c.rows.filter((r) => r.d === one);
+  /** 今日（表示中の月が今月のときだけ）。今日の列を薄く色付けし、開いたときに今日の列までスクロールする */
+  const todayD = (() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}` === S.month ? n.getDate() : 0; })();
+  const tdc = (r: { d: number; w: number }) => [wk(r.w), r.d === todayD ? "today" : ""].filter(Boolean).join(" ") || undefined;
   const goDay = (d: number) => setOne(Math.min(Math.max(d, 1), last));
   const x = (r: any, k: string) => +r.a[k] || 0; // eslint-disable-line @typescript-eslint/no-explicit-any
   const sumKey = (k: string) => c.rows.reduce((s, r) => s + (+r.a[k] || 0), 0);
 
+  /**
+   * いつもと比べて極端な値か：同じ月のほかの日（0より大きい値が3日以上あるとき）の中央値と比べ、4倍より大きいか、4分の1より小さいとき。
+   * 桁の打ち間違いなどに気づけるように、欄を黄色にして目安を出す（入力は止めない）
+   */
+  const medians = new Map<string, number | null>();
+  const median = (k: string) => {
+    if (medians.has(k)) return medians.get(k)!;
+    const v = c.rows.map((r) => +r.a[k] || 0).filter((n) => n > 0).sort((a, b) => a - b);
+    const m = v.length >= 3 ? v[Math.floor(v.length / 2)] : null;
+    medians.set(k, m);
+    return m;
+  };
+  const oddWarn = (k: string, v: unknown): string | undefined => {
+    if (/^[sp]\d+(st|en)$/.test(k)) return undefined;
+    const n = Number(v), m = median(k);
+    if (!m || !Number.isFinite(n) || n <= 0) return undefined;
+    if (n > m * 4) return `いつもより大きい値です（この月の目安 ${yen(m)}）。桁を確かめてください。`;
+    if (n < m / 4) return `いつもより小さい値です（この月の目安 ${yen(m)}）。桁を確かめてください。`;
+    return undefined;
+  };
   const inp = (r: any, k: string, cls?: string) => ( // eslint-disable-line @typescript-eslint/no-explicit-any
-    <NumInput className={cls} mode={/^[sp]\d+(st|en)$/.test(k) ? "time" : "sum"} value={r.a[k] as number | string | undefined} onChange={(v) => setVal(r.d, k, v)} />
+    <NumInput className={cls} mode={/^[sp]\d+(st|en)$/.test(k) ? "time" : "sum"} value={r.a[k] as number | string | undefined} onChange={(v) => setVal(r.d, k, v)} warn={oddWarn(k, r.a[k])} />
   );
   /** 前半・後半を横に並べた入力欄（pays があれば、その下に給与を出す） */
   const pair = (r: any, k1: string, k2: string, _step?: string, pays?: [number, number]) => ( // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -124,6 +147,29 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
     return boxed(out);
   };
 
+  /**
+   * 前日と同じ勤務にする：前日の社員・アルバイトの開始・終了時間と休憩を、この日のまだ入力していない人にだけ写す（入力済みの人はそのまま）
+   */
+  const copyKeys = (r: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    const prev = c.rows.find((x) => x.d === r.d - 1);
+    if (!prev) return null;
+    const kv: Record<string, string> = {};
+    ([["s", S.staffs], ["p", S.parts]] as const).forEach(([pre, L]) => L.forEach((m) => {
+      const sk = pre + m.id + "st", ek = pre + m.id + "en", bk = pre + m.id + "br";
+      const has = (a: any, k: string) => a[k] !== undefined && a[k] !== ""; // eslint-disable-line @typescript-eslint/no-explicit-any
+      if (has(r.a, sk) || has(r.a, ek) || !has(prev.a, sk) || !has(prev.a, ek)) return;
+      kv[sk] = String(prev.a[sk]); kv[ek] = String(prev.a[ek]);
+      if (has(prev.a, bk) && !has(r.a, bk)) kv[bk] = String(prev.a[bk]);
+    }));
+    return kv;
+  };
+  const copyBtn = (r: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (!setVals || r.d === 1) return null;
+    const kv = copyKeys(r), n = kv ? Object.keys(kv).filter((k) => k.endsWith("st")).length : 0;
+    return <button className="shbtn cpbtn" disabled={!n} title={n ? `${mo}/${r.d - 1} の勤務時間（開始・終了・休憩）を、この日にまだ入力していない ${n}人 に写します` : "写せる勤務がありません（前日が未入力か、この日は入力済み）"}
+      onClick={() => kv && setVals(r.d, kv)}>前日と同じ勤務{n ? `（${n}人）` : ""}</button>;
+  };
+
   /** 社員勤怠・アルバイト勤怠ブロック（給与・時給・人件費の金額は「詳細情報表示」を押したときだけ出す） */
   const labor = (kind: "st" | "pt"): Row[] => {
     const L = kind === "st" ? S.staffs : S.parts, pre = kind === "st" ? "s" : "p";
@@ -135,7 +181,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
             const has = !!shiftDays?.has(r.d);
             return <button className="shbtn" disabled={!has} title={has ? `${mo}/${r.d} のシフトを、社員・アルバイトの開始・終了時間に反映します` : "この日のシフトはありません"} onClick={() => onShift(r.d)}>シフト反映</button>;
           }, tot: "" }
-        : { label: null, l2: "氏名", cell: () => "", tot: "" },
+        : { label: null, l2: "氏名", cell: (r) => (kind === "pt" ? copyBtn(r) : ""), tot: "" }, // アルバイト勤怠の一番上：前日と同じ勤務（社員・アルバイト全員）
       ...L.flatMap((m): Row[] => {
         const q = (kind === "st" ? c.st[m.id] : c.pt[m.id]) as { h: number; cost: number; rest: number; ot?: number; d?: number };
         const sk = pre + m.id + "st", ek = pre + m.id + "en", bkKey = pre + m.id + "br";
@@ -291,7 +337,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
 
   const head = (label: string, cell: (r: any) => ReactNode, isDate = true, cls?: string) => ( // eslint-disable-line @typescript-eslint/no-explicit-any
     <tr className={cls}><th colSpan={3} className={isDate ? "dh" : undefined}>{label}</th>
-      {shown.map((r) => <th key={r.d} className={(isDate ? "dh " : "") + wk(r.w)}>{cell(r)}</th>)}
+      {shown.map((r) => <th key={r.d} className={(isDate ? "dh " : "") + (tdc(r) ?? "")}>{cell(r)}</th>)}
       {one == null && <th className="tot">{label === "日付" ? "月合計" : ""}</th>}</tr>
   );
 
@@ -312,7 +358,49 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
    * Enter で、同じ日の次の入力欄（下の行）へ移る。Shift+Enter で前の入力欄へ。
    * 日本語入力の変換を確定する Enter では動かない
    */
+  // 開いたとき（全日表示）に、今日の列が見えるところまで横にスクロールする
+  useEffect(() => {
+    if (one != null || !todayD) return;
+    const box = botRef.current, th = tblRef.current?.querySelector<HTMLElement>("th.today");
+    if (!box || !th) return;
+    const left = th.offsetLeft - (COL_L1 + COL_L2) - COL_DAY; // 左の固定列のぶんと、前日を1日ぶん見せる
+    box.scrollLeft = Math.max(0, left);
+  }, [one, todayD, S.month]);
+  // 「今日の列へ」（TodayPanel）：その日の列を見せて、最初の入力欄を選ぶ
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<number>).detail;
+      if (one != null) setOne(d);
+      requestAnimationFrame(() => {
+        const box = botRef.current, tbl = tblRef.current;
+        const th = tbl?.querySelector<HTMLElement>(`td[data-d="${d}"]`);
+        if (one == null && box && th) box.scrollLeft = Math.max(0, th.offsetLeft - (COL_L1 + COL_L2) - COL_DAY);
+        tbl?.closest("section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        const first = tbl?.querySelector<HTMLInputElement>(`td[data-d="${d}"] input[type=text]`);
+        setTimeout(() => first?.focus({ preventScroll: true }), 350);
+      });
+    };
+    window.addEventListener("dt-jump", on);
+    return () => window.removeEventListener("dt-jump", on);
+  }, [one]);
+  /** Ctrl（Mac は ⌘）＋ ← → で、同じ行の前の日・次の日の欄へ移る */
+  const onSide = (e: KeyboardEvent<HTMLTableElement>, el: HTMLElement) => {
+    const td = el.closest("td[data-d]") as HTMLElement | null, tbl = tblRef.current;
+    if (!td || !tbl) return false;
+    const sel = "input:not([type=checkbox]), select";
+    const mine = Array.from(td.querySelectorAll<HTMLElement>(sel)).indexOf(el);
+    const d = +td.dataset.d! + (e.key === "ArrowRight" ? 1 : -1);
+    const tr = td.parentElement, ntd = tr?.querySelector<HTMLElement>(`td[data-d="${d}"]`);
+    const next = ntd ? Array.from(ntd.querySelectorAll<HTMLElement>(sel))[Math.max(0, mine)] : null;
+    if (!next) return false;
+    e.preventDefault();
+    next.focus();
+    if (next instanceof HTMLInputElement) next.select();
+    next.scrollIntoView({ block: "nearest", inline: "nearest" });
+    return true;
+  };
   const onEnter = (e: KeyboardEvent<HTMLTableElement>) => {
+    if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && ((e.nativeEvent as globalThis.KeyboardEvent).ctrlKey || (e.nativeEvent as globalThis.KeyboardEvent).metaKey) && one == null) { onSide(e, e.target as HTMLElement); return; }
     if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
     const el = e.target as HTMLElement;
     if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement)) return;
@@ -385,7 +473,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
                   ) : (
                     <th colSpan={3}>{s.label}</th>
                   )}
-                  {shown.map((r) => <td key={r.d} data-d={r.d} className={wk(r.w)}>{s.cell?.(r)}</td>)}
+                  {shown.map((r) => <td key={r.d} data-d={r.d} className={tdc(r)}>{s.cell?.(r)}</td>)}
                   {one == null && <td className="tot">{s.tot}</td>}
                 </tr>
               ),

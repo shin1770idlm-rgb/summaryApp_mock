@@ -1,6 +1,9 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { ALLOWANCE_SUGGEST, AllowanceType, EXTRA_SUGGEST, Employee, PayEdit, PayExtra, PayReg, PayRow, buildPayRows, empAllowances, isCommute, payAllowOf, payDiff, payParts } from "@/lib/employees";
+import Loading from "./ui/Loading";
+import Note from "./ui/Note";
+import Empty from "./ui/Empty";
 
 type StoreRow = { id: string; name: string; hidden: boolean; hasData: boolean; sales: number; foodRate: number; laborRate: number; last: number; days: number };
 type Work = { h: number; ot: number; d: number; otPaid: number; otPay: number; stores: { id: string; h: number }[] };
@@ -143,16 +146,22 @@ export default function PayrollPanel({ list, types, storeName, onUnauthorized, r
           {month !== thisMonth() && <button className="pay-now" onClick={() => go(thisMonth())}>今月</button>}
         </div>
       </div>
-      {data && list.length > 0 && (
+      {data && list.length > 0 && (<>
+        <ol className="pay-steps" aria-label="給与の登録の進み具合">
+          {(["入力・確認", "登録の確認", "登録済み"] as const).map((l, i) => {
+            const at = conf === "confirm" ? 1 : reg && !changed.length ? 2 : 0; // 今いる段階
+            return <li key={l} className={i < at ? "done" : i === at ? "on" : ""} aria-current={i === at ? "step" : undefined}><b>{i < at ? "✓" : i + 1}</b>{l}{i === 0 && reg && changed.length ? <small>（登録後に変更あり）</small> : null}</li>;
+          })}
+        </ol>
         <div className="pay-reg">
           {reg ? <span className={"pay-regst " + (changed.length ? "chg" : "ok")}>{changed.length ? `登録後に変更あり（${changed.length}人）` : "✓ 登録済み"}<small>{fmtAt(reg.at)} 登録・{reg.rows.length}人・{yen(reg.total)}円</small></span>
             : <span className="pay-regst none">この月の給与はまだ登録していません</span>}
           {reg && <button type="button" onClick={() => setConf("view")}>登録した内容を見る</button>}
           <button type="button" className="primary" onClick={() => setConf("confirm")} disabled={busy}>{reg ? "登録し直す" : "この月の給与を登録"}</button>
         </div>
-      )}
+      </>)}
       {regMsg && <p className={regMsg.includes("でき") && !regMsg.includes("登録しました") ? "warn" : "okmsg"}>{regMsg}</p>}
-      {err ? <p className="warn">{err}</p> : !data ? <p className="sub">読み込み中…</p> : list.length === 0 ? <p className="sub">社員がまだ登録されていません。</p> : <>
+      {err ? <p className="warn">{err}</p> : !data ? <Loading /> : list.length === 0 ? <Empty icon="list" title="社員がまだ登録されていません" /> : <>
         <div className="kpis pay-kpis">
           <div className="kpi"><div className="sl">総支給の合計</div><div className="sv">{yen(sum.gross)}円</div><div className="ss">基本給 {yen(sum.base)}円 ＋ 手当 {yen(sum.allow)}円 ＋ 残業代 {yen(sum.ot)}円 ＋ 追加 {sgn(sum.ex)}</div></div>
           <div className="kpi"><div className="sl">残業代の合計</div><div className="sv">{yen(sum.ot)}円</div><div className="ss">追加の支給の合計 {sgn(sum.ex)}</div></div>
@@ -211,11 +220,11 @@ export default function PayrollPanel({ list, types, storeName, onUnauthorized, r
             </article>
           );
         })}</div>
-        <p className="note">
+        <Note>
           勤務時間・出勤日数は、全店舗の日計表の「社員勤怠」で、この社員とつながった行の合計です（勤務時間は休憩を除く。ほかの店舗でも働いたときは「うち…」に内訳を出します）。出勤日数の「/ ◯日」は所定の出勤日数（その月の日数 − 会社設定の社員公休日数）で、超えた日（休日出勤）があるときは橙色で表示します。
           店舗の売上（税抜）・総飲食原価率・人件費率は、在籍店舗のその月の数字で、本部ダッシュボードと同じ計算です（その月の入力済みの日まで）。総飲食原価率・人件費率は、上の会社設定の「給与計算の判定の基準」より高ければ赤、基準以下なら緑で表示します。
           基本給は今登録されている金額です。手当は社員に登録している手当で、「✎ 編集」でその月だけ変えられます（「この月だけ変更」）。残業代は会社設定の勤務形態で計算します：1日の最低勤務時間を超えた時間が残業で、1日の最大残業時間までを、月間の最大残業時間を超えない範囲で、残業時時給を掛けて出します（日計表の人件費と同じ決まり。複数の店舗で働いた日は合わせて判定）。上限を超えた残業は残業代に含めず「上限超え」と表示します。追加の支給（インセンティブ・調整・控除など）と備考はその月だけの内容で、社員ごとに保存します。総支給 ＝ 基本給 ＋ 手当 ＋ 残業代 ＋ 追加の支給。全員の確認が終わったら「この月の給与を登録」を押し、一覧で支給額を確かめて登録すると、その月の給与として保存されます（あとで変えたときは「登録後に変更あり」と出るので、登録し直してください）。
-        </p>
+        </Note>
       </>}
 
       {/* ----- 編集ダイアログ：その月の手当・追加の支給・備考 ----- */}
@@ -263,7 +272,7 @@ export default function PayrollPanel({ list, types, storeName, onUnauthorized, r
               <div className="pay-dsum">基本給 {yen(e.base)}円 ＋ 残業代 {yen(otp)}円 ＋ 交通費 {yen(n(ed.commute))}円 ＋ 手当 {yen(n(ed.allow))}円 ＋ インセンティブ・追加 {sgn(n(ed.lines))} ＝ <b>総支給 {yen(pre)}円</b></div>
               {ed.msg && <div className="warn">{ed.msg}</div>}
               <div className="tools"><button onClick={closeEdit} disabled={busy}>キャンセル</button><button className="primary" disabled={busy} onClick={() => void saveEdit()}>{busy ? "保存中…" : "保存"}</button></div>
-              <p className="note">基本給・残業代は社員給与の登録と日計表の勤怠から計算します。ここで変えた交通費・手当・追加の支給・備考は、この月だけのものです。</p>
+              <Note>基本給・残業代は社員給与の登録と日計表の勤怠から計算します。ここで変えた交通費・手当・追加の支給・備考は、この月だけのものです。</Note>
             </div>
           </div>
         );
@@ -298,7 +307,7 @@ export default function PayrollPanel({ list, types, storeName, onUnauthorized, r
                 ))}</tbody>
                 <tfoot><tr><th className="l" colSpan={3}>合計（{L.length}人）</th><th>{yen(t("base"))}</th><th>{yen(t("otPay"))}</th><th>{m2(pt("commuteTotal"))}</th><th>{m2(pt("allowTotal"))}</th><th>{m2(pt("incentiveTotal"))}</th><th className="b">{yen(tot)}円</th><th /></tr></tfoot>
               </table></div>
-              <p className="note">金額の単位は円です。交通費・手当・インセンティブにマウスを合わせると内訳が出ます。{conf === "confirm" && reg && changed.length > 0 ? "色の付いた行は、前の登録から変わった社員です。" : ""}</p>
+              <Note>金額の単位は円です。交通費・手当・インセンティブにマウスを合わせると内訳が出ます。{conf === "confirm" && reg && changed.length > 0 ? "色の付いた行は、前の登録から変わった社員です。" : ""}</Note>
               <div className="tools">
                 <button onClick={() => setConf(null)} disabled={busy}>{conf === "view" ? "閉じる" : "キャンセル"}</button>
                 {conf === "confirm" && <button className="primary" disabled={busy} onClick={() => void register()}>{busy ? "登録中…" : "この内容で登録"}</button>}

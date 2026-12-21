@@ -3,6 +3,7 @@ import { Noto_Sans_JP } from "next/font/google";
 import "./globals.css";
 import ViewportFix from "@/components/ViewportFix";
 import DialogScrollLock from "@/components/DialogScrollLock";
+import Toaster from "@/components/ui/Toaster";
 
 const noto = Noto_Sans_JP({ weight: ["400", "500", "700"], variable: "--font-noto", preload: false });
 
@@ -20,7 +21,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ja" className={noto.variable} suppressHydrationWarning>
-      <body suppressHydrationWarning><ViewportFix /><DialogScrollLock />{children}</body>
+      <body suppressHydrationWarning><ViewportFix /><DialogScrollLock />{children}<Toaster /></body>
     </html>
   );
 }

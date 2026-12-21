@@ -5,6 +5,7 @@ import { TIMES, WD, iso, isHoliday, lab, members, openPeriod, pkey, range } from
 import StoreShell, { ROLE_LABEL, Role, canManage } from "./StoreShell";
 import Icon from "./Icon";
 import { clearCache } from "./StorePage";
+import Loading from "./ui/Loading";
 
 const ERR: Record<string, string> = {
   closed: "提出期間外です。", bad_time: "時間の形式が正しくありません。", no_staff: "スタッフが見つかりません。",
@@ -64,7 +65,7 @@ function Submit({ id, name, role }: { id: string; name: string; role: Role }) {
       <button className="hq-logout" onClick={logout}><Icon name="logout" size={16} />ログアウト</button>
     </div>
   );
-  if (status === "loading") return <main>{nav}<p className="sub">読み込み中…</p></main>;
+  if (status === "loading") return <main>{nav}<Loading /></main>;
   if (!cur) return <main className="sx">{nav}<h1>{name}　シフト希望の提出</h1><p className="sub">現在、提出できる期間はありません。</p></main>;
   const ds = range(cur.y, cur.m, cur.h);
   const nameOf = M.find((p) => p.key === sid)?.n || "";

@@ -4,6 +4,9 @@ import { pct, yen } from "@/lib/logic";
 import type { StoreKpi } from "@/lib/ops";
 import { HQ_PERIODS, HQ_PERIOD_LABEL, type HqItem } from "@/lib/todo";
 import IngMissingPanel from "./IngMissingPanel";
+import Loading from "./ui/Loading";
+import Note from "./ui/Note";
+import Empty from "./ui/Empty";
 
 type Row = StoreKpi & { id: string; name: string; hasData: boolean };
 const thisMonth = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; };
@@ -76,8 +79,8 @@ export default function Dashboard({ onUnauthorized }: { onUnauthorized: () => vo
         <label className="topmonth">対象月<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></label>
       </div>
       {err && <p className="warn">{err}</p>}
-      {!rows && !err && <p className="sub">読み込み中…</p>}
-      {rows && rows.length === 0 && <p className="sub">店舗がまだありません。「店舗管理」から追加してください。</p>}
+      {!rows && !err && <Loading />}
+      {rows && rows.length === 0 && <Empty icon="store" title="店舗がまだありません">「店舗管理」から追加してください。</Empty>}
       {rows && rows.length > 0 && <>
         <div className="kpis">
           <div className="kpi"><div className="sl">全店売上（税抜）</div><div className="sv">{yen(tot.sales)}円</div>
@@ -106,7 +109,7 @@ export default function Dashboard({ onUnauthorized }: { onUnauthorized: () => vo
               </div>
             ))}
           </div>
-          <p className="note">棒は当月の売上（税抜）、縦の線は月間目標。右の数字は月間目標に対する達成率です。</p>
+          <Note>棒は当月の売上（税抜）、縦の線は月間目標。右の数字は月間目標に対する達成率です。</Note>
         </section>
 
         <section>
@@ -137,7 +140,7 @@ export default function Dashboard({ onUnauthorized }: { onUnauthorized: () => vo
               ))}</tbody>
             </table>
           </div>
-          <p className="note">○は目標を達成、▲は未達です（原価率・人件費率は目標以下で○）。実際の原価率は、前月と当月の棚卸がある店舗だけ表示します（棚卸金額は食材・飲料のみ）。昨年同日比は、昨年同月のデータがある店舗だけ表示します。</p>
+          <Note>○は目標を達成、▲は未達です（原価率・人件費率は目標以下で○）。実際の原価率は、前月と当月の棚卸がある店舗だけ表示します（棚卸金額は食材・飲料のみ）。昨年同日比は、昨年同月のデータがある店舗だけ表示します。</Note>
         </section>
       </>}
     </>

@@ -7,6 +7,7 @@ import { useStore } from "@/lib/useStore";
 import SyncBadge from "./SyncBadge";
 import { AlertBar } from "./NumInput";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
+import Note from "./ui/Note";
 
 
 /** FL確認（店長・本部のみ）：日計表のコストと請求金額のそれぞれで、FL比率を出して比べる */
@@ -99,8 +100,8 @@ function FLView({ id, name, role }: { id: string; name: string; role: Role }) {
             </tbody>
           </table>
         </div>
-        <p className="note">売上は日計表の実績売上（税抜）です。仕入れ・請求金額は、日計表と同じく入力した金額のまま計算します（請求書の金額は、日計表の仕入れと同じ基準で入力してください）。
-          日計表のコストは入力済みの日までの合計、請求金額は月の請求書の金額のため、月の途中では差が出ます。月末・請求書の入力後に比べてください。目標は日計表の「月の設定」の飲食原価率・人件費率の目標です。</p>
+        <Note>売上は日計表の実績売上（税抜）です。仕入れ・請求金額は、日計表と同じく入力した金額のまま計算します（請求書の金額は、日計表の仕入れと同じ基準で入力してください）。
+          日計表のコストは入力済みの日までの合計、請求金額は月の請求書の金額のため、月の途中では差が出ます。月末・請求書の入力後に比べてください。目標は日計表の「月の設定」の飲食原価率・人件費率の目標です。</Note>
       </section>
     </main>
   );

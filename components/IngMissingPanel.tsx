@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { Ingredient, MISSING_KEYS, MISSING_LABEL, ingMissing } from "@/lib/ingredients";
+import Note from "./ui/Note";
 
 /**
  * 金額（納品価格）だけをその場で入力して保存する欄（本部）。全体管理の「未入力のある食材」と食材管理で使う。
@@ -84,7 +85,7 @@ export default function IngMissingPanel({ onUnauthorized }: { onUnauthorized: ()
             </tr>
           ))}</tbody>
         </table></div>
-        {miss.length > SHOW && <p className="note">ほか {miss.length - SHOW}品目。<a href="/admin/ingredients?missing=any">食材管理ですべて見る</a></p>}
+        {miss.length > SHOW && <Note>ほか {miss.length - SHOW}品目。<a href="/admin/ingredients?missing=any">食材管理ですべて見る</a></Note>}
       </>}
     </section>
   );

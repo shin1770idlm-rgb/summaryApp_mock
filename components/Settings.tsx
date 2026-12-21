@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { MonthTarget, State, setMonthTarget, targetsOf } from "@/lib/logic";
 import { FitText } from "./VendorName";
+import Note from "./ui/Note";
 
 type Update = (fn: (d: State) => void) => void;
 
@@ -135,7 +136,7 @@ function SettingsDialog({ S, update, onClose }: { S: State; update: Update; onCl
             </div>
           </fieldset>
         ))}
-        <p className="note">売上・来客・客単価の目標は、この月だけの目標です（本部の「目標設定」と同じ値）。原価率・人件費率の目標と消費税率は、店舗の設定としてすべての月に使います。</p>
+        <Note>売上・来客・客単価の目標は、この月だけの目標です（本部の「目標設定」と同じ値）。原価率・人件費率の目標と消費税率は、店舗の設定としてすべての月に使います。</Note>
         <div className="dr">
           <button type="button" onClick={onClose}>キャンセル</button>
           <button type="button" className="primary" onClick={save}>保存</button>

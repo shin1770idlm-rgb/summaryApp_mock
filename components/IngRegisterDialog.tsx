@@ -4,6 +4,7 @@ import { BASIS_LABEL, Basis, IngRef, STORAGES, UNIT_SUGGEST, calcUnitPrice } fro
 import { findSimilar } from "@/lib/dupcheck";
 import { ITEM_CATS } from "@/lib/ops";
 import SimilarWarn from "./SimilarWarn";
+import Note from "./ui/Note";
 
 type Form = { name: string; vendor: string; cat: string; storage: string; orderUnit: string; price: string; perPack: string; gramsPerPack: string; useUnit: string };
 const EMPTY: Form = { name: "", vendor: "", cat: "", storage: "", orderUnit: "", price: "", perPack: "", gramsPerPack: "", useUnit: "" };
@@ -95,7 +96,7 @@ export default function IngRegisterDialog({ id, ings, cats, vendors, onClose, on
             <label>使用単位あたりの価格（自動計算）<span className="calc">{up === null ? "–" : `${up.toLocaleString("ja-JP", { maximumFractionDigits: up < 10 ? 2 : 1 })}円 ／ ${f.useUnit || "–"}`}</span></label>
           </div>
         )}
-        {missing.length > 0 && <p className="note ingreg-miss">未入力：{missing.join("・")}（本部の全体管理に「未入力のある食材」として表示され、本部が入力します。それまで棚卸の金額は0円で計算します）</p>}
+        {missing.length > 0 && <Note className="ingreg-miss">未入力：{missing.join("・")}（本部の全体管理に「未入力のある食材」として表示され、本部が入力します。それまで棚卸の金額は0円で計算します）</Note>}
         <fieldset className="ingreg-add">
           <label className="chk"><input type="checkbox" checked={addItem} onChange={(e) => setAddItem(e.target.checked)} />この店舗の棚卸の品目にも追加する</label>
           {addItem && <div className="acc-bar">

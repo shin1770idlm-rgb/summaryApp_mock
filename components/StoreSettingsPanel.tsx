@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { COMPANY_MAX, DEFAULT_FISCAL_END, NO_COMPANY, fiscalLabel, normCompany } from "@/lib/fiscal";
+import Note from "./ui/Note";
+import Empty from "./ui/Empty";
 
 export type StoreType = "direct" | "fc";
 export type SettingsStore = { id: string; name: string; type: StoreType | ""; company?: string; fiscalEnd?: number | null };
@@ -154,7 +156,7 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
     <section>
       <h2>全店舗設定</h2>
       <p className="sub">各店舗の運営会社・決算月、管理画面（店舗のログイン画面）と希望シフト提出ページのURL、直営店・フランチャイズの区分、日計表の売上の入力タイプです。管理画面のURLは店長・スタッフに、店長用・スタッフ用のパスワードとあわせて伝えてください。希望シフト提出のURLはスタッフに伝えます（開くと店舗のログインのあと提出画面になります）。</p>
-      {stores.length === 0 ? <p className="sub">まだ店舗がありません。「店舗管理」から追加してください。</p> : <>
+      {stores.length === 0 ? <Empty icon="store" title="まだ店舗がありません">「店舗管理」から追加してください。</Empty> : <>
         <div className="ss-head">
           <div className="ss-filter" role="radiogroup" aria-label="区分で絞り込む">
             {FILTERS.map(([k, l]) => (
@@ -226,7 +228,7 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
             </tbody>
           </table>
         </div>
-        <p className="note">運営会社・決算月は「編集」から登録します。運営会社は本部の年間一覧で会社ごとに店舗をまとめて見るのに使い、決算月はその店舗の年間一覧の始まり（決算月の翌月から12か月）になります。区分・売上の入力は押すとすぐに保存されます。売上の入力は、日計表の現計・信計を「前半・後半」に分けて入力するか「1日合計」で入力するかで、その店舗の全部の月に効きます（店舗で開いている日計表にも、次の読み込みで反映されます）。「開く」は新しいタブで店舗の画面を開きます（本部としてログイン中なら、パスワードなしで入れます）。</p>
+        <Note>運営会社・決算月は「編集」から登録します。運営会社は本部の年間一覧で会社ごとに店舗をまとめて見るのに使い、決算月はその店舗の年間一覧の始まり（決算月の翌月から12か月）になります。区分・売上の入力は押すとすぐに保存されます。売上の入力は、日計表の現計・信計を「前半・後半」に分けて入力するか「1日合計」で入力するかで、その店舗の全部の月に効きます（店舗で開いている日計表にも、次の読み込みで反映されます）。「開く」は新しいタブで店舗の画面を開きます（本部としてログイン中なら、パスワードなしで入れます）。</Note>
       </>}
       {coEdit && (
         <div className="emp-back" onClick={() => !coBusy && setCoEdit(null)}>
@@ -239,7 +241,7 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
             </div>
             {coWarn && <div className="warn">{coWarn}</div>}
             <div className="tools"><button onClick={() => setCoEdit(null)} disabled={coBusy}>キャンセル</button><button className="primary" disabled={coBusy} onClick={() => void saveCompany()}>{coBusy ? "保存中…" : "保存"}</button></div>
-            <p className="note">運営会社は、登録済みの会社名が候補に出ます。同じ会社は同じ名前で登録してください（全角・半角や空白の違いはそろえて保存します）。決算月を変えると、この店舗の年間一覧の始まりの月が変わります（日計表などのデータは変わりません）。</p>
+            <Note>運営会社は、登録済みの会社名が候補に出ます。同じ会社は同じ名前で登録してください（全角・半角や空白の違いはそろえて保存します）。決算月を変えると、この店舗の年間一覧の始まりの月が変わります（日計表などのデータは変わりません）。</Note>
           </div>
         </div>
       )}

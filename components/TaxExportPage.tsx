@@ -1,6 +1,9 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { TAX_CATS, TaxRate, TaxSheet, TaxVendor, defaultTaxVendor, taxFileName } from "@/lib/tax";
+import Loading from "./ui/Loading";
+import Note from "./ui/Note";
+import Empty from "./ui/Empty";
 
 type Store = { id: string; name: string; hasData: boolean; sheet: TaxSheet };
 type Phase = "loading" | "login" | "ready" | "error";
@@ -61,7 +64,7 @@ export default function TaxExportPage() {
           <label className="inline">対象月<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></label>
           <label className="inline">店舗<select value={sid} onChange={(e) => setSid(e.target.value)}>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         </div>
-        {phase === "loading" ? <p className="sub">読み込み中…</p> : stores.length === 0 ? <p className="sub">店舗がまだありません。</p> : (
+        {phase === "loading" ? <Loading /> : stores.length === 0 ? <Empty icon="store" title="店舗がまだありません" /> : (
           <>
             <div className="tax-dl">
               {cur && <a className="btnlink primary" href={dl(cur.id)} download={taxFileName(cur.name, month)}>{cur.name}の提出シートをダウンロード（Excel）</a>}
@@ -80,7 +83,7 @@ export default function TaxExportPage() {
                 </button>
               ))}
             </div>
-            <p className="note">日計表の「現金売上」（現金売上1・2と外売りの合計）と、「食材・飲料・消耗品・店舗衛生・その他（現金）」の取引先ごとの金額を、日付順に並べます。送金金額 ＝ 現金売上 − その日の出金金額。換算は 0 で出します。</p>
+            <Note>日計表の「現金売上」（現金売上1・2と外売りの合計）と、「食材・飲料・消耗品・店舗衛生・その他（現金）」の取引先ごとの金額を、日付順に並べます。送金金額 ＝ 現金売上 − その日の出金金額。換算は 0 で出します。</Note>
           </>
         )}
       </section>
@@ -101,7 +104,7 @@ export default function TaxExportPage() {
             </div>
           ); })}</div>
           {msg && <div className={msg.bad ? "warn" : "okmsg"}>{msg.t}</div>}
-          <p className="note">税率とインボイスは会社共通で、同じ分類・同じ取引先名なら全店舗・全部の月に使います。初期値は、食材 8%、飲料・備品・店舗衛生 10%、諸経費は税率なし、インボイスはあり（○）です。業者の欄は「取引先名（分類）」で出します（名前に括弧があるときはそのまま）。</p>
+          <Note>税率とインボイスは会社共通で、同じ分類・同じ取引先名なら全店舗・全部の月に使います。初期値は、食材 8%、飲料・備品・店舗衛生 10%、諸経費は税率なし、インボイスはあり（○）です。業者の欄は「取引先名（分類）」で出します（名前に括弧があるときはそのまま）。</Note>
         </section>
       )}
 

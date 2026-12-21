@@ -4,6 +4,8 @@ import { yearMonths } from "@/lib/accounting";
 import { PtData, PtDetail, breaksText, hm, parseBreaks, partDay } from "@/lib/parttime";
 import { parseTime } from "@/lib/shift";
 import { FitText } from "./VendorName";
+import Loading from "./ui/Loading";
+import Note from "./ui/Note";
 
 type Phase = "loading" | "login" | "error" | "ready";
 const yen = (v: number) => Math.round(v).toLocaleString("ja-JP");
@@ -131,7 +133,7 @@ export default function PartTimePayPage() {
           <label className="inline chk"><input type="checkbox" checked={showH} onChange={(e) => setShowH(e.target.checked)} />勤務時間も表示</label>
           {hiddenN > 0 && <label className="inline chk"><input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />非表示の店舗も表示（{hiddenN}）</label>}
         </div>
-        {phase === "loading" || !data ? <p className="sub">読み込み中…</p> : (
+        {phase === "loading" || !data ? <Loading /> : (
           <div className="kpis pt-kpis">
             <div className="kpi"><div className="sl">アルバイト給与の年間合計</div><div className="sv">{yen(total)}円</div><div className="ss">{fStore ? stores[0]?.name : `${stores.length}店舗`}・{label}</div></div>
             <div className="kpi"><div className="sl">月平均</div><div className="sv">{yen(total / Math.max(1, months.filter((m) => m <= cur).length))}円</div><div className="ss">今月までの{months.filter((m) => m <= cur).length}か月で平均</div></div>
@@ -178,13 +180,13 @@ export default function PartTimePayPage() {
           </section>
         ))}
         {stores.length === 0 && <section><p className="sub">表示できる店舗がありません。</p></section>}
-        <p className="note">表の金額のマスを押すと、その月の勤務の内訳（日計表の開始・終了・休憩）が開き、修正して保存すると日計表にも反映されます。給与は、各店舗の日計表の「アルバイト勤怠」に入力した勤務から、日計表のアルバイト人件費と同じ計算（0.5時間刻み、22時以降は時給の1.25倍、休憩の分を引く）で出した金額です（1円未満は四捨五入）。時給は今の時給で計算します。アルバイトは各店舗に今登録されている人で、その月に勤務がない月は空欄です。交通費などの手当は含みません。</p>
+        <Note>表の金額のマスを押すと、その月の勤務の内訳（日計表の開始・終了・休憩）が開き、修正して保存すると日計表にも反映されます。給与は、各店舗の日計表の「アルバイト勤怠」に入力した勤務から、日計表のアルバイト人件費と同じ計算（0.5時間刻み、22時以降は時給の1.25倍、休憩の分を引く）で出した金額です（1円未満は四捨五入）。時給は今の時給で計算します。アルバイトは各店舗に今登録されている人で、その月に勤務がない月は空欄です。交通費などの手当は含みません。</Note>
       </>}
 
       {dlg && (
         <div className="emp-back" onClick={closeDlg}>
           <div className="emp-modal pt-dlg" role="dialog" aria-modal="true" aria-label="勤務の内訳" onClick={(ev) => ev.stopPropagation()}>
-            {!det ? <><h2>勤務の内訳</h2>{dMsg ? <p className="warn">{dMsg}</p> : <p className="sub">読み込み中…</p>}<div className="tools"><button onClick={closeDlg}>閉じる</button></div></> : (() => {
+            {!det ? <><h2>勤務の内訳</h2>{dMsg ? <p className="warn">{dMsg}</p> : <Loading />}<div className="tools"><button onClick={closeDlg}>閉じる</button></div></> : (() => {
               const mo = Number(det.month.slice(5)), ch = dirtyDays().map((x) => x.d);
               // 入力中の値で、その日の勤務時間・給与を出し直す（保存前の確認用）
               const pv = det.days.map((x) => {

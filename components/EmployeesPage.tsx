@@ -5,6 +5,9 @@ import SimilarWarn from "./SimilarWarn";
 import PayrollPanel from "./PayrollPanel";
 import { COMPANY_FIELDS, Company, RATE_FIELDS } from "@/lib/company";
 import { ALLOWANCE_SUGGEST, AllowanceType, EmpAllowance, allowanceTotal, empAllowances, grossPay, Employee, GENDERS, POSITIONS, ageOf, ageOn, tenure, tenureLabel, todayJst } from "@/lib/employees";
+import Loading from "./ui/Loading";
+import Note from "./ui/Note";
+import Empty from "./ui/Empty";
 
 type Phase = "loading" | "login" | "ready" | "error";
 type Form = { name: string; base: string; hired: string; address: string; birth: string; gender: string; position: string; store: string };
@@ -103,11 +106,11 @@ function CompanySettings({ onUnauthorized, onSaved }: { onUnauthorized: () => vo
             </label>
           ))}
         </div>
-        <p className="note co-note">下の「給与計算」で、各社員の在籍店舗のその月の総飲食原価率・人件費率が、この基準より<b className="ng">高ければ赤</b>、基準以下なら<b className="ok">緑</b>の文字で表示します。各店舗の日計表の「月の設定」の目標（総飲食原価率・人件費率）とは別の値で、日計表の計算・色分けには使いません。</p>
+        <Note className="co-note">下の「給与計算」で、各社員の在籍店舗のその月の総飲食原価率・人件費率が、この基準より<b className="ng">高ければ赤</b>、基準以下なら<b className="ok">緑</b>の文字で表示します。各店舗の日計表の「月の設定」の目標（総飲食原価率・人件費率）とは別の値で、日計表の計算・色分けには使いません。</Note>
         <div className="tools"><button className="primary" disabled={busy || !dirty} onClick={save}>会社設定を保存</button></div>
         {msg && <div className="okmsg">{msg}</div>}
-        <p className="note">「社員の勤務形態」は、全店舗の日計表（社員の人件費の計算）とシフト表で使います。日計表の「勤務形態の設定」は、この会社設定に置き換わりました。
-          社員の1日の人件費は、基本給の合計 ÷（社員数 ×（その月の日数 − 公休日数））が基本です。最低勤務時間以上の日は、超えた時間に残業時時給を掛けて足します（1日・月間の上限まで）。最低勤務時間の半分以上なら半日分です。（その月の日数 − 公休日数）を超えて出勤した日は、休日出勤手当（最低勤務時間以上で全額、半分以上で半額）になります。</p>
+        <Note>「社員の勤務形態」は、全店舗の日計表（社員の人件費の計算）とシフト表で使います。日計表の「勤務形態の設定」は、この会社設定に置き換わりました。
+          社員の1日の人件費は、基本給の合計 ÷（社員数 ×（その月の日数 − 公休日数））が基本です。最低勤務時間以上の日は、超えた時間に残業時時給を掛けて足します（1日・月間の上限まで）。最低勤務時間の半分以上なら半日分です。（その月の日数 − 公休日数）を超えて出勤した日は、休日出勤手当（最低勤務時間以上で全額、半分以上で半額）になります。</Note>
       </>}
       </div>}
     </section>
@@ -271,7 +274,7 @@ export default function EmployeesPage() {
   const count = (p: string) => list.filter((e) => e.position === p).length;
 
   const head = <div className="top"><h1>社員給与</h1><div className="topbtns"><a className="btnlink primary" href="/admin/employees/parttime" title="各店舗のアルバイトスタッフの、各月の給与と年間合計">アルバイト給与（店舗別・年間）</a><a className="btnlink" href="/">← 本部（全体管理）へ</a></div></div>;
-  if (phase === "loading") return <main>{head}<p className="sub">読み込み中…</p></main>;
+  if (phase === "loading") return <main>{head}<Loading /></main>;
   if (phase === "error") return <main>{head}<p className="warn big">サーバーに接続できません。</p></main>;
   if (phase === "login") return <main><h1>社員給与</h1><p className="sub">このページは本部だけが使えます。本部（全体管理）で管理者コードを入れてログインしてください。</p><p><a className="btnlink primary" href="/">本部のログインへ</a></p></main>;
 
@@ -297,7 +300,7 @@ export default function EmployeesPage() {
           <button className="primary emp-addbtn" onClick={() => { setAdding(true); setMsg(""); }}>＋ 社員を登録</button>
         </div>
         {msg && !adding && <div className="okmsg">{msg}</div>}
-        {list.length === 0 ? <p className="sub">社員がまだ登録されていません。「＋ 社員を登録」から登録してください。</p> : (
+        {list.length === 0 ? <Empty icon="list" title="社員がまだ登録されていません">「＋ 社員を登録」から登録してください。</Empty> : (
           <table className="etable emp-list">
             <colgroup><col className="c-nm" /><col className="c-st" /><col className="c-pos" /><col className="c-gr" /><col className="c-hd" /><col className="c-bd" /><col className="c-op" /></colgroup>
             <thead><tr><th>氏名</th><th>在籍店舗</th><th>役職</th><th className="num">総支給（月額）</th><th>入社日・勤続年数</th><th>生年月日・年齢</th><th></th></tr></thead>
@@ -330,7 +333,7 @@ export default function EmployeesPage() {
         ) : <div id="allow-settings">
         <h3>用意している手当（{types.length}）</h3>
         <datalist id="allow-names">{ALLOWANCE_SUGGEST.filter((n) => !types.some((t) => t.name === n)).map((n) => <option key={n} value={n} />)}</datalist>
-        {types.length === 0 ? <p className="sub">手当がまだありません。下の欄から追加してください。</p> : (
+        {types.length === 0 ? <Empty icon="list" title="手当がまだありません">下の欄から追加してください。</Empty> : (
           <div className="atypes">{types.map((t, i) => { const users = list.filter((e) => (e.allow ?? []).some((a) => a.aid === t.id)); const sum = users.reduce((q, e) => q + ((e.allow ?? []).find((a) => a.aid === t.id)?.amount ?? 0), 0); return (
             <div key={t.id} className="atype">
               {tEdit?.id === t.id ? (
@@ -360,7 +363,7 @@ export default function EmployeesPage() {
         <SimilarWarn what="手当" names={tSim} onGo={() => void addType(true)} onCancel={() => setTSim(null)} />
         {tMsg && <div className={tMsg.bad ? "warn" : "okmsg"}>{tMsg.t}</div>}
 
-        <p className="note">社員への手当の支給は、社員一覧の <b>「詳細・手当」</b> を押して開く詳細画面で、チェックボックスで選びます（金額は標準の月額で入り、社員ごとに変えられます）。手当を削除すると、付けていた社員の総支給からも外れます。</p>
+        <Note>社員への手当の支給は、社員一覧の <b>「詳細・手当」</b> を押して開く詳細画面で、チェックボックスで選びます（金額は標準の月額で入り、社員ごとに変えられます）。手当を削除すると、付けていた社員の総支給からも外れます。</Note>
         </div>}
       </section>
 
@@ -378,7 +381,7 @@ export default function EmployeesPage() {
               <SimilarWarn what="社員" names={sim} onGo={() => void add(true)} onCancel={() => setSim(null)} />
               {msg && <div className="warn">{msg}</div>}
               <div className="tools"><button onClick={close} disabled={busy}>キャンセル</button><button className="primary" disabled={busy || !!sim} onClick={() => void add()}>登録</button></div>
-              <p className="note">勤続年数は入社日から、年齢は生年月日から、今日の時点で自動で計算します。登録した社員は、各店舗の日計表の「社員勤怠」の＋から選んで追加でき、給与はこの基本給を使います（手当は日計表の人件費には入りません）。手当は「手当」で用意し、社員一覧の「詳細・手当」で社員ごとに選びます。住所・年齢・性別などの個人情報は、本部としてログインした人だけが見られます。</p>
+              <Note>勤続年数は入社日から、年齢は生年月日から、今日の時点で自動で計算します。登録した社員は、各店舗の日計表の「社員勤怠」の＋から選んで追加でき、給与はこの基本給を使います（手当は日計表の人件費には入りません）。手当は「手当」で用意し、社員一覧の「詳細・手当」で社員ごとに選びます。住所・年齢・性別などの個人情報は、本部としてログインした人だけが見られます。</Note>
             </div>
           </div>
         );
@@ -435,7 +438,7 @@ export default function EmployeesPage() {
               </table>
               {dMsg && <div className={dMsg.bad ? "warn" : "okmsg"}>{dMsg.t}</div>}
               <div className="tools"><button onClick={close}>閉じる</button>{types.length > 0 && <button className="primary" disabled={!dirty} onClick={() => void saveDet(emp)}>手当を保存</button>}</div>
-              <p className="note">チェックを入れた手当を支給します。金額は標準の月額で入り、この社員だけ変えることもできます。「手当を保存」を押すと反映します。基本給は「編集」で変えられます。</p>
+              <Note>チェックを入れた手当を支給します。金額は標準の月額で入り、この社員だけ変えることもできます。「手当を保存」を押すと反映します。基本給は「編集」で変えられます。</Note>
             </div>
           </div>
         );

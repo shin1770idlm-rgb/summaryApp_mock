@@ -1,6 +1,7 @@
 import { CATS, MONTHLY_CATS, State, monthlyTotal, yen } from "@/lib/logic";
 import NumInput from "./NumInput";
 import { VendorName } from "./VendorName";
+import Note from "./ui/Note";
 
 type Props = {
   S: State;
@@ -40,7 +41,7 @@ export default function Monthly({ S, showDetail, update, onVendor, onMove, readO
         })}
       </div>
       <div className="mall">月額合計 {yen(monthlyTotal(m))}円</div>
-      {readOnly && <p className="note">月次の経費は店長・本部だけが入力できます。</p>}
+      {readOnly && <Note>月次の経費は店長・本部だけが入力できます。</Note>}
     </>
   );
 }

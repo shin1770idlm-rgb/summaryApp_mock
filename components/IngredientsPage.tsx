@@ -4,6 +4,9 @@ import { DEFAULT_ING_CATS, Ingredient, MISSING_KEYS, MISSING_LABEL, MissingKey, 
 import { findSimilar } from "@/lib/dupcheck";
 import SimilarWarn from "./SimilarWarn";
 import { PriceQuick } from "./IngMissingPanel";
+import Loading from "./ui/Loading";
+import Note from "./ui/Note";
+import Empty from "./ui/Empty";
 
 type Phase = "loading" | "login" | "ready" | "error";
 type Form = { active: boolean; vendor: string; name: string; cat: string; storage: string; detail: string; orderUnit: string; price: string; perPack: string; gramsPerPack: string; gramsPerPiece: string; useUnit: string; note: string };
@@ -198,14 +201,14 @@ export default function IngredientsPage() {
     if ((form.name || form.detail || form.price) && !window.confirm("入力した内容は破棄されます。閉じてよいですか？")) return;
     setAdding(false); setErrs({}); setSim(null); setMsg(null);
   };
-  if (phase === "loading") return <main>{head}<p className="sub">読み込み中…</p></main>;
+  if (phase === "loading") return <main>{head}<Loading /></main>;
   if (phase === "error") return <main>{head}<p className="warn big">サーバーに接続できません。</p></main>;
   if (phase === "login") return <main><h1>食材管理</h1><p className="sub">このページは本部だけが使えます。本部（全体管理）で管理者コードを入れてログインしてください。</p><p><a className="btnlink primary" href="/">本部のログインへ</a></p></main>;
 
   return (
     <main className="wide full emp ing">
       {head}
-      {list.length === 0 && <section><p className="sub">食材がまだ登録されていません。右上の「＋ 食材を追加」から登録してください。</p></section>}
+      {list.length === 0 && <section><Empty icon="list" title="食材がまだ登録されていません">右上の「＋ 食材を追加」から登録してください。</Empty></section>}
       {list.length > 0 && (
         <section>
           <div className="acc-bar">
@@ -258,7 +261,7 @@ export default function IngredientsPage() {
             </div>
           ))}</div>
           {view.length > limit && <div className="tools"><button onClick={() => setLimit(limit + PAGE)}>さらに{Math.min(PAGE, view.length - limit)}品目を表示（残り {view.length - limit}品目）</button></div>}
-          <p className="note">使用単位あたりの価格は、食材価格一覧表と同じ計算で自動で出します。棚卸の品目は、各店舗の棚卸ページの「食材管理から追加」で、ここの食材から追加できます。在庫金額は、ここの納品価格（発注単位で数える場合）または使用単位あたりの価格（使用単位で数える場合）で計算します。</p>
+          <Note>使用単位あたりの価格は、食材価格一覧表と同じ計算で自動で出します。棚卸の品目は、各店舗の棚卸ページの「食材管理から追加」で、ここの食材から追加できます。在庫金額は、ここの納品価格（発注単位で数える場合）または使用単位あたりの価格（使用単位で数える場合）で計算します。</Note>
         </section>
       )}
 
@@ -279,7 +282,7 @@ export default function IngredientsPage() {
         </div>
         {catErr && <div className="warn">{catErr}</div>}
         <SimilarWarn what="分類" names={catSim} onGo={() => addCat(true)} onCancel={() => setCatSim(null)} />
-        <p className="note">分類は会社共通で、食材の追加・編集のときに選べます。分類を削除しても、その分類の食材の分類はそのまま残ります（編集画面では「削除された分類」と表示されます）。</p>
+        <Note>分類は会社共通で、食材の追加・編集のときに選べます。分類を削除しても、その分類の食材の分類はそのまま残ります（編集画面では「削除された分類」と表示されます）。</Note>
       </section>
 
 

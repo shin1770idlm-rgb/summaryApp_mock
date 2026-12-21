@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import Loading from "./ui/Loading";
+import Note from "./ui/Note";
 
 type Entry = { at: string; who: string; action: string; detail?: string; ip: string };
 
@@ -17,7 +19,7 @@ export default function AuditPage() {
   const head = <div className="top"><h1>操作ログ</h1><a className="btnlink" href="/">← 本部（全体管理）へ</a></div>;
   if (phase === "login") return <main><h1>操作ログ</h1><p className="sub">このページは本部だけが使えます。本部（全体管理）でログインしてください。</p><p><a className="btnlink primary" href="/">本部のログインへ</a></p></main>;
   if (phase === "error") return <main>{head}<p className="warn big">読み込めませんでした。</p></main>;
-  if (phase === "loading") return <main>{head}<p className="sub">読み込み中…</p></main>;
+  if (phase === "loading") return <main>{head}<Loading /></main>;
   return (
     <main className="wide">
       {head}
@@ -33,7 +35,7 @@ export default function AuditPage() {
             ))}</tbody>
           </table>
         </div>
-        <p className="note">ログイン（失敗も含む）、社員給与の閲覧・変更、パスワードの変更、店舗の追加・変更・削除、会社設定・手当の変更、税理士提出シート・棚卸表・CSVの出力、年間一覧・目標設定・送金一覧の閲覧（同じ人・同じ画面は30分に1回）を記録します（最新5000件まで保存）。接続元は IP アドレスをハッシュにした値で、同じ値なら同じ接続元です。本部の担当者名は、ログインのときに入力した名前です。</p>
+        <Note>ログイン（失敗も含む）、社員給与の閲覧・変更、パスワードの変更、店舗の追加・変更・削除、会社設定・手当の変更、税理士提出シート・棚卸表・CSVの出力、年間一覧・目標設定・送金一覧の閲覧（同じ人・同じ画面は30分に1回）を記録します（最新5000件まで保存）。接続元は IP アドレスをハッシュにした値で、同じ値なら同じ接続元です。本部の担当者名は、ログインのときに入力した名前です。</Note>
       </section>
     </main>
   );

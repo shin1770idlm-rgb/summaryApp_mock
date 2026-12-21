@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { NEXT_PAGES, ROLE_LABEL, Role, STORE_PAGES, canManage } from "./StoreShell";
 import Icon, { type IconName } from "./Icon";
 import type { TodoItem, TodoPage } from "@/lib/todo";
+import Loading from "./ui/Loading";
+import Note from "./ui/Note";
 
 type Phase = "loading" | "notfound" | "error" | "login" | "home";
 
@@ -68,7 +70,7 @@ export default function StorePage({ id }: { id: string }) {
     setPhase("login");
   }
 
-  if (phase === "loading") return <main><h1>店舗ページ</h1><p className="sub">読み込み中…</p></main>;
+  if (phase === "loading") return <main><h1>店舗ページ</h1><Loading /></main>;
   if (phase === "notfound") return <main><h1>店舗ページ</h1><p className="warn big">この店舗は見つかりません。</p><p><a className="btnlink" href="/">本部（全体管理）へ</a></p></main>;
   if (phase === "error") return <main><h1>店舗ページ</h1><p className="warn big">サーバーに接続できません。</p></main>;
   if (phase === "login") {
@@ -143,7 +145,7 @@ function PasswordPanel({ id, hasStaff, onChanged }: { id: string; hasStaff: bool
   return (
     <section>
       <h2>ログインの設定</h2>
-      <p className="note">スタッフ用パスワードでログインした人は、日計表の入力・シフト希望の提出・棚卸ができます。給与・時給・人件費・目標などの設定は見られません。</p>
+      <Note>スタッフ用パスワードでログインした人は、日計表の入力・シフト希望の提出・棚卸ができます。給与・時給・人件費・目標などの設定は見られません。</Note>
       <div className="add-form pw-row">
         <label>店長用パスワード（6文字以上）<input type="password" autoComplete="new-password" value={mgr} onChange={(e) => setMgr(e.target.value)} /></label>
         <button onClick={() => save("manager", mgr)} disabled={!mgr}>変更</button>
@@ -181,8 +183,8 @@ function TodoPanel({ id }: { id: string }) {
   const [, mo, d] = today.split("-");
   return (
     <section className="todo" aria-label="今日やること">
-      <h2>今日やること{today && <small>{+mo}月{+d}日</small>}</h2>
-      {items === null ? <p className="sub">確認しています…</p>
+      <h2>今日やること{today && <small>{+mo}月{+d}日</small>}{items && items.length > 0 && <span className="todo-n">あと {items.length}件</span>}</h2>
+      {items === null ? <Loading rows={3} label="確認しています…" />
         : items.length === 0 ? <p className="todo-done">✓ いまやることはありません。おつかれさまです。</p>
         : <ul className="todo-list">{items.map((t) => (
           <li key={t.key}>

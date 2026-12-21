@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_CFG, Fridge, GROUP_LABEL, HaccpCfg, HaccpDay, HaccpItem, HaccpSign, Mark, TIME_LABEL, dayIssues } from "@/lib/haccp";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
 import { validRange } from "./HaccpPrintPage";
+import Loading from "./ui/Loading";
+import Note from "./ui/Note";
 
 const DOW = ["日", "月", "火", "水", "木", "金", "土"];
 const ymOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -161,11 +163,11 @@ function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
             : <span className="warn">期間を正しく選んでください（開始日〜終了日、最大1年）</span>}
           <span className="sub">押すと新しいタブで開きます。印刷の画面で送信先を「PDFに保存」にして保存してください。</span>
         </div>
-        {phase === "loading" && <p className="sub">読み込み中…</p>}
+        {phase === "loading" && <Loading />}
         {phase === "error" && <p className="warn">読み込めませんでした。</p>}
         {locked && <p className="warn">この月は責任者が確認済みのため、記録を直せるのは店長・本部だけです。</p>}
         {msg && <div className={msg.bad ? "warn" : "okmsg"}>{msg.t}</div>}
-        {phase === "ready" && <p className="note hc-how">表のマスを押すと ○（良）→ ×（否）→ 空 の順に変わります。日付の「全部○」で、その日の項目をまとめて ○ にできます（否の項目だけ押して × に）。温度・特記事項・確認者はマスに直接入力します。入力すると自動で保存します（保存ボタンはありません）。確認者が空の日は、上の「入力者」の名前が入ります。</p>}
+        {phase === "ready" && <Note className="hc-how">表のマスを押すと ○（良）→ ×（否）→ 空 の順に変わります。日付の「全部○」で、その日の項目をまとめて ○ にできます（否の項目だけ押して × に）。温度・特記事項・確認者はマスに直接入力します。入力すると自動で保存します（保存ボタンはありません）。確認者が空の日は、上の「入力者」の名前が入ります。</Note>}
       </section>
 
       {phase === "ready" && <>
@@ -237,7 +239,7 @@ function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
             <b>責任者の確認（月末）</b>
             {sign ? <span>{sign.by}（{new Date(sign.at).toLocaleDateString("ja-JP")}）{sign.note ? `：${sign.note}` : ""}</span> : <span className="mute">未確認</span>}
           </div>
-          <p className="note noprint">○＝良、×＝否。温度は基準（◯℃以下）を超えると赤、特記事項が必要な日は特記事項の欄が赤枠になります。項目名にマウスを乗せると確認のしかたが出ます。月末に責任者（店長・本部）が記録を確認し、「責任者の確認」をしてください。確認後は、スタッフは記録を直せません。記録表は「PDF出力」で、期間を選んで PDF にできます（保健所の確認などに）。</p>
+          <Note className="noprint">○＝良、×＝否。温度は基準（◯℃以下）を超えると赤、特記事項が必要な日は特記事項の欄が赤枠になります。項目名にマウスを乗せると確認のしかたが出ます。月末に責任者（店長・本部）が記録を確認し、「責任者の確認」をしてください。確認後は、スタッフは記録を直せません。記録表は「PDF出力」で、期間を選んで PDF にできます（保健所の確認などに）。</Note>
         </section>
 
         {mgr && (
@@ -266,7 +268,7 @@ function Haccp({ id, name, role }: { id: string; name: string; role: Role }) {
                 <button onClick={() => setEd(null)}>キャンセル</button>
                 <button className="primary" disabled={busy} onClick={saveCfg}>設定を保存</button>
               </div>}
-              <p className="note">項目を消しても、これまでの記録は残ります（記録表には今の項目だけ表示します）。はじめの設定は、厚生労働省の「小規模な一般飲食店」向けの手引書の記録表の項目です。</p>
+              <Note>項目を消しても、これまでの記録は残ります（記録表には今の項目だけ表示します）。はじめの設定は、厚生労働省の「小規模な一般飲食店」向けの手引書の記録表の項目です。</Note>
             </details>
           </section>
         )}

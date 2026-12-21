@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { monthsBetween } from "@/lib/exportCsv";
+import Note from "./ui/Note";
 
 const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
@@ -56,11 +57,11 @@ export default function ExportPanel({ stores, onUnauthorized }: { stores: { id: 
         </div>
         <div className="tools"><button className="primary" disabled={busy} onClick={download}>{busy ? "作成中…" : "CSVをダウンロード"}</button></div>
         {msg && <div className={/できません|選んで|まで|ありません/.test(msg) ? "warn" : "okmsg"}>{msg}</div>}
-        <p className="note">
+        <Note>
           日計表を、画面と同じ項目・同じ並び・同じ名前のまま CSV にします。1日が1行で、最後の行が月合計です（前半・後半のある項目は「_前半」「_後半」の2列、取引先・社員・アルバイトは1人・1社ごとの列になります）。
           1ファイルは1店舗の1か月分で、複数の店舗・月を選ぶと zip にまとめてダウンロードします。入力のない月は出力しません。
           文字コードは UTF-8（BOM付き）で、Excel でダブルクリックして開けます。金額は桁区切りなしの数値、率は % の数値（例：32.5）、時間は時間単位の小数（例：7.5）です。給与・人件費も含みます。出力は操作ログに記録します。
-        </p>
+        </Note>
       </section>
   );
 }

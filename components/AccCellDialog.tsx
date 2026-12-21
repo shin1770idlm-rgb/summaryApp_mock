@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CATS } from "@/lib/logic";
 import { parseAmount } from "@/lib/accounting";
 import { ERR, yen } from "./AccParts";
+import Note from "./ui/Note";
 
 /** ダイアログで開く、取引先・月 */
 export type CellTarget = { store: string; storeName: string; cat: string; vid: number; name: string; month: string };
@@ -137,7 +138,7 @@ export default function AccCellDialog({ target, onClose, onSaved, onUnauthorized
             </div>
           </div>
         )}
-        <p className="note">金額を入れて「保存」（または Enter）を押すと保存されます。空にして保存すると未入力に戻ります。経理の金額を入れても、日計表の金額は変わりません（月次の経費は、日計表の月額経費として使われます）。◀ ▶ で同じ取引先の前後の月に移れます。</p>
+        <Note>金額を入れて「保存」（または Enter）を押すと保存されます。空にして保存すると未入力に戻ります。経理の金額を入れても、日計表の金額は変わりません（月次の経費は、日計表の月額経費として使われます）。◀ ▶ で同じ取引先の前後の月に移れます。</Note>
       </div>
     </div>
   );

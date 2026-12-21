@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ACC_CATS, CASH_CATS, CREDIT_CATS, PAY, YearRow, needsPm, yearCellState, yearMonths } from "@/lib/accounting";
 import AccCellDialog, { CellSaved, CellTarget } from "./AccCellDialog";
 import SimilarWarn from "./SimilarWarn";
+import Loading from "./ui/Loading";
+import Note from "./ui/Note";
 
 type Phase = "loading" | "login" | "error" | "ready";
 const yen = (v: number) => Math.round(v).toLocaleString("ja-JP");
@@ -120,7 +122,7 @@ export default function AccountingYearPage() {
           <button type="button" className="primary yr-add" onClick={openAdd} disabled={phase !== "ready"}>＋ 取引先を追加</button>
         </div>
         {vMsg && <p className="okmsg">{vMsg}</p>}
-        {phase === "loading" ? <p className="sub">読み込み中…</p> : (<>
+        {phase === "loading" ? <Loading /> : (<>
           <div className="yr-sum"><span>取引先 {view.length}件</span><span className={emptyN ? "ng" : "ok"}>未入力 {emptyN}か所</span><span className={diffN ? "ng" : "ok"}>差異あり {diffN}か所</span><span className="ok">✓ 一致 {okN}か所</span></div>
           {view.length === 0 ? <p className="sub">この期間の取引先はありません。</p> : (
             <div className="wrap">
@@ -164,7 +166,7 @@ export default function AccountingYearPage() {
               </table>
             </div>
           )}
-          <p className="note">金額は、月次の経費は請求金額、掛け払い（「掛」）と現金経費（「現金」）は<b>日計表の合計金額</b>です（その月の日計表に入力した、その取引先の金額の合計。現金経費で支払いのない月は空欄）。掛け払いは請求書の金額、現金経費は経理管理の「現金経費の照合」で入れた経理の金額と照らし合わせ、違う月は「差異」として色を付けて「請求書 ○円（差 ○円）」「経理 ○円（差 ○円）」を添えます。まだ入れていない月は「請求書 未入力」「経理 未入力」、請求なしの月は「請求なし」と添えます。「未入力」は金額も「請求なし」も入っていない月（今月まで）、空欄はその月の日計表にその取引先がない月です。掛け払い・現金経費で、日計表の合計と経理の金額（請求書の金額）が<b>一致している月には自動で ✓</b> を付け、違う月は「差異」として色を付けます（マウスを合わせると内訳が出ます）。<b>金額のマスを押すと、その取引先・その月の入力と確認のダイアログが開きます</b>（日計表の日ごとの金額を見ながら入力でき、◀ ▶ で前後の月に移れます）。月の見出しを押すと、その月の経理管理を開きます。</p>
+          <Note>金額は、月次の経費は請求金額、掛け払い（「掛」）と現金経費（「現金」）は<b>日計表の合計金額</b>です（その月の日計表に入力した、その取引先の金額の合計。現金経費で支払いのない月は空欄）。掛け払いは請求書の金額、現金経費は経理管理の「現金経費の照合」で入れた経理の金額と照らし合わせ、違う月は「差異」として色を付けて「請求書 ○円（差 ○円）」「経理 ○円（差 ○円）」を添えます。まだ入れていない月は「請求書 未入力」「経理 未入力」、請求なしの月は「請求なし」と添えます。「未入力」は金額も「請求なし」も入っていない月（今月まで）、空欄はその月の日計表にその取引先がない月です。掛け払い・現金経費で、日計表の合計と経理の金額（請求書の金額）が<b>一致している月には自動で ✓</b> を付け、違う月は「差異」として色を付けます（マウスを合わせると内訳が出ます）。<b>金額のマスを押すと、その取引先・その月の入力と確認のダイアログが開きます</b>（日計表の日ごとの金額を見ながら入力でき、◀ ▶ で前後の月に移れます）。月の見出しを押すと、その月の経理管理を開きます。</Note>
         </>)}
       </section>
       {vf && (
@@ -183,7 +185,7 @@ export default function AccountingYearPage() {
             </div>
             <SimilarWarn what="取引先（この店舗・この期間）" names={vSim} act="登録" onGo={() => void addVendor(true)} onCancel={() => setVSim(null)} />
             <div className="tools"><button onClick={closeAdd} disabled={vBusy}>キャンセル</button><button className="primary" disabled={vBusy || !!vSim} onClick={() => void addVendor(false)}>{vBusy ? "登録中…" : "登録して行を追加"}</button></div>
-            <p className="note">期間の各月の日計表に取引先が加わります（すでに同じ名前の取引先がある月は飛ばします）。金額は、追加した行のマスを押して入力・確認します。名前の変更・並べ替え・削除は、各店舗の日計表で行います。</p>
+            <Note>期間の各月の日計表に取引先が加わります（すでに同じ名前の取引先がある月は飛ばします）。金額は、追加した行のマスを押して入力・確認します。名前の変更・並べ替え・削除は、各店舗の日計表で行います。</Note>
           </div>
         </div>
       )}

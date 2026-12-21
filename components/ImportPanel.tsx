@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { RegisterFile, dowMismatch, guessYear, readRegisterCsv, toImportDays } from "@/lib/registerCsv";
 import { yen } from "@/lib/logic";
+import Note from "./ui/Note";
 
 /** ファイルを文字列に：UTF-8 として読めなければ Shift_JIS（レジの CSV は Shift_JIS が多い） */
 async function readText(f: File) {
@@ -110,10 +111,10 @@ export default function ImportPanel({ stores, onUnauthorized, initial }: { store
             })}</tbody>
           </table>
         </div>
-        <p className="note">
+        <Note>
           日計表へは、来客＝客数、現計(税込)＝現計、信計(税込)＝信計＋その他、内訳10%・8%(税込)＝税率別の売上高 として入れます。CSV に前半・後半の区別がないため、すべて前半の欄に入れます（後半・外売りの欄は空にします）。
           客単価は日計表で 売上 ÷ 来客 として計算されます。経費・勤怠など、ほかの入力は変えません。取り込みは操作ログに記録します。
-        </p>
+        </Note>
       </>}
     </section>
   );

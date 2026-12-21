@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TrendCell, TrendRow, monthsBetween } from "@/lib/accounting";
+import Note from "./ui/Note";
 
 type Phase = "loading" | "login" | "error" | "ready";
 type Data = { from: string; to: string; months: string[]; stores: { id: string; name: string }[]; rows: TrendRow[] };
@@ -157,7 +158,7 @@ export default function AccountingTrendPage() {
     <main className="wide tr" ref={mainRef}>
       {head}
       <section className="tr-filter">
-        {canPrint && <p className="note tr-pnote">「PDFで保存」を押すと、表示中の取引先の推移（集計・グラフ・月ごとの内訳）を A4横の PDF ファイルで保存します。</p>}
+        {canPrint && <Note className="tr-pnote">「PDFで保存」を押すと、表示中の取引先の推移（集計・グラフ・月ごとの内訳）を A4横の PDF ファイルで保存します。</Note>}
         {pdfErr && <p className="warn">{pdfErr}</p>}
         <div className="acc-bar">
           <label className="inline">期間<input type="month" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
@@ -206,7 +207,7 @@ export default function AccountingTrendPage() {
               <tfoot><tr><td>合計</td><td className="num">{yen(total)}円</td><td />{rows.map((r) => <td key={r.store + r.cat + r.vid} className="num">{yen(r.cells.reduce((a, c) => a + (c?.pay ?? 0), 0))}円</td>)}</tr></tfoot>
             </table>
           </div>
-          <p className="note">支払い金額は、月次の経費（固定費・光熱費・広告費・店舗衛生管理費）は経理管理で入力した請求金額、掛け払いは請求書の金額（未入力の月は日計表の合計）、現金の経費は日計表に入力した金額の月合計です。「請求なし」の月は0円です。取引先は名前でまとめます（全角・半角、空白、「株式会社」などの違いは同じとみなします）。期間は最大{MAX}か月です。</p>
+          <Note>支払い金額は、月次の経費（固定費・光熱費・広告費・店舗衛生管理費）は経理管理で入力した請求金額、掛け払いは請求書の金額（未入力の月は日計表の合計）、現金の経費は日計表に入力した金額の月合計です。「請求なし」の月は0円です。取引先は名前でまとめます（全角・半角、空白、「株式会社」などの違いは同じとみなします）。期間は最大{MAX}か月です。</Note>
         </section>
       </>}
     </main>
