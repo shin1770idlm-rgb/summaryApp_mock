@@ -300,6 +300,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
     { ...I("10%対象売上(税込)", "t10"), g: true },
     { label: "10%対象売上(税抜)", cell: (r) => exIn(r, "e10", "t10", 10), tot: yen(t.x10) },
     C("10%消費税額", (r) => (r.hasN ? yen(r.tax10) : "–"), yen(t.tax10)),
+    sp, // 税率別の行と、消費税額・実績売上の行の間は空白の行で区切る
     C("消費税額", (r) => (r.hasN || r.hasE ? yen(r.ct) : "–"), yen(t.ct), true),
     C("実績売上(税抜)", (r) => <span title={r.hasN ? "8%対象売上(税込)＋10%対象売上(税込)−消費税額" : r.hasE ? "以前に入力した実績売上(税抜)" : "税率別の入力がないため、現計＋信計＋外売り から計算"}>{yen(r.as)}</span>, yen(t.as)),
     C("実績売上(税込)", incCell, Math.abs(t.tdiff) >= 1
