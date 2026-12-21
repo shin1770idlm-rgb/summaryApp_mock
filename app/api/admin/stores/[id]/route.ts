@@ -4,19 +4,31 @@ import { hashPassword } from "@/lib/server/password";
 import { saveCred } from "@/lib/server/storecred";
 import { bumpStore, isAdmin } from "@/lib/server/session";
 import { auditReq } from "@/lib/server/audit";
-import { StoreRec, clashes, getStore, parseStoreType, updateStore } from "@/lib/server/stores";
+import { StorePatch, clashes, getStore, parseStoreType, updateStore } from "@/lib/server/stores";
+import { COMPANY_MAX, normCompany, parseFiscalEnd } from "@/lib/fiscal";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** 店舗名・店長用パスワード・スタッフ用パスワード・区分（直営店／フランチャイズ）・非表示の変更（本部のみ）。送られた項目だけ変える */
+/** 店舗名・店長用パスワード・スタッフ用パスワード・区分（直営店／フランチャイズ）・非表示・運営会社・決算月の変更（本部のみ）。送られた項目だけ変える */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const e = configError();
   if (e) return e;
   if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
   const { id } = await params;
   const b = await readJson(req);
-  const patch: Partial<Pick<StoreRec, "name" | "pass" | "staffPass" | "type" | "hidden">> = {};
+  const patch: StorePatch = {};
+  if (b?.company !== undefined) {
+    if (typeof b.company !== "string") return json({ error: "bad_company" }, 400);
+    const c = normCompany(b.company);
+    if (!c || c.length > COMPANY_MAX) return json({ error: "bad_company" }, 400);
+    patch.company = c;
+  }
+  if (b?.fiscalEnd !== undefined) {
+    const f = parseFiscalEnd(b.fiscalEnd);
+    if (!f) return json({ error: "bad_fiscal" }, 400);
+    patch.fiscalEnd = f;
+  }
   if (b?.hidden !== undefined) {
     if (typeof b.hidden !== "boolean") return json({ error: "bad_request" }, 400);
     patch.hidden = b.hidden;
@@ -51,7 +63,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       // 本部のパスワード管理の、ログイン情報の控えも新しくする
       await saveCred(id, { ...(patch.pass !== undefined ? { pass: b!.password as string } : {}), ...(patch.staffPass !== undefined ? { staffPass: b!.staffPassword as string } : {}) }).catch(() => {});
     }
-    await auditReq(req, "店舗を変更", `${id}${patch.name ? " 名前" : ""}${patch.pass ? " 店長用パスワード" : ""}${patch.staffPass !== undefined ? " スタッフ用パスワード" : ""}${patch.type ? ` 区分→${patch.type === "fc" ? "フランチャイズ" : "直営店"}` : ""}${patch.hidden === true ? " 非表示にした" : patch.hidden === false ? " 表示に戻した" : ""}`);
+    await auditReq(req, "店舗を変更", `${id}${patch.name ? " 名前" : ""}${patch.pass ? " 店長用パスワード" : ""}${patch.staffPass !== undefined ? " スタッフ用パスワード" : ""}${patch.type ? ` 区分→${patch.type === "fc" ? "フランチャイズ" : "直営店"}` : ""}${patch.hidden === true ? " 非表示にした" : patch.hidden === false ? " 表示に戻した" : ""}${patch.company ? ` 運営会社→${patch.company}` : ""}${patch.fiscalEnd ? ` 決算月→${patch.fiscalEnd}月` : ""}`);
     return json({ ok: true });
   } catch { return json({ error: "redis_error" }, 502); }
 }

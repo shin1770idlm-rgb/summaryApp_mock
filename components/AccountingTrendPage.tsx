@@ -128,18 +128,25 @@ export default function AccountingTrendPage() {
   const diff = (a: number | null, b: number | null) => (a === null || b === null ? null : a - b);
   const dtxt = (d: number | null) => (d === null ? "–" : d === 0 ? "±0円" : `${d > 0 ? "＋" : "−"}${yen(Math.abs(d))}円`);
 
-  /** PDF（印刷）：表示中の取引先の推移（集計・グラフ・月ごとの内訳）をA4横で出す。ファイル名になるようにタイトルを一時的に変える */
+  /** PDF 出力：表示中の取引先の推移（集計・グラフ・月ごとの内訳）を A4横の PDF ファイルにして保存する（印刷の画面は出さない） */
   const storeLabel = fStore ? data?.stores.find((x) => x.id === fStore)?.name ?? "" : "すべての店舗";
-  const printPdf = () => {
-    const t = document.title;
-    document.title = `取引先別推移_${vName}_${months[0] ?? from}〜${months[months.length - 1] ?? to}`.replace(/[\\/:*?"<>|]/g, "");
-    const back = () => { document.title = t; window.removeEventListener("afterprint", back); };
-    window.addEventListener("afterprint", back);
-    window.print();
+  const mainRef = useRef<HTMLElement>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfErr, setPdfErr] = useState("");
+  const savePdf = async () => {
+    if (!mainRef.current || pdfBusy) return;
+    setPdfBusy(true); setPdfErr("");
+    try {
+      const { saveTrendPdf } = await import("@/lib/trendPdf");
+      await saveTrendPdf(mainRef.current, `取引先別推移　出力日：${new Date().toLocaleDateString("ja-JP")}`,
+        `取引先別推移_${vName}_${months[0] ?? from}〜${months[months.length - 1] ?? to}`);
+    } catch {
+      setPdfErr("PDF を作れませんでした。もう一度お試しください。");
+    } finally { setPdfBusy(false); }
   };
   const canPrint = phase === "ready" && !!sel && rows.length > 0;
   const head = <div className="top"><h1>取引先別推移</h1><div className="topbtns">
-    {canPrint && <button type="button" className="primary" onClick={printPdf} title="印刷の画面で送信先を「PDFに保存」にすると、PDFで保存できます">PDFで保存（印刷）</button>}
+    {canPrint && <button type="button" className="primary" onClick={savePdf} disabled={pdfBusy} title="表示中の取引先の推移を A4横の PDF ファイルで保存します">{pdfBusy ? "PDFを作成中…" : "PDFで保存"}</button>}
     <a className="btnlink" href="/admin/accounting">← 経理管理へ</a>
     <a className="btnlink" href="/">← 本部（全体管理）へ</a></div></div>;
   if (phase === "loading" && !data) return <main>{head}<p className="sub">{err || "読み込み中…"}</p></main>;
@@ -147,11 +154,11 @@ export default function AccountingTrendPage() {
   if (phase === "login") return <main><h1>取引先別推移</h1><p className="sub">このページは本部だけが使えます。本部（全体管理）で管理者コードを入れてログインしてください。</p><p><a className="btnlink primary" href="/">本部のログインへ</a></p></main>;
 
   return (
-    <main className="wide tr">
+    <main className="wide tr" ref={mainRef}>
       {head}
-      <div className="tr-ph">取引先別推移　出力日：{new Date().toLocaleDateString("ja-JP")}</div>{/* 印刷（PDF）のときだけ出す */}
       <section className="tr-filter">
-        {canPrint && <p className="note tr-pnote">「PDFで保存（印刷）」を押し、印刷の画面で送信先を「PDFに保存」にすると、表示中の取引先の推移（集計・グラフ・月ごとの内訳）をA4横のPDFで保存できます。</p>}
+        {canPrint && <p className="note tr-pnote">「PDFで保存」を押すと、表示中の取引先の推移（集計・グラフ・月ごとの内訳）を A4横の PDF ファイルで保存します。</p>}
+        {pdfErr && <p className="warn">{pdfErr}</p>}
         <div className="acc-bar">
           <label className="inline">期間<input type="month" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
           <span>〜</span>

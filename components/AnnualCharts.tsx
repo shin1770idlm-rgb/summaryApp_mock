@@ -98,7 +98,8 @@ function YoyText({ v }: { v: number }) {
   return <span className={"yo " + (r > 100 ? "up" : r < 100 ? "dn" : "eq")}>昨年比 {v.toFixed(1)}%{r > 100 ? "▲" : r < 100 ? "▼" : ""}</span>;
 }
 
-export default function AnnualCharts({ months, stores, sel, onPick }: { months: string[]; stores: AnnualStore[]; sel: string; onPick: (id: string) => void }) {
+/** allName：全体の呼び名（本部で運営会社を選んだときは会社名。ふだんは「全店舗」） */
+export default function AnnualCharts({ months, stores, sel, onPick, allName = "全店舗" }: { months: string[]; stores: AnnualStore[]; sel: string; onPick: (id: string) => void; allName?: string }) {
   const labels = months.map((m) => `${Number(m.slice(5))}月`);
   const idx = new Map(stores.map((s, i) => [s.id, i]));
   const target = sel === "all" ? null : stores.find((s) => s.id === sel) ?? null;
@@ -109,7 +110,7 @@ export default function AnnualCharts({ months, stores, sel, onPick }: { months: 
   let sales: Series[];
   if (target) sales = [{ name: target.name, color: col(idx.get(target.id) ?? 0), values: target.cells.map((c) => (c ? c.sales : null)) }];
   else if (stores.length <= SERIES) sales = stores.map((s, i) => ({ name: s.name, color: col(i), values: s.cells.map((c) => (c ? c.sales : null)) }));
-  else sales = [{ name: "全店舗合計", color: col(0), values: sumN.map((s) => (s.n ? s.sales : null)) }];
+  else sales = [{ name: `${allName}合計`, color: col(0), values: sumN.map((s) => (s.n ? s.sales : null)) }];
 
   const rates: Series[] = [
     { name: "総飲食原価率", color: col(0), values: sumN.map((s) => (s.n ? pc(s.food, s.sales) : null)) },
@@ -129,14 +130,14 @@ export default function AnnualCharts({ months, stores, sel, onPick }: { months: 
     { name: "昨年", color: "var(--mute)", values: prevN.map((s) => (s.n ? s.cust : null)), dash: true },
   ];
   const bars = stores.map((s, i) => ({ id: s.id, name: s.name, s: sumCells(s.cells), color: col(i) })).filter((r) => r.s.n).sort((a, b) => b.s.sales - a.s.sales);
-  const who = target ? target.name : "全店舗";
+  const who = target ? target.name : allName;
 
   return (
     <>
     <div className="charts">
       <LineChart title={`売上の昨年対比（${who}・税抜）`} labels={labels} series={ySales} fmt={(v) => yen(v) + "円"} axisFmt={man} extra={yo((y) => y.sales)} ends={false} />
       <LineChart title={`来客の昨年対比（${who}）`} labels={labels} series={yCust} fmt={(v) => yen(v) + "人"} axisFmt={(v) => yen(v)} extra={yo((y) => y.cust)} ends={false} />
-      {stores.length > 1 && <LineChart title={`月別の売上（税抜）${target ? (stores.length > 1 ? "：" + target.name : "")  : stores.length > SERIES ? "：全店舗合計" : "：店舗別"}`} labels={labels} series={sales} fmt={(v) => yen(v) + "円"} axisFmt={man} />}
+      {stores.length > 1 && <LineChart title={`月別の売上（税抜）${target ? (stores.length > 1 ? "：" + target.name : "")  : stores.length > SERIES ? `：${allName}合計` : "：店舗別"}`} labels={labels} series={sales} fmt={(v) => yen(v) + "円"} axisFmt={man} />}
       <LineChart title={`月別の原価率・人件費率・利益率（${who}）`} labels={labels} series={rates} fmt={(v) => v.toFixed(1) + "%"} axisFmt={(v) => v + "%"} />
     </div>
     {stores.length > 1 && <StoreBars rows={bars} sel={sel} onPick={onPick} />}

@@ -8,7 +8,9 @@
     "start": "next start"
   },
   "dependencies": {
+    "html-to-image": "^1.11.13",
     "next": "^15.5.29",
+    "pdf-lib": "^1.17.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

@@ -1192,7 +1192,7 @@ main.full{max-width:none}
 .ss-copyall.done,.ss-copy.done{background:var(--ok);border-color:var(--ok);color:#fff}
 .ss-table{width:100%}
 .ss-table td{vertical-align:middle}
-.ss-table td:nth-child(3){width:100%}
+.ss-table td:nth-child(4){width:100%}
 .ss-name{font-weight:700;white-space:nowrap}
 .ss-unset{font-size:11px;font-weight:400;color:var(--ng)}
 .ss-id{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;color:var(--mute)}
@@ -1940,29 +1940,21 @@ th:first-child,td:first-child,.rmt-table .dcol,.hc-table .d,.yrtable .l{box-shad
 .st-nav .st-hq::after{content:"";width:1px;height:18px;background:var(--line);margin-left:8px}
 .hq-back .hb-s{display:none}
 @media (max-width:640px){.hq-user{flex-wrap:wrap;justify-content:flex-end}.hq-back{padding:6px 10px;font-size:13px}.hq-back .hb-l{display:none}.hq-back .hb-s{display:inline}}
-/* ---------- 取引先別推移の PDF（印刷）：A4横。絞り込みやボタンは出さず、集計・グラフ・月ごとの内訳だけを出す ---------- */
+/* ---------- 取引先別推移の PDF 出力：画面の外に白い紙（.tr-pdf、幅1047px＝A4横の中身）を作って写す。絞り込みやボタンは写さない ---------- */
 .tr-ph{display:none}
 .tr-pnote{text-align:left;margin:0 0 8px}
-@page trend{size:A4 landscape;margin:10mm}
-@media print{
-  main.tr{page:trend;max-width:none;padding:0;margin:0;--bg:#fff;--card:#fff;--ink:#1c2433;--mute:#555;--line:#cfd5dd;--acc:#1f4fa3;--ok:#1f7a4d;--ng:#c23b3b;color:#1c2433}
-  body:has(main.tr){background:#fff!important}
-  main.tr .top,main.tr .tr-filter,main.tr .tr-tip,main.tr .tr-nop,.st-nav,.toast,.alertbar{display:none!important}
-  main.tr .tr-ph{display:block;font-size:10px;color:#555;text-align:right;margin-bottom:4px}
-  main.tr section{border:none;box-shadow:none;padding:0;margin:0 0 8mm;background:#fff}
-  main.tr .kpis,main.tr .tr-chart,main.tr .tr-legend{break-inside:avoid}
-  main.tr .tr-kpis{grid-template-columns:repeat(4,1fr)}
-  main.tr .kpi{border:1px solid #cfd5dd;background:#fff}
-  main.tr .wrap{overflow:visible}
-  main.tr .tr-table{font-size:10px}
-  main.tr .tr-table thead{display:table-header-group}
-  main.tr .tr-table tfoot{display:table-row-group} /* 合計はページごとに繰り返さず、最後だけ */
-  main.tr section:has(.tr-table){break-before:page} /* 月ごとの内訳は2ページ目から */
-  main.tr .tr-legend .sw{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  main.tr .tr-table tr{break-inside:avoid}
-  main.tr .tr-table th,main.tr .tr-table td{position:static!important}
-  main.tr .tr-bar,main.tr .tr-hbg,main.tr .kpi{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-}
+.tr-pdfhost{position:fixed;left:-30000px;top:0;z-index:-1;pointer-events:none}
+.tr-pdf{--bg:#fff;--card:#fff;--ink:#1c2433;--mute:#555;--line:#cfd5dd;--acc:#1f4fa3;--ok:#1f7a4d;--ng:#c23b3b;background:#fff;color:#1c2433;padding:0;margin:0;max-width:none}
+.tr-pdf .tr-ph{display:block;font-size:11px;color:#555;text-align:right;margin-bottom:6px}
+.tr-pdf section{border:none;box-shadow:none;padding:0;margin:0 0 12px;background:#fff}
+.tr-pdf .tr-tip,.tr-pdf .tr-nop{display:none!important}
+.tr-pdf .tr-kpis{grid-template-columns:repeat(4,1fr)}
+.tr-pdf .kpi{border:1px solid #cfd5dd;background:#fff;min-width:0}
+.tr-pdf .tr-chart svg{width:100%;height:auto;max-height:360px}
+.tr-pdf .wrap{overflow:visible}
+.tr-pdf .tr-table{font-size:11px;min-width:0}
+.tr-pdf .tr-table th,.tr-pdf .tr-table td{position:static!important}
+.tr-busy{display:inline-flex;align-items:center;gap:6px}
 /* ---------- 給与計算：カードの編集ダイアログ・備考・月単位の登録 ---------- */
 .pay-reg{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 10px;margin:0 0 12px}
 .pay-regst{display:inline-flex;flex-direction:column;align-items:flex-end;font-weight:700;font-size:13px;margin-right:auto}
@@ -2028,3 +2020,17 @@ th:first-child,td:first-child,.rmt-table .dcol,.hc-table .d,.yrtable .l{box-shad
 /* ---------- ダイアログ：中を端までスクロールしても、後ろの画面にスクロールが伝わらないように（全画面共通） ---------- */
 .ov,.emp-back,.sx .back{overscroll-behavior:contain}
 .ov *,.emp-back *,.sx .back *{overscroll-behavior:contain}
+/* ---------- 運営会社・決算月（全店舗設定・店舗の追加・年間一覧） ---------- */
+.ss-co-cell{min-width:150px;max-width:220px}
+.ss-coname{font-weight:700;font-size:13px;overflow-wrap:anywhere}
+.ss-fy{font-size:11px;color:var(--mute);white-space:nowrap}
+.ss-co-cell .ss-unset{white-space:normal}
+.ss-coedit{margin-top:4px;padding:3px 12px;font-size:12px}
+.ss-co select{max-width:220px}
+.ss-codlg{width:min(460px,96vw)}
+.sc-tag.sc-co{color:var(--ink);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc-tag.sc-co.none{color:var(--ng);border-color:color-mix(in srgb,var(--ng) 40%,transparent)}
+.an-co select{max-width:min(420px,70vw)}
+.an-fy{font-weight:700;font-size:14px;display:inline-flex;flex-direction:column;align-items:center;line-height:1.3}
+.an-fy small{font-weight:400;font-size:11px;color:var(--mute)}
+@media(max-width:700px){.ss-co select{max-width:none;width:100%}.ss-co{width:100%}}

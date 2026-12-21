@@ -1,8 +1,26 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { COMPANY_MAX, DEFAULT_FISCAL_END, NO_COMPANY, fiscalLabel, normCompany } from "@/lib/fiscal";
 
 export type StoreType = "direct" | "fc";
-export type SettingsStore = { id: string; name: string; type: StoreType | "" };
+export type SettingsStore = { id: string; name: string; type: StoreType | ""; company?: string; fiscalEnd?: number | null };
+
+/** 運営会社の入力欄（登録済みの会社名を候補に出す）。店舗の追加・全店舗設定で使う */
+export function CompanyInput({ value, onChange, companies, id, autoFocus }: { value: string; onChange: (v: string) => void; companies: string[]; id: string; autoFocus?: boolean }) {
+  return <>
+    <input type="text" maxLength={COMPANY_MAX} list={id} value={value} autoFocus={autoFocus} placeholder="例：株式会社〇〇" onChange={(e) => onChange(e.target.value)} />
+    <datalist id={id}>{companies.map((c) => <option key={c} value={c} />)}</datalist>
+  </>;
+}
+/** 決算月の選択 */
+export function FiscalSelect({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  return <select value={value} onChange={(e) => onChange(Number(e.target.value))}>
+    {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{fiscalLabel(i + 1)}</option>)}
+  </select>;
+}
+/** 登録済みの運営会社の名前（重ならないように、名前順） */
+export const companyNames = (stores: { company?: string }[]) => [...new Set(stores.map((s) => s.company ?? "").filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja"));
+const CO_ERR: Record<string, string> = { bad_company: "運営会社を入力してください（40文字まで）。", bad_fiscal: "決算月を選んでください。" };
 type Filter = "all" | StoreType | "none";
 /** 日計表の売上の入力タイプ：half＝前半・後半、day＝1日合計、none＝店舗の設定がまだない（日計表を一度も開いていない） */
 type SalesInput = "half" | "day" | "none";
@@ -41,6 +59,26 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
   const [sales, setSales] = useState<Record<string, SalesInput>>({});                         // 売上の入力タイプ
   const [sSaving, setSSaving] = useState<Record<string, "saving" | "saved" | "error" | "none">>({}); // 売上の入力タイプの保存状態
   const [salesErr, setSalesErr] = useState(false);
+  const [coFilter, setCoFilter] = useState(""); // 運営会社で絞り込む（"" はすべて、NO_COMPANY は未設定）
+  const [coEdit, setCoEdit] = useState<{ s: SettingsStore; company: string; fiscalEnd: number } | null>(null); // 運営会社・決算月の編集ダイアログ
+  const [coBusy, setCoBusy] = useState(false);
+  const [coWarn, setCoWarn] = useState("");
+  const [coSaved, setCoSaved] = useState<string | null>(null);
+  const names = useMemo(() => companyNames(stores), [stores]);
+  async function saveCompany() {
+    if (!coEdit || coBusy) return;
+    const company = normCompany(coEdit.company);
+    if (!company) { setCoWarn(CO_ERR.bad_company); return; }
+    setCoBusy(true); setCoWarn("");
+    try {
+      const r = await fetch(`/api/admin/stores/${coEdit.s.id}`, { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ company, fiscalEnd: coEdit.fiscalEnd }) });
+      if (r.status === 401) { onUnauthorized(); return; }
+      if (!r.ok) { const j = (await r.json().catch(() => ({}))) as { error?: string }; setCoWarn(CO_ERR[j.error ?? ""] ?? "保存できませんでした。"); return; }
+      setCoSaved(coEdit.s.id); setTimeout(() => setCoSaved((c) => (c === coEdit.s.id ? null : c)), 2500);
+      setCoEdit(null);
+      onChanged();
+    } catch { setCoWarn("サーバーに接続できません。"); } finally { setCoBusy(false); }
+  }
   const storeIds = stores.map((s) => s.id).join();
   useEffect(() => {
     if (!stores.length) return;
@@ -85,7 +123,8 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
     stores.forEach((s) => { const t = typeOf(s); if (t) c[t]++; else c.none++; });
     return c;
   }, [stores, types]); // eslint-disable-line react-hooks/exhaustive-deps
-  const list = stores.filter((s) => { const t = typeOf(s); return filter === "all" || (filter === "none" ? !t : t === filter); });
+  const list = stores.filter((s) => { const t = typeOf(s); return (filter === "all" || (filter === "none" ? !t : t === filter)) && (!coFilter || (coFilter === NO_COMPANY ? !s.company : s.company === coFilter)); });
+  const noCo = stores.filter((s) => !s.company).length;
 
   async function setType(s: SettingsStore, t: StoreType) {
     const prev = typeOf(s);
@@ -109,12 +148,12 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
     if (await copyText(text)) { setCopied(key); setTimeout(() => setCopied((c) => (c === key ? null : c)), 2000); }
     else setCopyErr("コピーできませんでした。URLを選択して、手動でコピーしてください。");
   }
-  const copyAll = () => copy("all", list.map((s) => `${s.name}（${typeOf(s) ? TYPE_LABEL[typeOf(s) as StoreType] : "区分未設定"}）\n　店舗管理画面：${storeUrl(s.id)}\n　希望シフト提出：${submitUrl(s.id)}`).join("\n"));
+  const copyAll = () => copy("all", list.map((s) => `${s.name}（${s.company || "運営会社未設定"}・${typeOf(s) ? TYPE_LABEL[typeOf(s) as StoreType] : "区分未設定"}）\n　店舗管理画面：${storeUrl(s.id)}\n　希望シフト提出：${submitUrl(s.id)}`).join("\n"));
 
   return (
     <section>
       <h2>全店舗設定</h2>
-      <p className="sub">各店舗の管理画面（店舗のログイン画面）と希望シフト提出ページのURL、直営店・フランチャイズの区分、日計表の売上の入力タイプです。管理画面のURLは店長・スタッフに、店長用・スタッフ用のパスワードとあわせて伝えてください。希望シフト提出のURLはスタッフに伝えます（開くと店舗のログインのあと提出画面になります）。</p>
+      <p className="sub">各店舗の運営会社・決算月、管理画面（店舗のログイン画面）と希望シフト提出ページのURL、直営店・フランチャイズの区分、日計表の売上の入力タイプです。管理画面のURLは店長・スタッフに、店長用・スタッフ用のパスワードとあわせて伝えてください。希望シフト提出のURLはスタッフに伝えます（開くと店舗のログインのあと提出画面になります）。</p>
       {stores.length === 0 ? <p className="sub">まだ店舗がありません。「店舗管理」から追加してください。</p> : <>
         <div className="ss-head">
           <div className="ss-filter" role="radiogroup" aria-label="区分で絞り込む">
@@ -124,6 +163,11 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
               </button>
             ))}
           </div>
+          <label className="inline ss-co">運営会社<select value={coFilter} onChange={(e) => setCoFilter(e.target.value)}>
+            <option value="">すべて</option>
+            {names.map((c) => <option key={c} value={c}>{c}（{stores.filter((s) => s.company === c).length}）</option>)}
+            {noCo > 0 && <option value={NO_COMPANY}>未設定（{noCo}）</option>}
+          </select></label>
           <button className={"ss-copyall" + (copied === "all" ? " done" : "")} disabled={!list.length} onClick={copyAll}>
             {copied === "all" ? "コピーしました ✓" : `表示中の${list.length}店舗のURLをまとめてコピー`}
           </button>
@@ -132,13 +176,19 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
         {salesErr && <p className="warn">売上の入力タイプを読み込めませんでした。画面を開き直してください。</p>}
         <div className="wrap">
           <table className="dtable ss-table">
-            <thead><tr><th>店舗名</th><th>店舗ID</th><th>URL（店舗管理画面・希望シフト提出）</th><th>区分</th><th>売上の入力</th><th /></tr></thead>
+            <thead><tr><th>店舗名</th><th>運営会社・決算月</th><th>店舗ID</th><th>URL（店舗管理画面・希望シフト提出）</th><th>区分</th><th>売上の入力</th><th /></tr></thead>
             <tbody>
               {list.map((s) => {
                 const t = typeOf(s), st = saving[s.id];
                 return (
                   <tr key={s.id}>
                     <td className="ss-name">{s.name}{!t && <div className="ss-unset">区分が未設定です</div>}</td>
+                    <td className="ss-co-cell">
+                      {s.company ? <div className="ss-coname">{s.company}</div> : <div className="ss-unset">運営会社が未設定です</div>}
+                      <div className={s.fiscalEnd ? "ss-fy" : "ss-unset"}>{s.fiscalEnd ? fiscalLabel(s.fiscalEnd) : "決算月が未設定（3月決算として扱います）"}</div>
+                      <button className="ss-coedit" onClick={() => { setCoEdit({ s, company: s.company ?? "", fiscalEnd: s.fiscalEnd ?? DEFAULT_FISCAL_END }); setCoWarn(""); }}>編集</button>
+                      {coSaved === s.id && <div className="ss-st saved">保存しました</div>}
+                    </td>
                     <td className="ss-id">{s.id}</td>
                     <td>
                       {([["", "店舗管理画面", storeUrl(s.id)], [":submit", "希望シフト提出", submitUrl(s.id)]] as const).map(([suf, lb, url]) => (
@@ -172,12 +222,27 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
                   </tr>
                 );
               })}
-              {!list.length && <tr><td colSpan={6} className="sub">この区分の店舗はありません。</td></tr>}
+              {!list.length && <tr><td colSpan={7} className="sub">当てはまる店舗はありません。</td></tr>}
             </tbody>
           </table>
         </div>
-        <p className="note">区分・売上の入力は押すとすぐに保存されます。売上の入力は、日計表の現計・信計を「前半・後半」に分けて入力するか「1日合計」で入力するかで、その店舗の全部の月に効きます（店舗で開いている日計表にも、次の読み込みで反映されます）。「開く」は新しいタブで店舗の画面を開きます（本部としてログイン中なら、パスワードなしで入れます）。</p>
+        <p className="note">運営会社・決算月は「編集」から登録します。運営会社は本部の年間一覧で会社ごとに店舗をまとめて見るのに使い、決算月はその店舗の年間一覧の始まり（決算月の翌月から12か月）になります。区分・売上の入力は押すとすぐに保存されます。売上の入力は、日計表の現計・信計を「前半・後半」に分けて入力するか「1日合計」で入力するかで、その店舗の全部の月に効きます（店舗で開いている日計表にも、次の読み込みで反映されます）。「開く」は新しいタブで店舗の画面を開きます（本部としてログイン中なら、パスワードなしで入れます）。</p>
       </>}
+      {coEdit && (
+        <div className="emp-back" onClick={() => !coBusy && setCoEdit(null)}>
+          <div className="emp-modal ss-codlg" role="dialog" aria-label={`${coEdit.s.name}の運営会社・決算月`} onClick={(e) => e.stopPropagation()}>
+            <h2>運営会社・決算月の編集</h2>
+            <p className="sub">{coEdit.s.name}（{coEdit.s.id}）</p>
+            <div className="add-form">
+              <label>運営会社<CompanyInput id="ss-co-list" autoFocus value={coEdit.company} companies={names} onChange={(v) => { setCoEdit({ ...coEdit, company: v }); setCoWarn(""); }} /></label>
+              <label>決算月<FiscalSelect value={coEdit.fiscalEnd} onChange={(v) => setCoEdit({ ...coEdit, fiscalEnd: v })} /></label>
+            </div>
+            {coWarn && <div className="warn">{coWarn}</div>}
+            <div className="tools"><button onClick={() => setCoEdit(null)} disabled={coBusy}>キャンセル</button><button className="primary" disabled={coBusy} onClick={() => void saveCompany()}>{coBusy ? "保存中…" : "保存"}</button></div>
+            <p className="note">運営会社は、登録済みの会社名が候補に出ます。同じ会社は同じ名前で登録してください（全角・半角や空白の違いはそろえて保存します）。決算月を変えると、この店舗の年間一覧の始まりの月が変わります（日計表などのデータは変わりません）。</p>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

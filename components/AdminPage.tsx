@@ -5,7 +5,8 @@ import ExportPanel from "./ExportPanel";
 import AnnualPanel from "./AnnualPanel";
 import ImportPanel from "./ImportPanel";
 import TargetPanel from "./TargetPanel";
-import StoreSettingsPanel, { TYPE_LABEL, type StoreType } from "./StoreSettingsPanel";
+import StoreSettingsPanel, { CompanyInput, FiscalSelect, TYPE_LABEL, companyNames, type StoreType } from "./StoreSettingsPanel";
+import { DEFAULT_FISCAL_END, fiscalLabel, normCompany } from "@/lib/fiscal";
 import Icon, { type IconName } from "./Icon";
 
 type Tab = "dash" | "annual" | "target" | "stores" | "settings" | "export" | "import";
@@ -24,7 +25,7 @@ const HQ_MENU: { href: string; icon: IconName; label: string; sub: string; c: st
   { href: "/admin/audit", icon: "audit", label: "操作ログ", sub: "だれが・いつ・何を", c: "c6" },
 ];
 
-type Store = { id: string; name: string; createdAt: number; hasStaff: boolean; type: StoreType | ""; hidden?: boolean };
+type Store = { id: string; name: string; createdAt: number; hasStaff: boolean; type: StoreType | ""; hidden?: boolean; company: string; fiscalEnd: number | null };
 type Phase = "loading" | "login" | "ready" | "error";
 
 const SETUP: Record<string, string> = {
@@ -42,6 +43,8 @@ const ADD_ERR: Record<string, string> = {
   exists: "その店舗IDは、すでに使われています。",
   too_many: "店舗は100店舗まで登録できます。",
   bad_type: "区分は「直営店」か「フランチャイズ」を選んでください。",
+  bad_company: "運営会社を入力してください（40文字まで）。",
+  bad_fiscal: "決算月を選んでください。",
 };
 
 async function post(url: string, body?: unknown) {
@@ -56,7 +59,7 @@ export default function AdminPage() {
   const [code, setCode] = useState("");
   const [who, setWho] = useState(() => { try { return localStorage.getItem("nikkei:admin-name") || ""; } catch { return ""; } }); // 担当者名（操作ログ用）
   const [warn, setWarn] = useState("");
-  const [form, setForm] = useState({ name: "", id: "", password: "", staffPassword: "", type: "" });
+  const [form, setForm] = useState({ name: "", id: "", password: "", staffPassword: "", type: "", company: "", fiscalEnd: DEFAULT_FISCAL_END });
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false); // 店舗追加のダイアログを開いているか
   const [added, setAdded] = useState(""); // 追加できたときの知らせ
@@ -93,10 +96,12 @@ export default function AdminPage() {
     try { const pre = process.env.NEXT_PUBLIC_STORE_KEY || "nikkei-hyo-next-v1"; [localStorage, sessionStorage].forEach((st) => Object.keys(st).filter((k) => k.startsWith(pre + ":")).forEach((k) => st.removeItem(k))); } catch { /* 無視 */ }
     setPhase("login");
   }
-  const EMPTY_FORM = { name: "", id: "", password: "", staffPassword: "", type: "" };
+  const EMPTY_FORM = { name: "", id: "", password: "", staffPassword: "", type: "", company: "", fiscalEnd: DEFAULT_FISCAL_END };
   async function add() {
     if (busy) return;
-    setWarn(""); setBusy(true);
+    setWarn("");
+    if (!normCompany(form.company)) { setWarn(ADD_ERR.bad_company); return; }
+    setBusy(true);
     try {
       const r = await post("/api/admin/stores", form);
       if (r.ok) { setAdded(`「${form.name.trim()}」を追加しました。`); setForm(EMPTY_FORM); setAdding(false); await load(); return; }
@@ -107,7 +112,7 @@ export default function AdminPage() {
   }
   const closeAdd = () => {
     if (busy) return;
-    if (Object.values(form).some((v) => v) && !window.confirm("入力した内容は破棄されます。閉じてよいですか？")) return;
+    if ([form.name, form.id, form.password, form.staffPassword, form.type, form.company].some((v) => v) && !window.confirm("入力した内容は破棄されます。閉じてよいですか？")) return;
     setAdding(false); setForm(EMPTY_FORM); setWarn("");
   };
   /** 店舗を非表示にする／表示に戻す（削除はしない。日計表などのデータはそのまま残る） */
@@ -204,6 +209,7 @@ export default function AdminPage() {
                 <div className="sc-tx"><b>{s.name}</b><small>店舗ID：{s.id}</small></div>
               </div>
               <div className="sc-tags">
+                <span className={"sc-tag sc-co" + (s.company ? "" : " none")} title={s.fiscalEnd ? fiscalLabel(s.fiscalEnd) : "決算月が未設定"}>{s.company || "運営会社未設定"}{s.fiscalEnd ? `・${s.fiscalEnd}月決算` : ""}</span>
                 <span className={"ss-badge " + (s.type || "none")}>{s.type ? TYPE_LABEL[s.type] : "区分未設定"}</span>
                 <span className={"sc-tag" + (s.hasStaff ? " ok" : "")}>{s.hasStaff ? "スタッフログイン可" : "スタッフログイン停止中"}</span>
                 {s.hidden && <span className="hid-badge">非表示中</span>}
@@ -242,6 +248,8 @@ export default function AdminPage() {
               <label>店舗名<input type="text" maxLength={40} autoFocus value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); setWarn(""); }} /></label>
               <label>店舗ID（英小文字・数字・ハイフン）<input type="text" value={form.id} onChange={(e) => { setForm({ ...form, id: e.target.value.toLowerCase() }); setWarn(""); }} /></label>
               <label>店長用パスワード（6文字以上）<input type="password" autoComplete="new-password" value={form.password} onChange={(e) => { setForm({ ...form, password: e.target.value }); setWarn(""); }} /></label>
+              <label>運営会社<CompanyInput id="add-co-list" value={form.company} companies={companyNames(stores)} onChange={(v) => { setForm({ ...form, company: v }); setWarn(""); }} /></label>
+              <label>決算月<FiscalSelect value={form.fiscalEnd} onChange={(v) => { setForm({ ...form, fiscalEnd: v }); setWarn(""); }} /></label>
               <label>区分<select value={form.type} onChange={(e) => { setForm({ ...form, type: e.target.value }); setWarn(""); }}>
                 <option value="">未設定（あとで全店舗設定から選べます）</option><option value="direct">直営店</option><option value="fc">フランチャイズ</option>
               </select></label>
@@ -249,7 +257,7 @@ export default function AdminPage() {
             </div>
             {warn && <div className="warn">{warn}</div>}
             <div className="tools"><button onClick={closeAdd} disabled={busy}>キャンセル</button><button className="primary" disabled={busy} onClick={() => void add()}>追加</button></div>
-            <p className="note">店舗IDは店舗のURL（/stores/店舗ID）にも使い、あとから変えられません。追加すると、店舗管理画面のログイン情報が本部の「業者・パスワード」のパスワード管理に自動で登録されます。</p>
+            <p className="note">店舗IDは店舗のURL（/stores/店舗ID）にも使い、あとから変えられません。運営会社は登録済みの会社名が候補に出ます（同じ会社は同じ名前で）。運営会社・決算月は、あとから「全店舗設定」で変えられます。決算月はこの店舗の年間一覧の始まり（決算月の翌月から12か月）になります。追加すると、店舗管理画面のログイン情報が本部の「業者・パスワード」のパスワード管理に自動で登録されます。</p>
           </div>
         </div>
       )}

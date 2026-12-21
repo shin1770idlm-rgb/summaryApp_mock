@@ -1,3 +1,4 @@
+import { normCompany } from "@/lib/fiscal";
 import { verifyPassword } from "./password";
 import { pipeline, redis } from "./redis";
 
@@ -7,14 +8,15 @@ export const P = "nikkei:v1:";
 export type StoreType = "direct" | "fc";
 export const STORE_TYPES: StoreType[] = ["direct", "fc"];
 /** hidden: 本部の店舗一覧で非表示にした店舗（データはそのまま残す。「非表示店舗を表示」で見られ、表示に戻せる） */
-export type StoreRec = { id: string; name: string; pass: string; staffPass?: string; createdAt: number; type?: StoreType; hidden?: boolean };
-export type StorePublic = { id: string; name: string; createdAt: number; hasStaff: boolean; type: StoreType | ""; hidden: boolean };
+/** company: 運営会社（未設定は undefined）、fiscalEnd: 決算月 1〜12（未設定は undefined＝3月決算として扱う） */
+export type StoreRec = { id: string; name: string; pass: string; staffPass?: string; createdAt: number; type?: StoreType; hidden?: boolean; company?: string; fiscalEnd?: number };
+export type StorePublic = { id: string; name: string; createdAt: number; hasStaff: boolean; type: StoreType | ""; hidden: boolean; company: string; fiscalEnd: number | null };
 
 export const ID_RE = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;          // 店舗ID（URLにも使う）
 export const storeKey = (id: string) => `${P}store:${id}`;
 export const dataBase = (id: string) => `${P}s:${id}:`;             // 店舗ごとの日計表データの接頭辞
 
-export const toPublic = (r: StoreRec): StorePublic => ({ id: r.id, name: r.name, createdAt: r.createdAt, hasStaff: !!r.staffPass, type: r.type ?? "", hidden: !!r.hidden });
+export const toPublic = (r: StoreRec): StorePublic => ({ id: r.id, name: r.name, createdAt: r.createdAt, hasStaff: !!r.staffPass, type: r.type ?? "", hidden: !!r.hidden, company: normCompany(r.company), fiscalEnd: r.fiscalEnd ?? null });
 /** 区分の値を確かめる（direct・fc。それ以外は null） */
 export const parseStoreType = (v: unknown): StoreType | null => (v === "direct" || v === "fc" ? v : null);
 
@@ -38,13 +40,15 @@ export async function createStore(rec: StoreRec): Promise<boolean> {
   return true;
 }
 
-/** 店舗の記録を書き換える（店舗名・パスワード・区分・非表示）。店舗がなければ false */
-export async function updateStore(id: string, patch: Partial<Pick<StoreRec, "name" | "pass" | "staffPass" | "type" | "hidden">>): Promise<boolean> {
+export type StorePatch = Partial<Pick<StoreRec, "name" | "pass" | "staffPass" | "type" | "hidden" | "company" | "fiscalEnd">>;
+/** 店舗の記録を書き換える（店舗名・パスワード・区分・非表示・運営会社・決算月）。店舗がなければ false */
+export async function updateStore(id: string, patch: StorePatch): Promise<boolean> {
   const cur = await getStore(id);
   if (!cur) return false;
   const next: StoreRec = { ...cur, ...patch };
   if (patch.staffPass === "") delete next.staffPass; // 空はスタッフログインの停止
   if (patch.hidden === false) delete next.hidden;    // 表示に戻す
+  if (patch.company === "") delete next.company;     // 運営会社を未設定に戻す
   await redis(["SET", storeKey(id), JSON.stringify(next), "XX"]);
   return true;
 }
