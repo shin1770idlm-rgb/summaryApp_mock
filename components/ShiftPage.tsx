@@ -12,7 +12,6 @@ import SyncBadge from "./SyncBadge";
 import { AlertBar } from "./NumInput";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
 import TimeField from "./TimeField";
-import ShiftCoverage from "./ShiftCoverage";
 
 /** 開始・終了の入力（文字）を確かめる。ok なら数値の a・b、だめなら msg */
 function span(sa: string, sb: string): { ok: true; a: number; b: number } | { ok: false; msg: string } {
@@ -591,8 +590,6 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
           </>}
         </tfoot>
       </table></div>
-
-      <ShiftCoverage ds={ds} shifts={(d) => M.map((p) => cell(p, d))} />
 
       {full && <section className="fin">
         <h2>{periodLabel}のシフト希望</h2>

@@ -11,9 +11,9 @@ export default function Note({ children, className = "" }: { children: ReactNode
   const [open, setOpen] = useState(false);
   useLayoutEffect(() => { const t = ref.current?.textContent ?? ""; setLong(t.length > 90); }, [children]);
   return (
-    <div className={"note nt" + (long ? " long" : "") + (long && !open ? " shut" : "") + (className ? " " + className : "")}>
-      {long && <button type="button" className="nt-btn" aria-expanded={open} onClick={() => setOpen(!open)}><span aria-hidden="true">?</span>{open ? "説明を閉じる" : "説明を見る"}</button>}
-      <div ref={ref} className="nt-body">{children}</div>
+    <div className={"note ui-note" + (long ? " long" : "") + (long && !open ? " shut" : "") + (className ? " " + className : "")}>
+      {long && <button type="button" className="ui-note-btn" aria-expanded={open} onClick={() => setOpen(!open)}><span aria-hidden="true">?</span>{open ? "説明を閉じる" : "説明を見る"}</button>}
+      <div ref={ref} className="ui-note-body">{children}</div>
     </div>
   );
 }

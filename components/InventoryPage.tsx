@@ -269,9 +269,9 @@ function Stocktake({ id, name, role }: { id: string; name: string; role: Role })
                 <div className="stm sub2">{[itemCat(it), it.st, it.vendor].filter(Boolean).join("・")}</div>
               </div>
               <div className="stq">
-                <button type="button" className="stp" aria-label={`${it.n}を1減らす`} tabIndex={-1} onClick={() => step(it.id, v, -1)} disabled={!(+(v as number) > 0)}>−</button>
+                <button type="button" className="inv-step" aria-label={`${it.n}を1減らす`} tabIndex={-1} onClick={() => step(it.id, v, -1)} disabled={!(+(v as number) > 0)}>−</button>
                 <NumInput className="qin" mode="sum" enterKeyHint="next" label={`${it.n}の数量`} value={v as number | undefined} onChange={(x) => setCount(it.id, x)} />
-                <button type="button" className="stp" aria-label={`${it.n}を1増やす`} tabIndex={-1} onClick={() => step(it.id, v, 1)}>＋</button><span className="u">{it.unit}</span>
+                <button type="button" className="inv-step" aria-label={`${it.n}を1増やす`} tabIndex={-1} onClick={() => step(it.id, v, 1)}>＋</button><span className="u">{it.unit}</span>
                 {full && <div className="amt">{v !== undefined ? yen((+v || 0) * it.price) + "円" : ""}</div>}
               </div>
             </div>

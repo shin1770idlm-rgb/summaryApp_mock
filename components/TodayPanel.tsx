@@ -51,7 +51,7 @@ export default function TodayPanel({ S, c, onJump }: { S: State; c: Calc; onJump
   }, [dayAch >= 1, d, S.month, S.store]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <section className="tp">
+    <section className="tdy-panel">
       {isNow && (
         <div className={"tp-today" + (closed ? " closed" : done === KEYS.length ? " full" : "")}>
           <div className="tp-h">

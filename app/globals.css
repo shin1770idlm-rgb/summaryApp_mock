@@ -2086,22 +2086,22 @@ tbody tr:hover>td:first-child{background-color:color-mix(in srgb,var(--acc) 4%,v
 @keyframes skel{0%{background-position:100% 0}100%{background-position:0 0}}
 @media (prefers-reduced-motion:reduce){.skel i{animation:none}}
 /* データがまだないとき */
-.empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:28px 12px;color:var(--mute)}
-.empty b{color:var(--ink);font-size:15px}
-.empty p{margin:0;font-size:13px;max-width:420px}
-.empty-a{margin-top:8px}
-.empty-ic .e-bg{fill:var(--acc-soft)}
-.empty-ic .e-ln{fill:none;stroke:var(--acc);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.empty-ic .e-w{stroke-width:5}
-.empty-ic .e-dot{fill:var(--acc)}
+.ui-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:28px 12px;color:var(--mute)}
+.ui-empty b{color:var(--ink);font-size:15px}
+.ui-empty p{margin:0;font-size:13px;max-width:420px}
+.ui-empty-a{margin-top:8px}
+.ui-empty-ic .e-bg{fill:var(--acc-soft)}
+.ui-empty-ic .e-ln{fill:none;stroke:var(--acc);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.ui-empty-ic .e-w{stroke-width:5}
+.ui-empty-ic .e-dot{fill:var(--acc)}
 /* 説明文：長いものは「？ 説明を見る」で開く */
-.nt{text-align:left}
-.nt.long{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
-.nt-btn{display:inline-flex;align-items:center;gap:6px;padding:2px 10px 2px 4px;font-size:12px;border-radius:999px;color:var(--mute);background:transparent;border-color:color-mix(in srgb,var(--line) 80%,transparent);min-height:0!important}
-.nt-btn span{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--acc-soft);color:var(--acc);font-weight:700;font-size:11px}
-.nt.shut .nt-body{display:none}
-.nt:not(.long) .nt-body,.nt.long:not(.shut) .nt-body{display:block}
-@media print{.nt.shut .nt-body{display:block}.nt-btn{display:none}}
+.ui-note.long>.ui-note-body{margin-top:4px}
+.ui-note-btn{display:inline-flex;align-items:center;gap:6px;padding:2px 10px 2px 4px;font-size:12px;border-radius:999px;color:var(--mute);background:transparent;border-color:color-mix(in srgb,var(--line) 80%,transparent);min-height:0!important}
+.ui-note-btn span{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--acc-soft);color:var(--acc);font-weight:700;font-size:11px}
+.ui-note.shut .ui-note-body{display:none}
+.ui-note-body{display:block}
+.ui-note.shut .ui-note-body{display:none}
+@media print{.ui-note.shut .ui-note-body{display:block}.ui-note-btn{display:none}}
 /* トースト（保存しました などの知らせ） */
 .toaster{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:200;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
 .toast-i{pointer-events:auto;display:flex;align-items:center;gap:10px;padding:10px 16px 10px 10px;border-radius:12px;background:#1c2433;color:#fff;font-size:14px;box-shadow:var(--sh-3);animation:toastin .22s ease-out;cursor:pointer;max-width:min(420px,calc(100vw - 32px));text-align:left}
@@ -2126,7 +2126,7 @@ tbody tr:hover>td:first-child{background-color:color-mix(in srgb,var(--acc) 4%,v
 /* 「〜しました」の知らせは、トーストで出す（components/ui/Toaster.tsx）。画面の中には出さない */
 .okmsg{display:none!important}
 /* ---------- 日計表：今日のまとめ（TodayPanel）・今日の列・注意の欄・前日と同じ ---------- */
-.tp{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:stretch;text-align:left;padding:14px 16px}
+.tdy-panel{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:stretch;text-align:left;padding:14px 16px}
 .tp-today{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:6px;padding:10px 14px;border-radius:var(--r-m);background:var(--acc-soft);position:relative}
 .tp-today.full{background:var(--ok-soft)}
 .tp-today.closed{background:color-mix(in srgb,var(--line) 35%,var(--card))}
@@ -2160,9 +2160,10 @@ tbody tr:hover>td:first-child{background-color:color-mix(in srgb,var(--acc) 4%,v
 @keyframes cheer{0%{opacity:0;transform:translate(-50%,-10px) scale(.9)}8%{opacity:1;transform:translate(-50%,0) scale(1.04)}14%{transform:translate(-50%,0) scale(1)}85%{opacity:1}100%{opacity:0}}
 @keyframes pop{0%{transform:scale(.7)}70%{transform:scale(1.08)}100%{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){.tp-cheer,.tp-badge.ok{animation:none}.tp-bar i,.tp-rfg{transition:none}}
-@media(max-width:640px){.tp{padding:12px}.tp-rings{gap:10px 16px}.tp-days{min-width:0}}
+@media(max-width:640px){.tdy-panel{padding:12px}.tp-rings{gap:10px 16px}.tp-days{min-width:0}}
 /* 今日の列（日計表） */
-.tblbox th.today,.tblbox td.today{background-color:color-mix(in srgb,var(--acc) 7%,var(--card))}
+.tblbox th.today,.tblbox td.today,
+.tblbox thead tr.hd1 th.today,.tblbox thead tr.hd2 th.today,.tblbox thead tr.hd1 th.today.sat,.tblbox thead tr.hd1 th.today.sun,.tblbox thead tr.hd2 th.today.sat,.tblbox thead tr.hd2 th.today.sun{background-color:color-mix(in srgb,var(--acc) 7%,var(--card))} /* 今日の列は、日付・曜日の見出し（上に固定している行）も同じ色に */
 .tblbox thead th.today.dh{color:var(--acc);font-weight:700;box-shadow:inset 0 3px 0 var(--acc)}
 /* いつもと比べて極端な値の欄 */
 input.warnv{background:var(--warn-soft)!important;border-color:var(--warn)!important}
@@ -2188,28 +2189,16 @@ input.warnv{background:var(--warn-soft)!important;border-color:var(--warn)!impor
 .st-left input{width:auto;margin:0}
 .st-prog{display:flex;align-items:center;gap:8px;margin-left:auto;font-size:13px;font-weight:600;color:var(--mute);white-space:nowrap}
 .st-prog .tp-bar{width:120px}
-.stq .stp{width:30px;height:30px;padding:0;border-radius:50%;font-size:16px;line-height:1;font-weight:700;flex:none;display:inline-grid;place-items:center}
+.stq .inv-step{width:30px;height:30px;padding:0;border-radius:50%;font-size:16px;line-height:1;font-weight:700;flex:none;display:inline-grid;place-items:center}
 .stq{max-width:170px}
 .stc.done{background:color-mix(in srgb,var(--acc) 5%,var(--card))}
 .stc.done .nm::before{content:"✓ ";color:var(--ok);font-weight:700}
-@media (pointer:coarse){.stq .stp{width:38px;height:38px;min-height:38px!important}}
+@media (pointer:coarse){.stq .inv-step{width:38px;height:38px;min-height:38px!important}}
 @media(max-width:640px){.st-prog{margin-left:0;width:100%}.st-prog .tp-bar{flex:1}}
 /* ---------- HACCP：マスを押しやすく、今日の行を目立たせる ---------- */
 @media screen{.hc-mk{min-height:36px;line-height:36px;font-size:17px;transition:background-color .12s}.hc-mk:hover:not(:disabled){background:var(--acc-soft)}.hc-mk:focus-visible{box-shadow:inset 0 0 0 2px var(--acc)}}
 @media screen and (pointer:coarse){.hc-mk{min-height:44px;line-height:44px}}
 @media screen{.hc-table tr.today>td,.hc-table tr.today>th{background-color:color-mix(in srgb,var(--acc) 8%,var(--card))}.hc-table tr.today>th:first-child{box-shadow:inset 3px 0 0 var(--acc)}}
-/* ---------- シフト表：時間帯ごとの出勤人数 ---------- */
-.cov{text-align:left}
-.cov-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
-.cov-h h2{margin:0}
-.cov-t{border-collapse:separate;border-spacing:2px;font-size:12px}
-.cov-t th,.cov-t td{border:0;padding:0;text-align:center}
-.cov-t thead th{font-weight:500;color:var(--mute);min-width:26px;position:static}
-.cov-t tbody th{position:sticky;left:0;background:var(--card);padding-right:8px;white-space:nowrap;font-weight:500;min-width:0;border:0;text-align:left}
-.cov-t tbody tr.sun th{color:var(--sun)}.cov-t tbody tr.sat th{color:var(--sat)}
-.cov-t td{width:28px;height:24px;border-radius:5px;background:color-mix(in srgb,var(--line) 30%,transparent);font-weight:700;font-variant-numeric:tabular-nums}
-.cov-t td.short{outline:2px solid var(--ng);outline-offset:-2px;color:var(--ng)!important}
-.cov-n{font-size:12px;color:var(--mute);margin:8px 0 0}
 /* ---------- 年間一覧：表に出す列を選ぶ・月別の売上を色の濃さで ---------- */
 .an-cols{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 12px;font-size:13px}
 .an-cols>span{color:var(--mute);margin-right:4px}
