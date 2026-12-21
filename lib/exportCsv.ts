@@ -69,7 +69,14 @@ export function dayTableCsv(S: State): string {
     add("売上計(税込)_後半", (r) => x(r, "g2") + x(r, "x2"), t.g2 + t.x2);
   }
   add("外売り(税込)", (r) => x(r, "o"), t.o);
-  add("消費税額", (r) => (r.a.ct === undefined || r.a.ct === "" ? "" : x(r, "ct")), t.ct);
+  // 税率別の売上（日計表と同じ並び。税抜が未入力の日は、税込から計算した税抜）
+  add("8%対象売上(税込)", (r) => (r.hasN ? r.i8 : ""), t.i8);
+  add("8%対象売上(税抜)", (r) => (r.hasN ? r.x8 : ""), t.x8);
+  add("8%消費税額", (r) => (r.hasN ? r.tax8 : ""), t.tax8);
+  add("10%対象売上(税込)", (r) => (r.hasN ? r.i10 : ""), t.i10);
+  add("10%対象売上(税抜)", (r) => (r.hasN ? r.x10 : ""), t.x10);
+  add("10%消費税額", (r) => (r.hasN ? r.tax10 : ""), t.tax10);
+  add("消費税額", (r) => (r.hasN || r.hasE ? r.ct : ""), t.ct);
   add("実績売上(税抜)", (r) => r.as, t.as);
   add("実績売上(税込)", (r) => r.inc, t.inc);
   add("売上達成率(%)", (r) => pc(ach(r.as, r.tS)), pc(ach(t.as, t.doneS)));

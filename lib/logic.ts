@@ -308,21 +308,39 @@ function core(S: State, ly: Ly | null) {
     else { r.tS = 0; r.tC = 0; }
     r.ac = g("c1") + g("c2");
     r.cash = g("g1") + g("g2") + g("o");          // 現金売上（税込）
-    // 実績売上：実績売上（税抜）と消費税額を入力した日は、税抜はその金額、税込は 税抜＋消費税額。
-    // 税抜を入力していない日（以前のデータ）は、これまでどおり 8%・10%の内訳（入っていれば）か、現計＋信計＋外売り から税抜を計算する
-    r.t8 = g("t8"); r.t10 = g("t10");
+    // 実績売上：税率別（8%・10%）の対象売上を入力した日は、
+    //   税率ごとに 消費税額＝対象売上(税込)−対象売上(税抜)、消費税額＝8%＋10%、実績売上(税抜)＝8%税込＋10%税込−消費税額、実績売上(税込)＝8%税込＋10%税込。
+    //   税抜が未入力の税率は、税込から計算した税抜（1円未満切り捨て）を使い、税込が未入力の税率は税抜と同じ金額（消費税0）とみなす。
+    // 税率別の入力がない日（以前のデータ）は、これまでどおり 実績売上(税抜)・消費税額（ex・ct）か、現計＋信計＋外売り から税抜を計算する
+    r.t8 = g("t8"); r.t10 = g("t10"); r.e8 = g("e8"); r.e10 = g("e10");
     r.hasT = nz(a.t8) || nz(a.t10);
+    r.hasN = r.hasT || nz(a.e8) || nz(a.e10);       // 税率別の入力がある日
     r.hasE = nz(a.ex);
-    r.ex = g("ex"); r.ct = g("ct");
     r.sum = r.cash + g("x1") + g("x2");              // 現計＋信計＋外売り（税込）
-    if (r.hasE) {
-      r.as = r.ex;
-      r.inc = r.ex + r.ct;
-      r.tdiff = r.inc - r.sum;                         // 税抜＋消費税額 と 現計＋信計＋外売り の差（合わないときに知らせる）
+    if (r.hasN) {
+      const pair = (inc: number, ex: number, hasInc: boolean, hasEx: boolean, rate: number) => {
+        const e = hasEx ? ex : exTax(inc, rate), i = hasInc ? inc : e;
+        return { i, e, tax: i - e };
+      };
+      const p8 = pair(r.t8, r.e8, nz(a.t8), nz(a.e8), 8), p10 = pair(r.t10, r.e10, nz(a.t10), nz(a.e10), 10);
+      r.i8 = p8.i; r.x8 = p8.e; r.tax8 = p8.tax; r.i10 = p10.i; r.x10 = p10.e; r.tax10 = p10.tax;
+      r.ct = r.tax8 + r.tax10;
+      r.inc = r.i8 + r.i10;
+      r.as = r.inc - r.ct;
+      r.ex = r.as;
+      r.tdiff = r.inc - r.sum;                         // 税率別の税込の合計 と 現計＋信計＋外売り の差（合わないときに知らせる）
     } else {
-      r.inc = r.sum;
-      r.as = r.hasT ? exTax(r.t8, 8) + exTax(r.t10, 10) : exTax(r.inc, S.tax); // 8%・10%はそれぞれ税抜にして1円未満を切り捨ててから足す
-      r.tdiff = r.hasT ? r.t8 + r.t10 - r.inc : 0;    // 税率別の合計と 現計＋信計＋外売り の差
+      r.i8 = 0; r.x8 = 0; r.tax8 = 0; r.i10 = 0; r.x10 = 0; r.tax10 = 0;
+      r.ex = g("ex"); r.ct = g("ct");
+      if (r.hasE) {
+        r.as = r.ex;
+        r.inc = r.ex + r.ct;
+        r.tdiff = r.inc - r.sum;                       // 税抜＋消費税額 と 現計＋信計＋外売り の差
+      } else {
+        r.inc = r.sum;
+        r.as = exTax(r.inc, S.tax);
+        r.tdiff = 0;
+      }
     }
     CAT_KEYS.forEach((c) => (r[c] = vsum(D, a, c)));
     r.out = r.cf + r.cd + r.cs + r.ch + r.co;
@@ -383,7 +401,7 @@ function core(S: State, ly: Ly | null) {
     rows.push(r);
   }
 
-  const SUMK = [...CAT_KEYS, "c1", "c2", "g1", "g2", "x1", "x2", "o", "t8", "t10", "ex", "ct", "sum", "inc", "tdiff", "tS", "tC", "ac", "cash", "as", "out", "remit", "cost", "food", "staff", "ab", "staffH", "partH", "staffHf", "staffHb", "partHf", "partHb", "staffR", "partR", "ly", "ly1", "ly2", "lyc", "lyc1", "lyc2"];
+  const SUMK = [...CAT_KEYS, "c1", "c2", "g1", "g2", "x1", "x2", "o", "t8", "t10", "e8", "e10", "i8", "x8", "tax8", "i10", "x10", "tax10", "ex", "ct", "sum", "inc", "tdiff", "tS", "tC", "ac", "cash", "as", "out", "remit", "cost", "food", "staff", "ab", "staffH", "partH", "staffHf", "staffHb", "partHf", "partHb", "staffR", "partR", "ly", "ly1", "ly2", "lyc", "lyc1", "lyc2"];
   const t: Record<string, number> = { doneS: 0, doneC: 0, doneLy: 0, doneLy1: 0, doneLy2: 0, doneLyc: 0, doneLyc1: 0, doneLyc2: 0, doneLyx: 0 };
   SUMK.forEach((k) => (t[k] = 0));
   let cs = 0, ct = 0, cc = 0;

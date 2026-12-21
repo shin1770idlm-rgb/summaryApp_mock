@@ -154,7 +154,7 @@ export default function App({ storeId, storeName, role = "manager" }: { storeId?
         </div>
       </div>
 
-      <TodayPanel S={S} c={c} onJump={(d) => window.dispatchEvent(new CustomEvent("dt-jump", { detail: d }))} />
+      <TodayPanel S={S} c={c} />
       {full && <Settings S={S} update={update} />}{/* 月の設定：画面の上に常に出す（編集はダイアログで） */}
       <Kpi S={S} c={c} />
       {full ? <>

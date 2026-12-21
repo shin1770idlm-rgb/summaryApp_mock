@@ -258,19 +258,20 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
   );
 
   /**
-   * 実績売上（税込）。税抜＋消費税額 が 現計＋信計＋外売り と違うときは「≠」と差額を付けて知らせる
-   * （以前のデータで8%・10%の内訳を入れた日は、内訳の合計と 現計＋信計＋外売り の差）
+   * 実績売上（税込）＝8%対象売上(税込)＋10%対象売上(税込)。現計＋信計＋外売り と違うときは「≠」と差額を付けて知らせる
+   * （以前のデータで 実績売上(税抜)・消費税額を入れた日は、その合計と 現計＋信計＋外売り の差）
    */
   const diffMark = (diff: number) => <small className="tdiff">≠{diff > 0 ? "+" : "−"}{yen(Math.abs(diff))}</small>;
   const incCell = (r: any) => (Math.abs(r.tdiff) >= 1 // eslint-disable-line @typescript-eslint/no-explicit-any
-    ? <span className="ng" title={r.hasE
-      ? `実績売上(税抜)＋消費税額（${yen(r.inc)}円）が、現計＋信計＋外売り（${yen(r.sum)}円）と ${yen(Math.abs(r.tdiff))}円 違います`
-      : `内訳8%と内訳10%の合計（${yen(r.sum + r.tdiff)}円）が、現計＋信計＋外売り（${yen(r.sum)}円）と ${yen(Math.abs(r.tdiff))}円 違います`}>{yen(r.inc)}{diffMark(r.tdiff)}</span>
+    ? <span className="ng" title={r.hasN
+      ? `8%対象売上(税込)＋10%対象売上(税込)（${yen(r.inc)}円）が、現計＋信計＋外売り（${yen(r.sum)}円）と ${yen(Math.abs(r.tdiff))}円 違います`
+      : `実績売上(税抜)＋消費税額（${yen(r.inc)}円）が、現計＋信計＋外売り（${yen(r.sum)}円）と ${yen(Math.abs(r.tdiff))}円 違います`}>{yen(r.inc)}{diffMark(r.tdiff)}</span>
     : <>{yen(r.inc)}</>);
-  /** 実績売上（税抜）の入力欄。未入力の日は、現計＋信計＋外売り から計算した税抜（今の計算に使っている金額）を薄く出す */
-  const exIn = (r: any) => ( // eslint-disable-line @typescript-eslint/no-explicit-any
-    <NumInput mode="sum" value={r.a.ex as number | string | undefined} placeholder={!r.hasE && r.as ? yen(r.as) : undefined} onChange={(v) => setVal(r.d, "ex", v)} />
-  );
+  /** 対象売上（税抜）の入力欄。未入力のときは、税込から計算した税抜（計算に使っている金額）を薄く出す */
+  const exIn = (r: any, k: string, ik: string, rate: number) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    const inc = x(r, ik), auto = inc ? Math.trunc((inc * 100) / (100 + rate) + 1e-7) : 0;
+    return <NumInput mode="sum" value={r.a[k] as number | string | undefined} placeholder={auto ? yen(auto) : undefined} onChange={(v) => setVal(r.d, k, v)} warn={oddWarn(k, r.a[k])} />;
+  };
   const sp: Row = { sp: true };
   const joined = (cats: string[]): Row[] => cats.flatMap((cat, i) => (i ? [sp, ...block(cat)] : block(cat)));
   const tu1 = t.c1 ? ((t.g1 + t.x1) * c.tx) / t.c1 : NaN, tu2 = t.c2 ? ((t.g2 + t.x2) * c.tx) / t.c2 : NaN;
@@ -292,8 +293,15 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
     sp, // 外売りの上下は空白の行で区切る
     { ...I("外売り(税込)", "o"), g: true },
     sp,
-    { ...I("消費税額", "ct"), g: true },
-    { label: "実績売上(税抜)", cell: exIn, tot: yen(t.as) },
+    // 税率別の売上：対象売上（税込・税抜）を入力し、消費税額と実績売上(税抜)は自動で出す
+    { ...I("8%対象売上(税込)", "t8"), g: true },
+    { label: "8%対象売上(税抜)", cell: (r) => exIn(r, "e8", "t8", 8), tot: yen(t.x8) },
+    C("8%消費税額", (r) => (r.hasN ? yen(r.tax8) : "–"), yen(t.tax8)),
+    { ...I("10%対象売上(税込)", "t10"), g: true },
+    { label: "10%対象売上(税抜)", cell: (r) => exIn(r, "e10", "t10", 10), tot: yen(t.x10) },
+    C("10%消費税額", (r) => (r.hasN ? yen(r.tax10) : "–"), yen(t.tax10)),
+    C("消費税額", (r) => (r.hasN || r.hasE ? yen(r.ct) : "–"), yen(t.ct), true),
+    C("実績売上(税抜)", (r) => <span title={r.hasN ? "8%対象売上(税込)＋10%対象売上(税込)−消費税額" : r.hasE ? "以前に入力した実績売上(税抜)" : "税率別の入力がないため、現計＋信計＋外売り から計算"}>{yen(r.as)}</span>, yen(t.as)),
     C("実績売上(税込)", incCell, Math.abs(t.tdiff) >= 1
       ? <span className="ng" title="実績売上(税込) と 現計＋信計＋外売り の差の合計">{yen(t.inc)}{diffMark(t.tdiff)}</span> : yen(t.inc)),
     C("売上達成率", (r) => okp(ach(r.as, r.tS)), okp(ach(t.as, t.doneS))),
@@ -366,23 +374,6 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
     const left = th.offsetLeft - (COL_L1 + COL_L2) - COL_DAY; // 左の固定列のぶんと、前日を1日ぶん見せる
     box.scrollLeft = Math.max(0, left);
   }, [one, todayD, S.month]);
-  // 「今日の列へ」（TodayPanel）：その日の列を見せて、最初の入力欄を選ぶ
-  useEffect(() => {
-    const on = (e: Event) => {
-      const d = (e as CustomEvent<number>).detail;
-      if (one != null) setOne(d);
-      requestAnimationFrame(() => {
-        const box = botRef.current, tbl = tblRef.current;
-        const th = tbl?.querySelector<HTMLElement>(`td[data-d="${d}"]`);
-        if (one == null && box && th) box.scrollLeft = Math.max(0, th.offsetLeft - (COL_L1 + COL_L2) - COL_DAY);
-        tbl?.closest("section")?.scrollIntoView({ behavior: "smooth", block: "start" });
-        const first = tbl?.querySelector<HTMLInputElement>(`td[data-d="${d}"] input[type=text]`);
-        setTimeout(() => first?.focus({ preventScroll: true }), 350);
-      });
-    };
-    window.addEventListener("dt-jump", on);
-    return () => window.removeEventListener("dt-jump", on);
-  }, [one]);
   /** Ctrl（Mac は ⌘）＋ ← → で、同じ行の前の日・次の日の欄へ移る */
   const onSide = (e: KeyboardEvent<HTMLTableElement>, el: HTMLElement) => {
     const td = el.closest("td[data-d]") as HTMLElement | null, tbl = tblRef.current;

@@ -16,7 +16,7 @@ export type AnnualStore = { id: string; name: string; cells: AnnualCell[]; prev:
 export function annualCell(S: State): AnnualCell {
   const c = calc(S), t = c.t;
   // 税込売上：実績売上（税抜）を入力した日は 税抜＋消費税額、8%・10%（税込）を入力した日はその合計、ほかの日は 現計＋信計＋外売り（税抜の計算と同じ元の金額）
-  const inc = c.rows.reduce((q, r) => q + (r.hasE ? r.inc : r.hasT ? (+r.t8 || 0) + (+r.t10 || 0) : +r.inc || 0), 0);
+  const inc = c.rows.reduce((q, r) => q + (+r.inc || 0), 0); // 実績売上（税込）。税率別の入力がある日は 8%税込＋10%税込
   return { sales: t.as, inc, cust: t.ac, food: t.food, shoku: t.cf + t.rf, drink: t.cd + t.rd, labor: t.staff + t.ab, cost: t.cost, lySales: c.hasLy ? t.doneLy : 0, lyCust: c.hasLy ? t.doneLyc : 0 };
 }
 
