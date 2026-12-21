@@ -1,7 +1,13 @@
 /**
  * 業者一覧（本部・会社共通）：業者名・担当者・電話番号・備考。画面とサーバーで共通の定義と入力の確認。
  */
-export type VendorRec = { id: string; name: string; contact: string; phone: string; note: string; createdAt: number; updatedAt: number };
+/** auto：日計表に入力があって自動で追加した取引先（src：どの店舗・月・分類から。done：経理担当者が情報を入れて保存した） */
+export type VendorAuto = { src: string; at: number; done?: boolean };
+export type VendorRec = { id: string; name: string; contact: string; phone: string; note: string; createdAt: number; updatedAt: number; auto?: VendorAuto };
+/** 自動で追加して、まだ経理担当者が情報を入れていない取引先 */
+export const vendorPending = (v: Pick<VendorRec, "auto">) => !!v.auto && !v.auto.done;
+/** 足りない情報（担当者・電話番号） */
+export const vendorMissing = (v: Pick<VendorRec, "contact" | "phone">) => [!v.contact.trim() && "担当者", !v.phone.trim() && "電話番号"].filter(Boolean) as string[];
 export type VendorInput = Pick<VendorRec, "name" | "contact" | "phone" | "note">;
 export const VENDOR_MAX = 1000;
 export const VENDOR_LIMITS = { name: 60, contact: 40, phone: 30, note: 500 } as const;

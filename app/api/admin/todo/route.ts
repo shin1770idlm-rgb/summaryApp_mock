@@ -6,8 +6,8 @@ import { storeKpi } from "@/lib/ops";
 import { HQ_PERIODS, HqItem, hqItems, jstToday, monthsBack, storeTodos, todoMonths } from "@/lib/todo";
 import { readExt } from "@/lib/server/company";
 import { readIngredients } from "@/lib/server/ingredients";
-import { readVendors } from "@/lib/server/vendors";
-import { unregisteredVendors } from "@/lib/vendors";
+import { readVendors, syncDailyVendors } from "@/lib/server/vendors";
+import { unregisteredVendors, vendorMissing, vendorPending } from "@/lib/vendors";
 import { configError } from "@/lib/server/guard";
 import { json } from "@/lib/server/http";
 import { pipeline } from "@/lib/server/redis";
@@ -33,10 +33,13 @@ export async function GET(req: Request) {
   try {
     const today = jstToday(), months = monthsBack(today, n), [pm, cm, nm] = todoMonths(today);
     // 食材管理で使っているのに、業者一覧（取引先一覧）にない業者（会社全体。期間に関係なく出す）
+    // 日計表に入力がある取引先は、取引先一覧に自動で追加し、経理担当者が情報を入れるまで「入力待ち」として出す
+    await syncDailyVendors().catch(() => 0);
     const [allStores, ings, vlist] = await Promise.all([listStores(), readIngredients().catch(() => []), readVendors().catch(() => [])]);
     const vendors = unregisteredVendors(ings, vlist);
+    const vendorInfo = vlist.filter(vendorPending).map((v) => ({ id: v.id, name: v.name, src: v.auto!.src, missing: vendorMissing(v) }));
     const stores = allStores.filter((s) => !s.hidden);
-    if (!stores.length) return json({ today, months, stores: [], vendors });
+    if (!stores.length) return json({ today, months, stores: [], vendors, vendorInfo });
     const dm = [...months, nm]; // 日計表は期間の月と翌月（次の半月のシフト）
     const per = (id: string) => {
       const P = dataBase(id);
@@ -81,6 +84,6 @@ export async function GET(req: Request) {
       const items: HqItem[] = hqItems({ id: s.id, today, months, data, store, haccpCfg: cfg, haccp, haccpSigned: signed, acc, remit, kpi });
       return { id: s.id, name: s.name, items };
     });
-    return json({ today, months, stores: out, vendors });
+    return json({ today, months, stores: out, vendors, vendorInfo });
   } catch { return json({ error: "redis_error" }, 502); }
 }

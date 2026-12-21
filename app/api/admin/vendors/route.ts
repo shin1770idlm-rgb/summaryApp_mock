@@ -5,7 +5,7 @@ import { json, readJson } from "@/lib/server/http";
 import { readIngredients } from "@/lib/server/ingredients";
 import { redis } from "@/lib/server/redis";
 import { isAdmin } from "@/lib/server/session";
-import { VEND, readVendors } from "@/lib/server/vendors";
+import { VEND, VEND_IGNORE, readVendors, syncDailyVendors } from "@/lib/server/vendors";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -16,6 +16,7 @@ export async function GET(req: Request) {
   if (e) return e;
   if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
   try {
+    await syncDailyVendors().catch(() => 0); // 日計表に入力がある取引先を自動で追加
     const [vendors, ings] = await Promise.all([readVendors(), readIngredients().catch(() => [])]);
     const have = new Set(vendors.map((v) => vendorKey(v.name)));
     const suggest = [...new Set(ings.map((g) => g.vendor.trim()).filter((n) => n && !have.has(vendorKey(n))))].sort((a, b) => a.localeCompare(b, "ja"));
@@ -38,6 +39,7 @@ export async function POST(req: Request) {
     const n = (await redis(["INCR", VEND + ":seq"])) as number, now = Date.now();
     const v: VendorRec = { id: "v" + n, ...r.value, createdAt: now, updatedAt: now };
     await redis(["HSET", VEND, v.id, JSON.stringify(v)]);
+    await redis(["SREM", VEND_IGNORE, vendorKey(v.name)]); // 手で追加したら、自動追加しない名前から外す
     await auditReq(req, "取引先を追加", v.name);
     return json({ ok: true, vendor: v }, 201);
   } catch { return json({ error: "redis_error" }, 502); }

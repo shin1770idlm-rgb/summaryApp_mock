@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
-import { VENDOR_LIMITS, VendorRec, telHref, vendorKey } from "@/lib/vendors";
+import { VENDOR_LIMITS, VendorRec, telHref, vendorKey, vendorMissing, vendorPending } from "@/lib/vendors";
 import { AlertBar } from "./NumInput";
 import Loading from "./ui/Loading";
 import Note from "./ui/Note";
@@ -111,19 +111,25 @@ export default function AccVendorsPage() {
     if (phase !== "ready" || fromDash) return;
     setFromDash(true);
     try {
-      const u = new URL(window.location.href), name = u.searchParams.get("add");
-      if (!name) return;
-      u.searchParams.delete("add"); window.history.replaceState(null, "", u.pathname + u.search + u.hash);
-      if (!list.some((v) => vendorKey(v.name) === vendorKey(name))) openAdd(name.slice(0, 60));
+      const u = new URL(window.location.href), name = u.searchParams.get("add"), eid = u.searchParams.get("edit");
+      if (!name && !eid) return;
+      u.searchParams.delete("add"); u.searchParams.delete("edit"); window.history.replaceState(null, "", u.pathname + u.search + u.hash);
+      // ?edit=取引先ID（ダッシュボードの「取引先情報を入力してください」から）：その取引先の編集を開く
+      const ev = eid ? list.find((v) => v.id === eid) : undefined;
+      if (ev) { setEdit({ id: ev.id, f: toForm(ev), errs: {} }); setTimeout(() => document.getElementById("vd-e-" + ev.id + "-name")?.closest("tr")?.scrollIntoView({ block: "center" }), 50); return; }
+      if (name && !list.some((v) => vendorKey(v.name) === vendorKey(name))) openAdd(name.slice(0, 60));
     } catch { /* URL が読めなければ何もしない */ }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
+  /** 日計表から自動で追加して、まだ情報を入れていない取引先だけを出す */
+  const [onlyPend, setOnlyPend] = useState(false);
+  const pendN = list.filter(vendorPending).length;
   const view = useMemo(() => {
     const qq = norm(q.trim());
     const qd = qq.replace(/[^0-9]/g, "");
-    return list.filter((v) => !qq || norm(`${v.name} ${v.contact} ${v.note}`).includes(qq) || (qd.length >= 2 && v.phone.replace(/[^0-9]/g, "").includes(qd)));
-  }, [list, q]);
+    return list.filter((v) => !onlyPend || vendorPending(v)).filter((v) => !qq || norm(`${v.name} ${v.contact} ${v.note}`).includes(qq) || (qd.length >= 2 && v.phone.replace(/[^0-9]/g, "").includes(qd)));
+  }, [list, q, onlyPend]);
 
   const head = <div className="top"><h1>取引先一覧</h1><div className="topbtns"><a className="btnlink" href="/admin/accounting">← 経理管理へ</a><a className="btnlink" href="/">本部（全体管理）へ</a></div></div>;
   if (phase === "loading") return <main>{head}<Loading /></main>;
@@ -140,7 +146,8 @@ export default function AccVendorsPage() {
         {list.length === 0 ? <Empty icon="list" title="取引先がまだ登録されていません">「＋ 取引先を追加」から登録してください。</Empty> : <>
           <div className="acc-bar">
             <label className="inline">検索<input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="取引先名・担当者・電話番号・備考" /></label>
-            <span className="sub">{q ? `${view.length}件（全 ${list.length}件）` : `${list.length}件`}</span>
+            {pendN > 0 && <label className="inline chk"><input type="checkbox" checked={onlyPend} onChange={(e) => setOnlyPend(e.target.checked)} />情報の入力待ちだけ（{pendN}件）</label>}
+            <span className="sub">{q || onlyPend ? `${view.length}件（全 ${list.length}件）` : `${list.length}件`}</span>
           </div>
           <div className="wrap">
             <table className="dtable vd-table">
@@ -148,22 +155,23 @@ export default function AccVendorsPage() {
               <tbody>
                 {view.map((v) => edit?.id === v.id ? (
                   <tr key={v.id} className="vd-editing"><td colSpan={5}>
+                    {vendorPending(v) && <p className="vd-autonote">日計表（{v.auto!.src}）に入力があったので、自動で追加した取引先です。担当者・電話番号などを入れて「保存」を押すと、入力待ちが消えます（ほかに入れる情報がなくても、内容を確かめて保存してください）。</p>}
                     <Fields idp={"vd-e-" + v.id} f={edit.f} set={(f) => setEdit({ ...edit, f })} errs={edit.errs} onEnter={saveEdit} />
                     <div className="vd-btns"><button onClick={() => setEdit(null)}>キャンセル</button><button className="primary" disabled={busy} onClick={saveEdit}>保存</button></div>
                   </td></tr>
                 ) : (
-                  <tr key={v.id}>
-                    <td className="vd-name">{v.name}</td>
+                  <tr key={v.id} className={vendorPending(v) ? "vd-pend" : ""}>
+                    <td className="vd-name">{v.name}{vendorPending(v) && <span className="vd-auto" title={`日計表（${v.auto!.src}）から自動で追加。経理担当者の情報の入力待ちです${vendorMissing(v).length ? `（未入力：${vendorMissing(v).join("・")}）` : ""}`}>自動追加・入力待ち</span>}</td>
                     <td>{v.contact || <span className="mute">–</span>}</td>
                     <td className="vd-tel">{v.phone ? <a href={telHref(v.phone)}>{v.phone}</a> : <span className="mute">–</span>}</td>
                     <td className="vd-note">{v.note || <span className="mute">–</span>}</td>
                     <td className="vd-ops">
-                      <button onClick={() => { setEdit({ id: v.id, f: toForm(v), errs: {} }); setDelArmed(null); }}>編集</button>
+                      <button className={vendorPending(v) ? "primary" : ""} onClick={() => { setEdit({ id: v.id, f: toForm(v), errs: {} }); setDelArmed(null); }}>{vendorPending(v) ? "情報を入力" : "編集"}</button>
                       <button className={delArmed === v.id ? "danger" : ""} onClick={() => remove(v)} onBlur={() => setDelArmed(null)}>{delArmed === v.id ? "本当に削除" : "削除"}</button>
                     </td>
                   </tr>
                 ))}
-                {!view.length && <tr><td colSpan={5} className="sub">「{q}」に当てはまる取引先はありません。</td></tr>}
+                {!view.length && <tr><td colSpan={5} className="sub">{q ? `「${q}」に当てはまる取引先はありません。` : "当てはまる取引先はありません。"}</td></tr>}
               </tbody>
             </table>
           </div>
@@ -174,7 +182,7 @@ export default function AccVendorsPage() {
             {showSug && <div className="vd-chips">{suggest.map((n) => <button key={n} onClick={() => pick(n)} title="この名前で追加のダイアログを開く">＋ {n}</button>)}</div>}
           </div>
         )}
-        <Note>ここに登録した取引先は、食材管理の業者名の候補になります（食材の業者名は、この一覧から選びます）。食材管理で使っている業者名がこの一覧にないと、本部ダッシュボードの要対応に出ます。各店舗の「取引先・パスワード」画面でも見られます（見るだけ）。電話番号を押すと、スマートフォンでは電話をかけられます。</Note>
+        <Note>各店舗の日計表に入力（月次の経費の金額、掛け払い・現金経費の金額）がある取引先は、今月・前月の分をこの一覧に自動で追加し、「自動追加・入力待ち」にします。「情報を入力」から担当者・電話番号などを入れて保存すると入力待ちが消え、本部ダッシュボードの要対応からも消えます（自動で追加した取引先を削除すると、同じ名前はもう自動では追加しません）。ここに登録した取引先は、食材管理の業者名の候補になります（食材の業者名は、この一覧から選びます）。食材管理で使っている業者名がこの一覧にないと、本部ダッシュボードの要対応に出ます。各店舗の「取引先・パスワード」画面でも見られます（見るだけ）。電話番号を押すと、スマートフォンでは電話をかけられます。</Note>
       </section>
 
       {adding && (

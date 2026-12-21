@@ -157,7 +157,7 @@ const LV = { late: "遅れ・差異", today: "要対応", info: "確認" } as co
  * 押すとその画面へ移る。店舗ごとに開いたり閉じたりできる
  */
 function HqTodo({ onUnauthorized }: { onUnauthorized: () => void }) {
-  const [data, setData] = useState<{ today: string; months: string[]; stores: { id: string; name: string; items: HqItem[] }[]; vendors?: { name: string; n: number }[] } | null>(null);
+  const [data, setData] = useState<{ today: string; months: string[]; stores: { id: string; name: string; items: HqItem[] }[]; vendors?: { name: string; n: number }[]; vendorInfo?: { id: string; name: string; src: string; missing: string[] }[] } | null>(null);
   const [err, setErr] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
   /** 要対応の中身を出すか（最初は隠して、件数とボタンだけを出す） */
@@ -198,7 +198,10 @@ function HqTodo({ onUnauthorized }: { onUnauthorized: () => void }) {
   // 経理管理の取引先一覧に未登録の業者（食材管理）：会社全体の項目として、店舗の前に出す（取引先一覧に登録すると消える）
   const vItems: HqItem[] = (data.vendors ?? []).map((v) => ({ key: "vend:" + v.name, level: "today", title: `「${v.name}」が取引先一覧にありません`,
     detail: `食材管理の${v.n}品目で使っています。経理管理の取引先一覧に登録して、担当者・電話番号などを入れてください`, href: `/admin/accounting/vendors?add=${encodeURIComponent(v.name)}` }));
-  const S = [...(vItems.length ? [{ id: "__vendors", name: "取引先の登録（本部）", items: vItems }] : []), ...data.stores.filter((s) => s.items.length)];
+  // 日計表に入力があって取引先一覧に自動で追加した取引先：経理担当者が担当者・電話番号などを入れて保存すると消える
+  (data.vendorInfo ?? []).forEach((v) => vItems.push({ key: "vinfo:" + v.id, level: "today", title: `「${v.name}」の取引先情報を入力してください`,
+    detail: `日計表（${v.src}）に入力があったので、取引先一覧に自動で追加しました。${v.missing.length ? `未入力：${v.missing.join("・")}` : "内容を確かめて保存してください"}`, href: `/admin/accounting/vendors?edit=${encodeURIComponent(v.id)}` }));
+  const S = [...(vItems.length ? [{ id: "__vendors", name: "取引先（経理）", items: vItems }] : []), ...data.stores.filter((s) => s.items.length)];
   const all = S.flatMap((s) => s.items), n = (lv: HqItem["level"]) => all.filter((i) => i.level === lv).length;
   const isOpen = (id: string) => open[id] ?? (id === "__vendors" || S.length <= 3); // 店舗が少なければ最初から開く（未登録の取引先はいつも開く）
   // 隠しているときも、件数だけは見出しの横に出す
@@ -211,7 +214,7 @@ function HqTodo({ onUnauthorized }: { onUnauthorized: () => void }) {
       {all.length === 0 ? <p className="todo-done">✓ この期間に、対応が必要なものはありません。</p> : <>
         <div className="hqt-sum">
           {(["late", "today", "info"] as const).map((lv) => n(lv) > 0 && <span key={lv} className={"todo-lv lv-" + lv}>{LV[lv]} {n(lv)}件</span>)}
-          <span className="sub">{S.filter((s) => s.id !== "__vendors").length}店舗{vItems.length ? `・未登録の取引先 ${vItems.length}件` : ""}</span>
+          <span className="sub">{S.filter((s) => s.id !== "__vendors").length}店舗{vItems.length ? `・取引先 ${vItems.length}件` : ""}</span>
         </div>
         <div className="hqt-stores">{S.map((s) => (
           <div key={s.id} className="hqt-store">
