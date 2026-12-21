@@ -2314,3 +2314,9 @@ tbody tr:hover>td:first-child{background-color:color-mix(in srgb,var(--acc) 4%,v
 /* 社員給与：給与の編集ダイアログの基本給 */
 .pay-base .pay-line .amt{max-width:10em;font-size:16px;font-weight:600}
 .pay-bchg{font-size:12.5px;color:var(--acc);font-weight:600;margin-left:6px}
+/* 食材管理：業者名が取引先一覧（業者一覧）にあるか */
+.ing-vh{display:block;font-size:12px;font-weight:400;line-height:1.4;margin-top:3px;color:var(--mute)}
+.ing-vh.ok{color:var(--ok)}
+.ing-vh .linkbtn{font-size:12px;margin-left:4px}
+.ing-unreg{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;font-size:10.5px;font-weight:600;line-height:1.6;background:color-mix(in srgb,#d97706 15%,var(--card));color:var(--t-amber,#b45309);vertical-align:1px}
+.ibe-unreg{display:block;font-size:10.5px;color:var(--t-amber,#b45309);line-height:1.3;margin-top:2px}

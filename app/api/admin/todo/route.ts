@@ -5,6 +5,9 @@ import { MonthData, State, calc, ensureMonth, initialState } from "@/lib/logic";
 import { storeKpi } from "@/lib/ops";
 import { HQ_PERIODS, HqItem, hqItems, jstToday, monthsBack, storeTodos, todoMonths } from "@/lib/todo";
 import { readExt } from "@/lib/server/company";
+import { readIngredients } from "@/lib/server/ingredients";
+import { readVendors } from "@/lib/server/vendors";
+import { unregisteredVendors } from "@/lib/vendors";
 import { configError } from "@/lib/server/guard";
 import { json } from "@/lib/server/http";
 import { pipeline } from "@/lib/server/redis";
@@ -29,8 +32,11 @@ export async function GET(req: Request) {
   if (!(HQ_PERIODS as readonly number[]).includes(n)) return json({ error: "bad_months" }, 400);
   try {
     const today = jstToday(), months = monthsBack(today, n), [pm, cm, nm] = todoMonths(today);
-    const stores = (await listStores()).filter((s) => !s.hidden);
-    if (!stores.length) return json({ today, months, stores: [] });
+    // 食材管理で使っているのに、業者一覧（取引先一覧）にない業者（会社全体。期間に関係なく出す）
+    const [allStores, ings, vlist] = await Promise.all([listStores(), readIngredients().catch(() => []), readVendors().catch(() => [])]);
+    const vendors = unregisteredVendors(ings, vlist);
+    const stores = allStores.filter((s) => !s.hidden);
+    if (!stores.length) return json({ today, months, stores: [], vendors });
     const dm = [...months, nm]; // 日計表は期間の月と翌月（次の半月のシフト）
     const per = (id: string) => {
       const P = dataBase(id);
@@ -75,6 +81,6 @@ export async function GET(req: Request) {
       const items: HqItem[] = hqItems({ id: s.id, today, months, data, store, haccpCfg: cfg, haccp, haccpSigned: signed, acc, remit, kpi });
       return { id: s.id, name: s.name, items };
     });
-    return json({ today, months, stores: out });
+    return json({ today, months, stores: out, vendors });
   } catch { return json({ error: "redis_error" }, 502); }
 }

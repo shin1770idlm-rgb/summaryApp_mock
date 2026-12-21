@@ -157,7 +157,7 @@ const LV = { late: "遅れ・差異", today: "要対応", info: "確認" } as co
  * 押すとその画面へ移る。店舗ごとに開いたり閉じたりできる
  */
 function HqTodo({ onUnauthorized }: { onUnauthorized: () => void }) {
-  const [data, setData] = useState<{ today: string; months: string[]; stores: { id: string; name: string; items: HqItem[] }[] } | null>(null);
+  const [data, setData] = useState<{ today: string; months: string[]; stores: { id: string; name: string; items: HqItem[] }[]; vendors?: { name: string; n: number }[] } | null>(null);
   const [err, setErr] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
   /** どれくらい前までさかのぼって出すか（この端末に覚える） */
@@ -190,16 +190,19 @@ function HqTodo({ onUnauthorized }: { onUnauthorized: () => void }) {
   );
   if (err) return <section className="hqtodo">{head}<p className="warn">{err}</p></section>;
   if (!data) return <section className="hqtodo">{head}<p className="sub">確認しています…</p></section>;
-  const S = data.stores.filter((s) => s.items.length);
+  // 業者一覧（取引先一覧）に未登録の取引先：会社全体の項目として、店舗の前に出す（業者一覧に登録すると消える）
+  const vItems: HqItem[] = (data.vendors ?? []).map((v) => ({ key: "vend:" + v.name, level: "today", title: `「${v.name}」が取引先一覧（業者一覧）にありません`,
+    detail: `食材管理の${v.n}品目で使っています。業者一覧に登録して、担当者・電話番号などを入れてください`, href: `/admin/vendors?add=${encodeURIComponent(v.name)}` }));
+  const S = [...(vItems.length ? [{ id: "__vendors", name: "取引先の登録（本部）", items: vItems }] : []), ...data.stores.filter((s) => s.items.length)];
   const all = S.flatMap((s) => s.items), n = (lv: HqItem["level"]) => all.filter((i) => i.level === lv).length;
-  const isOpen = (id: string) => open[id] ?? S.length <= 3; // 店舗が少なければ最初から開く
+  const isOpen = (id: string) => open[id] ?? (id === "__vendors" || S.length <= 3); // 店舗が少なければ最初から開く（未登録の取引先はいつも開く）
   return (
     <section className="hqtodo" aria-label="要対応">
       {head}
       {all.length === 0 ? <p className="todo-done">✓ この期間に、対応が必要なものはありません。</p> : <>
         <div className="hqt-sum">
           {(["late", "today", "info"] as const).map((lv) => n(lv) > 0 && <span key={lv} className={"todo-lv lv-" + lv}>{LV[lv]} {n(lv)}件</span>)}
-          <span className="sub">{S.length}店舗</span>
+          <span className="sub">{S.filter((s) => s.id !== "__vendors").length}店舗{vItems.length ? `・未登録の取引先 ${vItems.length}件` : ""}</span>
         </div>
         <div className="hqt-stores">{S.map((s) => (
           <div key={s.id} className="hqt-store">

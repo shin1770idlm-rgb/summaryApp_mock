@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
-import { VENDOR_LIMITS, VendorRec, telHref } from "@/lib/vendors";
+import { VENDOR_LIMITS, VendorRec, telHref, vendorKey } from "@/lib/vendors";
 import { AlertBar } from "./NumInput";
 import VaultPanel from "./VaultPanel";
 import Loading from "./ui/Loading";
@@ -102,6 +102,20 @@ export default function VendorsPage() {
     if (Object.values(form).some((v) => typeof v === "string" && v.trim()) && !window.confirm("入力した内容は破棄されます。閉じてよいですか？")) return;
     setAdding(false); setForm(EMPTY); setErrs({});
   };
+
+  // ダッシュボードの「取引先一覧にありません」から来たとき（?add=業者名）：その業者名を入れて追加のダイアログを開く
+  const [fromDash, setFromDash] = useState(false);
+  useEffect(() => {
+    if (phase !== "ready" || fromDash) return;
+    setFromDash(true);
+    try {
+      const u = new URL(window.location.href), name = u.searchParams.get("add");
+      if (!name) return;
+      u.searchParams.delete("add"); window.history.replaceState(null, "", u.pathname + u.search + u.hash);
+      if (!list.some((v) => vendorKey(v.name) === vendorKey(name))) openAdd(name.slice(0, 60));
+    } catch { /* URL が読めなければ何もしない */ }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
 
   const view = useMemo(() => {
     const qq = norm(q.trim());

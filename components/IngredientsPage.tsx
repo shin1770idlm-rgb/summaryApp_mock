@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DEFAULT_ING_CATS, Ingredient, MISSING_KEYS, MISSING_LABEL, MissingKey, STORAGES, UNIT_SUGGEST, calcUnitPrice, ingMissing } from "@/lib/ingredients";
 import { findSimilar } from "@/lib/dupcheck";
+import { vendorKey } from "@/lib/vendors";
 import SimilarWarn from "./SimilarWarn";
 import IngBulkEdit from "./IngBulkEdit";
 import { PriceQuick } from "./IngMissingPanel";
@@ -20,7 +21,18 @@ const unitYen = (v: number | null) => (v === null || !Number.isFinite(v) ? "–"
 const PAGE = 100;
 
 /** 食材の入力欄（追加と編集で共通）。使用単位あたりの価格は、入力に合わせてその場で計算して見せる */
-function Fields({ f, set, errs, vendors, cats }: { f: Form; set: (f: Form) => void; errs: Record<string, string>; vendors: string[]; cats: string[] }) {
+/** 業者名の入力の下の案内：取引先一覧（業者一覧）にない名前／表記が違うだけの名前 */
+function VendorHint({ v, reg, onPick }: { v: string; reg: string[] | null; onPick: (name: string) => void }) {
+  const t = v.trim();
+  if (!t || !reg) return null;
+  if (reg.includes(t)) return <span className="ing-vh ok">✓ 取引先一覧にあります</span>;
+  const same = reg.find((x) => vendorKey(x) === vendorKey(t));
+  if (same) return <span className="ing-vh">取引先一覧では「{same}」です。<button type="button" className="linkbtn" onClick={() => onPick(same)}>「{same}」にそろえる</button></span>;
+  return <span className="ing-vh warnc">取引先一覧にない業者です。このまま登録できます（本部ダッシュボードの要対応に出るので、経理担当者が業者一覧に登録してください）。</span>;
+}
+
+/** vendors：業者名の候補（取引先一覧＝業者一覧に登録している業者）。reg：同じ一覧（読めなかったときは null） */
+function Fields({ f, set, errs, vendors, reg, cats }: { f: Form; set: (f: Form) => void; errs: Record<string, string>; vendors: string[]; reg: string[] | null; cats: string[] }) {
   const up = calcUnitPrice({ price: n(f.price), perPack: n(f.perPack), gramsPerPack: n(f.gramsPerPack), gramsPerPiece: n(f.gramsPerPiece), orderUnit: f.orderUnit.trim(), useUnit: f.useUnit.trim() });
   const E = ({ k }: { k: string }) => (errs[k] ? <span className="ferr">{errs[k]}</span> : null);
   const T = (k: keyof Form, label: string, o: { mode?: "numeric" | "decimal"; list?: string; ph?: string; wide?: boolean } = {}) => (
@@ -34,7 +46,10 @@ function Fields({ f, set, errs, vendors, cats }: { f: Form; set: (f: Form) => vo
       <datalist id="ing-units">{UNIT_SUGGEST.map((v) => <option key={v} value={v} />)}</datalist>
       <div className="emp-form ing-form">
         {T("name", "商品名")}
-        {T("vendor", "業者名", { list: "ing-vendors" })}
+        <label>業者名（取引先一覧から選ぶ・入力も可）
+          <input type="text" list="ing-vendors" placeholder="取引先一覧から選ぶか入力" value={f.vendor} onChange={(e) => set({ ...f, vendor: e.target.value })} /><E k="vendor" />
+          <VendorHint v={f.vendor} reg={reg} onPick={(name) => set({ ...f, vendor: name })} />
+        </label>
         <label>分類
           <select value={f.cat} onChange={(e) => set({ ...f, cat: e.target.value })}>
             <option value="">未分類</option>
@@ -101,6 +116,15 @@ export default function IngredientsPage() {
     } catch { setPhase("error"); }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  /** 取引先一覧（業者一覧）の業者名。業者名の候補と、一覧にない業者の印に使う */
+  const [reg, setReg] = useState<string[] | null>(null);
+  useEffect(() => {
+    fetch("/api/admin/vendors", { cache: "no-store", credentials: "same-origin" })
+      .then(async (r) => { if (r.ok) setReg(((await r.json()) as { vendors: { name: string }[] }).vendors.map((v) => v.name).sort((a, b) => a.localeCompare(b, "ja"))); })
+      .catch(() => {});
+  }, []);
+  const regKeys = useMemo(() => new Set((reg ?? []).map(vendorKey)), [reg]);
+  const unreg = (v: string) => !!reg && !!v.trim() && !regKeys.has(vendorKey(v));
 
   const send = (url: string, method: string, body?: unknown) =>
     fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -171,6 +195,8 @@ export default function IngredientsPage() {
   const catCount = useMemo(() => { const m: Record<string, number> = {}; list.forEach((g) => { const k = g.cat ?? ""; m[k] = (m[k] ?? 0) + 1; }); return m; }, [list]);
 
   const vendors = useMemo(() => [...new Set(list.map((g) => g.vendor).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja")), [list]);
+  /** 業者名の候補：取引先一覧（読めなければ、食材管理にある業者名） */
+  const vendorOpts = reg ?? vendors;
   const view = useMemo(() => {
     const qq = q.trim().normalize("NFKC").toLowerCase();
     return list.filter((g) => (!fv || g.vendor === fv) && (!flag || (flag === "on" ? g.active : !g.active))
@@ -260,7 +286,7 @@ export default function IngredientsPage() {
                 {ingMissing(g).map((k) => <span key={k} className="ingtag miss">{MISSING_LABEL[k]}未入力</span>)}
                 {g.src && <span className="ingtag src" title={`${new Date(g.src.at).toLocaleString("ja-JP")} に ${g.src.storeName} の棚卸画面から登録`}>店舗登録：{g.src.storeName}</span>}
               </div>
-              <div className="r2">{g.vendor || "業者なし"}{g.no !== null && g.no !== undefined ? `　No.${g.no}` : ""}{g.detail ? `　${g.detail}` : ""}</div>
+              <div className="r2">{g.vendor || "業者なし"}{unreg(g.vendor) && <span className="ing-unreg" title="取引先一覧（業者一覧）に登録されていない業者です">未登録の取引先</span>}{g.no !== null && g.no !== undefined ? `　No.${g.no}` : ""}{g.detail ? `　${g.detail}` : ""}</div>
               <div className="r3">
                 {g.price === null ? <PriceQuick g={g} onSaved={(x) => setList((L) => L.map((y) => (y.id === x.id ? x : y)))} onUnauthorized={() => setPhase("login")} /> : <span>納品 <b>{yen(g.price)}円</b>／{g.orderUnit || "–"}</span>}
                 {g.perPack !== null && g.perPack !== undefined && <span>入数 {g.perPack}</span>}
@@ -300,7 +326,7 @@ export default function IngredientsPage() {
         <div className="emp-back" onClick={closeAdd}>
           <div className="emp-modal" role="dialog" aria-label="食材を追加" onClick={(e) => e.stopPropagation()}>
             <h2>食材を追加</h2>
-            <Fields f={form} set={(f) => { if (f.name !== form.name) setSim(null); setForm(f); setMsg(null); }} errs={errs} vendors={vendors} cats={cats} />
+            <Fields f={form} set={(f) => { if (f.name !== form.name) setSim(null); setForm(f); setMsg(null); }} errs={errs} vendors={vendorOpts} reg={reg} cats={cats} />
             <SimilarWarn what="食材" names={sim} onGo={() => void add(true)} onCancel={() => setSim(null)} />
             {msg?.bad && <div className="warn">{msg.t}</div>}
             <div className="tools"><button onClick={closeAdd} disabled={busy}>キャンセル</button><button className="primary" disabled={busy || !!sim} onClick={() => void add()}>追加</button></div>
@@ -308,14 +334,14 @@ export default function IngredientsPage() {
         </div>
       )}
 
-      {bulkEd && <IngBulkEdit items={bulkEd} cats={cats} vendors={vendors} onClose={() => setBulkEd(null)} onUnauthorized={() => { setBulkEd(null); setPhase("login"); }}
+      {bulkEd && <IngBulkEdit items={bulkEd} cats={cats} vendors={vendorOpts} reg={reg} onClose={() => setBulkEd(null)} onUnauthorized={() => { setBulkEd(null); setPhase("login"); }}
         onSaved={(k) => { setBulkEd(null); setMsg({ t: `${k}品目の食材を登録しました。` }); void load(); }} />}
 
       {edit && (
         <div className="emp-back" onClick={() => setEdit(null)}>
           <div className="emp-modal" onClick={(e) => e.stopPropagation()}>
             <h2>食材を編集</h2>
-            <Fields f={edit.f} set={(f) => setEdit({ ...edit, f })} errs={edit.errs} vendors={vendors} cats={cats} />
+            <Fields f={edit.f} set={(f) => setEdit({ ...edit, f })} errs={edit.errs} vendors={vendorOpts} reg={reg} cats={cats} />
             <div className="tools"><button onClick={() => setEdit(null)}>キャンセル</button><button className="primary" disabled={busy} onClick={saveEdit}>保存</button></div>
           </div>
         </div>

@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { Ingredient, STORAGES, UNIT_SUGGEST, calcUnitPrice } from "@/lib/ingredients";
+import { vendorKey } from "@/lib/vendors";
 
 /** 一括編集の1行（食材の編集ダイアログと同じ項目。数値も入力中は文字のまま持つ） */
 export type BulkForm = { active: boolean; vendor: string; name: string; cat: string; storage: string; detail: string; orderUnit: string; price: string; perPack: string; gramsPerPack: string; gramsPerPiece: string; useUnit: string; note: string };
@@ -31,14 +32,17 @@ const COLS: Col[] = [
  * 食材の一括編集：選んだ（または表示中の）食材を、編集ダイアログの項目を横に並べた表で直し、「登録」でまとめて保存する。
  * 変えた行だけを送る。1件でも入力に問題があれば保存せず、その欄を赤くする
  */
-export default function IngBulkEdit({ items, cats, vendors, onClose, onSaved, onUnauthorized }: {
-  items: Ingredient[]; cats: string[]; vendors: string[]; onClose: () => void; onSaved: (n: number) => void; onUnauthorized: () => void;
+export default function IngBulkEdit({ items, cats, vendors, reg = null, onClose, onSaved, onUnauthorized }: {
+  items: Ingredient[]; cats: string[]; vendors: string[]; reg?: string[] | null; onClose: () => void; onSaved: (n: number) => void; onUnauthorized: () => void;
 }) {
   const orig = useMemo(() => Object.fromEntries(items.map((g) => [g.id, toForm(g)])) as Record<string, BulkForm>, [items]);
   const [rows, setRows] = useState<Record<string, BulkForm>>(orig);
   const [errs, setErrs] = useState<Record<string, Record<string, string>>>({});
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
   const changed = items.filter((g) => !same(rows[g.id], orig[g.id]));
+  const regKeys = useMemo(() => (reg ? new Set(reg.map(vendorKey)) : null), [reg]);
+  /** 取引先一覧（業者一覧）にない業者名（入力は許す。ダッシュボードの要対応に出る） */
+  const unreg = (v: string) => !!regKeys && !!v.trim() && !regKeys.has(vendorKey(v));
   const set = (id: string, k: keyof BulkForm, v: string | boolean) => {
     setRows((R) => ({ ...R, [id]: { ...R[id], [k]: v } }));
     if (errs[id]?.[k]) setErrs((E) => { const x = { ...E[id] }; delete x[k]; const o = { ...E, [id]: x }; if (!Object.keys(x).length) delete o[id]; return o; });
@@ -90,7 +94,8 @@ export default function IngBulkEdit({ items, cats, vendors, onClose, onSaved, on
                     : c.kind === "st" ? <select value={f.storage} onChange={(ev) => set(g.id, "storage", ev.target.value)} aria-label={lab(c)}><option value="">未設定</option>{STORAGES.map((x) => <option key={x} value={x}>{x}</option>)}</select>
                     : <input type="text" inputMode={c.kind === "num" ? "decimal" : undefined} list={c.kind === "vendor" ? "ibe-vendors" : c.kind === "unit" ? "ibe-units" : undefined}
                         value={f[c.k] as string} onChange={(ev) => set(g.id, c.k, ev.target.value)} aria-label={lab(c)} className={c.kind === "num" ? "r" : ""} />;
-                  return <td key={c.k} className={(c.k === "name" ? "fx " : "") + (c.kind === "chk" ? "c " : "") + cls(c.k)} title={t}>{inner}{t && <span className="ibe-err">{t}</span>}</td>;
+                  const uv = c.k === "vendor" && unreg(f.vendor);
+                  return <td key={c.k} className={(c.k === "name" ? "fx " : "") + (c.kind === "chk" ? "c " : "") + cls(c.k)} title={t ?? (uv ? "取引先一覧（業者一覧）にない業者です。このまま登録できます" : undefined)}>{inner}{t && <span className="ibe-err">{t}</span>}{!t && uv && <span className="ibe-unreg">取引先一覧にない業者</span>}</td>;
                 })}
                 <td className="r calc">{up === null ? "–" : `${unitYen(up)}円／${f.useUnit || "–"}`}</td>
                 <td className={cls("note")} title={e.note}><input type="text" value={f.note} onChange={(ev) => set(g.id, "note", ev.target.value)} aria-label={`${g.name}の備考`} />{e.note && <span className="ibe-err">{e.note}</span>}</td>

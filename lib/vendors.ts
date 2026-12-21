@@ -29,3 +29,19 @@ export function checkVendor(b: Record<string, unknown> | null): { ok: true; valu
   if (!e.phone && !phoneOk(phone)) e.phone = "電話番号は数字・ハイフン・＋・かっこで入力してください（数字4〜15桁）。";
   return Object.keys(e).length ? { ok: false, errors: e } : { ok: true, value: { name, contact, phone, note } };
 }
+
+/**
+ * 食材管理で使っているのに、業者一覧（取引先一覧）にない業者名（使用中の食材だけ）。n はその業者の品目数。
+ * 本部ダッシュボードの「要対応」に出し、業者一覧に登録すると消える
+ */
+export function unregisteredVendors(ings: { vendor: string; active: boolean }[], vendors: { name: string }[]): { name: string; n: number }[] {
+  const have = new Set(vendors.map((v) => vendorKey(v.name)));
+  const m = new Map<string, { name: string; n: number }>();
+  for (const g of ings) {
+    const name = g.vendor.trim();
+    if (!g.active || !name || have.has(vendorKey(name))) continue;
+    const k = vendorKey(name), cur = m.get(k);
+    if (cur) cur.n++; else m.set(k, { name, n: 1 });
+  }
+  return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, "ja"));
+}
