@@ -41,6 +41,37 @@ export async function PATCH(req: Request) {
   } catch { return json({ error: "redis_error" }, 502); }
 }
 
+/**
+ * 食材の一括編集（本部のみ）：{ items: [{ id, 商品名・業者名・分類・…（編集ダイアログと同じ項目） }] }。
+ * 1件でも入力に問題があれば、どれも保存せず、食材IDごとのエラー（{ errors: { id: { 項目: 文 } } }）を返す。
+ * No・並び順・店舗登録の記録はそのまま、使用単位あたりの価格は計算し直す
+ */
+export async function PUT(req: Request) {
+  const e = configError();
+  if (e) return e;
+  if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
+  const b = await readJson(req);
+  const raw = Array.isArray(b?.items) ? (b!.items as Record<string, unknown>[]) : [];
+  if (!raw.length || raw.length > 500) return json({ error: "bad_request" }, 400);
+  const ids = raw.map((x) => (typeof x?.id === "string" && /^[a-z][a-z0-9-]{0,20}$/.test(x.id) ? x.id : ""));
+  if (ids.some((x) => !x) || new Set(ids).size !== ids.length) return json({ error: "bad_request" }, 400);
+  const errors: Record<string, Record<string, string>> = {};
+  const vals = raw.map((x, i) => { const r = checkIngredient(x); if (!r.ok) errors[ids[i]] = r.errors; return r.ok ? r.value : null; });
+  try {
+    const cur = (await redis(["HMGET", ING, ...ids])) as (string | null)[];
+    cur.forEach((v, i) => { if (!v) errors[ids[i]] = { name: "この食材は削除されています。" }; });
+    if (Object.keys(errors).length) return json({ error: "invalid", errors }, 400);
+    const cmds: string[][] = cur.map((v, i) => {
+      const old = JSON.parse(v!) as Ingredient, val = vals[i]!;
+      const g: Ingredient = { ...old, ...val, id: old.id, no: old.no, order: old.order, unitPrice: calcUnitPrice(val) };
+      return ["HSET", ING, old.id, JSON.stringify(g)];
+    });
+    await pipeline(cmds);
+    await auditReq(req, "食材の一括編集", `${cmds.length}品目`);
+    return json({ ok: true, n: cmds.length });
+  } catch { return json({ error: "redis_error" }, 502); }
+}
+
 /** 食材の一覧（本部のみ） */
 export async function GET(req: Request) {
   const e = configError();

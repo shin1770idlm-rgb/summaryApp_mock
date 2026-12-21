@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { DEFAULT_ING_CATS, Ingredient, MISSING_KEYS, MISSING_LABEL, MissingKey, STORAGES, UNIT_SUGGEST, calcUnitPrice, ingMissing } from "@/lib/ingredients";
 import { findSimilar } from "@/lib/dupcheck";
 import SimilarWarn from "./SimilarWarn";
+import IngBulkEdit from "./IngBulkEdit";
 import { PriceQuick } from "./IngMissingPanel";
 import Loading from "./ui/Loading";
 import Note from "./ui/Note";
@@ -87,6 +88,8 @@ export default function IngredientsPage() {
   // 一括変更：チェックした食材の分類・保存方法をまとめて変える（"-" は変更しない）
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [bCat, setBCat] = useState("-"), [bSt, setBSt] = useState("-");
+  const [bulkEd, setBulkEd] = useState<Ingredient[] | null>(null); // 一括編集のダイアログ（対象の食材）
+  const BULK_MAX = 300;
 
   const load = useCallback(async () => {
     try {
@@ -231,6 +234,13 @@ export default function IngredientsPage() {
             <label className="inline">分類<select value={bCat} onChange={(e) => setBCat(e.target.value)}><option value="-">変更しない</option>{cats.map((c) => <option key={c} value={c}>{c}</option>)}<option value="">未分類にする</option></select></label>
             <label className="inline">保存方法<select value={bSt} onChange={(e) => setBSt(e.target.value)}><option value="-">変更しない</option>{STORAGES.map((c) => <option key={c} value={c}>{c}</option>)}<option value="">未設定にする</option></select></label>
             <button className="primary" disabled={busy || !sel.size || (bCat === "-" && bSt === "-")} onClick={bulk}>{busy ? "変更中…" : `選択中の${sel.size}品目に一括で反映`}</button>
+            <span className="sep" />
+            <button className="ing-bulkedit" disabled={busy || (!sel.size && !view.length)} title="食材の全項目を表の形でまとめて編集します（選択中の食材。選択していなければ表示中の食材）"
+              onClick={() => {
+                const t = sel.size ? list.filter((g) => sel.has(g.id)) : view;
+                if (t.length > BULK_MAX) { setMsg({ t: `一括編集は一度に${BULK_MAX}品目までです（今は${t.length}品目）。検索・業者・分類などで絞り込むか、食材を選んでから押してください。`, bad: true }); return; }
+                setMsg(null); setBulkEd(t);
+              }}>一括編集（{sel.size ? `選択中の${sel.size}品目` : `表示中の${view.length}品目`}）</button>
           </div>
           {msg && !adding && <div className={msg.bad ? "warn" : "okmsg"}>{msg.t}</div>}
           <div className="igrid">{view.slice(0, limit).map((g) => (
@@ -297,6 +307,9 @@ export default function IngredientsPage() {
           </div>
         </div>
       )}
+
+      {bulkEd && <IngBulkEdit items={bulkEd} cats={cats} vendors={vendors} onClose={() => setBulkEd(null)} onUnauthorized={() => { setBulkEd(null); setPhase("login"); }}
+        onSaved={(k) => { setBulkEd(null); setMsg({ t: `${k}品目の食材を登録しました。` }); void load(); }} />}
 
       {edit && (
         <div className="emp-back" onClick={() => setEdit(null)}>
