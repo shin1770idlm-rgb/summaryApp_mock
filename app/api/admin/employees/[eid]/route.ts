@@ -33,6 +33,31 @@ export async function PUT(req: Request, ctx: Ctx) {
   } catch { return json({ error: "redis_error" }, 502); }
 }
 
+/**
+ * 基本給だけの変更（本部のみ）：{ base }。社員給与ページの給与計算のカードの「✎ 編集」から使う。
+ * ほかの項目はそのまま（生年月日などが未登録の社員でも変えられる）
+ */
+export async function PATCH(req: Request, ctx: Ctx) {
+  const e = configError();
+  if (e) return e;
+  if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
+  const { eid } = await ctx.params;
+  if (!ID.test(eid)) return json({ error: "not_found" }, 404);
+  const b = await readJson(req);
+  const raw = b?.base;
+  const base = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() !== "" ? Number(raw.normalize("NFKC").replace(/[,\s円¥]/g, "")) : NaN;
+  if (!Number.isInteger(base) || base < 0 || base > 10_000_000) return json({ error: "invalid", errors: { base: "基本給は0〜10,000,000円の整数で入力してください。" } }, 400);
+  try {
+    const old = await readEmployee(eid);
+    if (!old) return json({ error: "not_found" }, 404);
+    if (old.base === base) return json({ ok: true, employee: old });
+    const emp: Employee = { ...old, base };
+    await writeEmployee(emp);
+    await auditReq(req, "社員の基本給を変更", `${eid} ${emp.name}（基本給 ${old.base}→${base}）`);
+    return json({ ok: true, employee: emp });
+  } catch { return json({ error: "redis_error" }, 502); }
+}
+
 /** 社員の削除（本部のみ） */
 export async function DELETE(req: Request, ctx: Ctx) {
   const e = configError();

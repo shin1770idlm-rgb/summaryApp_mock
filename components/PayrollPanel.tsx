@@ -9,8 +9,8 @@ type StoreRow = { id: string; name: string; hidden: boolean; hasData: boolean; s
 type Work = { h: number; ot: number; d: number; otPaid: number; otPay: number; stores: { id: string; h: number }[] };
 type Data = { month: string; stores: StoreRow[]; work: Record<string, Work>; extras: Record<string, PayExtra[]>; edits?: Record<string, PayEdit>; reg?: PayReg | null; rateT?: { food: number; labor: number }; ot?: { rate: number; maxOT: number; maxMOT: number; minH: number; holiday?: number } };
 type Line = { name: string; amount: string };
-/** 編集ダイアログ：その月の手当（override：登録手当から変えた）・追加の支給・備考 */
-type Dlg = { eid: string; commute: Line[]; allow: Line[]; override: boolean; lines: Line[]; note: string; msg: string };
+/** 編集ダイアログ：基本給（社員の登録を変える）・その月の手当（override：登録手当から変えた）・追加の支給・備考 */
+type Dlg = { eid: string; base: string; commute: Line[]; allow: Line[]; override: boolean; lines: Line[]; note: string; msg: string };
 const toLines = (L: { name: string; amount: number }[]) => L.map((x) => ({ name: x.name, amount: String(x.amount) }));
 const fmtAt = (at: string) => { const d = new Date(at); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
@@ -25,7 +25,7 @@ const amtOf = (v: string) => (v.trim() === "" ? NaN : Number(v.normalize("NFKC")
  * 給与計算（社員給与ページの下）：選んだ月の、社員ごとの勤務時間・在籍店舗の売上・総飲食原価率・人件費率と、
  * 基本給 ＋ 登録手当 ＋ その月だけの追加の支給（インセンティブなど）＝ 総支給
  */
-export default function PayrollPanel({ list, types, storeName, onUnauthorized, reloadKey = 0 }: { list: Employee[]; types: AllowanceType[]; storeName: (id?: string) => string; onUnauthorized: () => void; reloadKey?: number }) {
+export default function PayrollPanel({ list, types, storeName, onUnauthorized, onEmployeeChanged, reloadKey = 0 }: { list: Employee[]; types: AllowanceType[]; storeName: (id?: string) => string; onUnauthorized: () => void; onEmployeeChanged?: () => Promise<void> | void; reloadKey?: number }) {
   const [month, setMonth] = useState(thisMonth);
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState("");
@@ -50,7 +50,7 @@ export default function PayrollPanel({ list, types, storeName, onUnauthorized, r
     const xs = data?.extras[e.id] ?? [], edt = data?.edits?.[e.id];
     const full = payAllowOf(e, types, edt);
     // 交通費：その月に登録した交通費、なければ社員に登録している通勤手当など（名前に「通勤」「交通」）。手当の欄にはそれ以外を出す
-    setEd({ eid: e.id, commute: toLines(edt?.commute ?? full.filter((a) => isCommute(a.name))), allow: toLines(full.filter((a) => !isCommute(a.name))), override: !!edt?.allow, lines: xs.length ? toLines(xs) : [], note: edt?.note ?? "", msg: "" });
+    setEd({ eid: e.id, base: String(e.base), commute: toLines(edt?.commute ?? full.filter((a) => isCommute(a.name))), allow: toLines(full.filter((a) => !isCommute(a.name))), override: !!edt?.allow, lines: xs.length ? toLines(xs) : [], note: edt?.note ?? "", msg: "" });
   };
   const closeEdit = () => { if (busy) return; setEd(null); };
   useEffect(() => {
@@ -77,8 +77,17 @@ export default function PayrollPanel({ list, types, storeName, onUnauthorized, r
     const al = parseLines(ed.allow, "手当", false); if (typeof al === "string") { setEd({ ...ed, msg: al }); return; }
     const items = parseLines(ed.lines, "追加の支給", true); if (typeof items === "string") { setEd({ ...ed, msg: items }); return; }
     if (ed.note.trim().length > 200) { setEd({ ...ed, msg: "備考は200文字までにしてください。" }); return; }
+    const emp = list.find((x) => x.id === ed.eid), nb = amtOf(ed.base);
+    if (!Number.isInteger(nb) || nb < 0 || nb > 10_000_000) { setEd({ ...ed, msg: "基本給は0〜10,000,000円の整数で入力してください。" }); return; }
     setBusy(true);
     try {
+      // 基本給を変えたときは、先に社員の登録の基本給を変える（社員一覧・ほかの月の給与計算にも反映）
+      if (emp && nb !== emp.base) {
+        const rb = await fetch(`/api/admin/employees/${ed.eid}`, { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ base: nb }) });
+        if (rb.status === 401) { onUnauthorized(); return; }
+        if (!rb.ok) { const jb = (await rb.json().catch(() => ({}))) as { errors?: { base?: string } }; setEd({ ...ed, msg: jb.errors?.base ?? "基本給を保存できませんでした。" }); return; }
+        await onEmployeeChanged?.();
+      }
       const r = await fetch("/api/admin/payroll", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ month, eid: ed.eid, items, commute: cm, allow: ed.override ? al : null, note: ed.note }) });
       if (r.status === 401) { onUnauthorized(); return; }
@@ -179,7 +188,7 @@ export default function PayrollPanel({ list, types, storeName, onUnauthorized, r
             <article key={e.id} className={"pay-card" + (ed?.eid === e.id ? " editing" : "") + (changed.includes(e.id) ? " changed" : "")}>
               <header className="pc-head">
                 <div className="pc-nm"><b>{e.name}</b>{e.position !== "なし" && <span className="pc-pos">{e.position}</span>}
-                  <button type="button" className="pc-edit" onClick={() => startEdit(e)} aria-label={`${e.name}の手当・追加の支給・備考を編集`}>✎ 編集</button></div>
+                  <button type="button" className="pc-edit" onClick={() => startEdit(e)} aria-label={`${e.name}の基本給・手当・追加の支給・備考を編集`}>✎ 編集</button></div>
                 <div className="pc-store">{e.store ? storeName(e.store) : <span className="warnc" title="編集から在籍店舗を選んでください">在籍店舗 未設定</span>}</div>
                 <div className="pc-gross"><span>総支給</span><b>{yen(gross)}円</b></div>
               </header>
@@ -223,7 +232,7 @@ export default function PayrollPanel({ list, types, storeName, onUnauthorized, r
         <Note>
           勤務時間・出勤日数は、全店舗の日計表の「社員勤怠」で、この社員とつながった行の合計です（勤務時間は休憩を除く。ほかの店舗でも働いたときは「うち…」に内訳を出します）。出勤日数の「/ ◯日」は所定の出勤日数（その月の日数 − 会社設定の社員公休日数）で、超えた日（休日出勤）があるときは橙色で表示します。
           店舗の売上（税抜）・総飲食原価率・人件費率は、在籍店舗のその月の数字で、本部ダッシュボードと同じ計算です（その月の入力済みの日まで）。総飲食原価率・人件費率は、上の会社設定の「給与計算の判定の基準」より高ければ赤、基準以下なら緑で表示します。
-          基本給は今登録されている金額です。手当は社員に登録している手当で、「✎ 編集」でその月だけ変えられます（「この月だけ変更」）。残業代は会社設定の勤務形態で計算します：1日の最低勤務時間を超えた時間が残業で、1日の最大残業時間までを、月間の最大残業時間を超えない範囲で、残業時時給を掛けて出します（日計表の人件費と同じ決まり。複数の店舗で働いた日は合わせて判定）。上限を超えた残業は残業代に含めず「上限超え」と表示します。追加の支給（インセンティブ・調整・控除など）と備考はその月だけの内容で、社員ごとに保存します。総支給 ＝ 基本給 ＋ 手当 ＋ 残業代 ＋ 追加の支給。全員の確認が終わったら「この月の給与を登録」を押し、一覧で支給額を確かめて登録すると、その月の給与として保存されます（あとで変えたときは「登録後に変更あり」と出るので、登録し直してください）。
+          基本給は今登録されている金額で、「✎ 編集」から変えられます（社員の登録の基本給が変わります）。手当は社員に登録している手当で、「✎ 編集」でその月だけ変えられます（「この月だけ変更」）。残業代は会社設定の勤務形態で計算します：1日の最低勤務時間を超えた時間が残業で、1日の最大残業時間までを、月間の最大残業時間を超えない範囲で、残業時時給を掛けて出します（日計表の人件費と同じ決まり。複数の店舗で働いた日は合わせて判定）。上限を超えた残業は残業代に含めず「上限超え」と表示します。追加の支給（インセンティブ・調整・控除など）と備考はその月だけの内容で、社員ごとに保存します。総支給 ＝ 基本給 ＋ 手当 ＋ 残業代 ＋ 追加の支給。全員の確認が終わったら「この月の給与を登録」を押し、一覧で支給額を確かめて登録すると、その月の給与として保存されます（あとで変えたときは「登録後に変更あり」と出るので、登録し直してください）。
         </Note>
       </>}
 
@@ -232,7 +241,8 @@ export default function PayrollPanel({ list, types, storeName, onUnauthorized, r
         const e = list.find((x) => x.id === ed.eid); if (!e) return null;
         const w = data.work[e.id], otp = w?.otPay ?? 0;
         const n = (L: Line[]) => L.reduce((q, l) => { const a = amtOf(l.amount); return q + (Number.isFinite(a) ? a : 0); }, 0);
-        const pre = e.base + n(ed.commute) + n(ed.allow) + otp + n(ed.lines);
+        const bv = amtOf(ed.base), baseOk = Number.isInteger(bv) && bv >= 0, bNow = baseOk ? bv : e.base, bChg = baseOk && bv !== e.base;
+        const pre = bNow + n(ed.commute) + n(ed.allow) + otp + n(ed.lines);
         const setA = (L: Line[]) => setEd({ ...ed, allow: L, override: true, msg: "" });
         const setC = (L: Line[]) => setEd({ ...ed, commute: L, msg: "" });
         const setL = (L: Line[]) => setEd({ ...ed, lines: L, msg: "" });
@@ -253,6 +263,11 @@ export default function PayrollPanel({ list, types, storeName, onUnauthorized, r
               <datalist id="extra-names">{EXTRA_SUGGEST.map((x) => <option key={x} value={x} />)}</datalist>
               <datalist id="allow-names">{[...types.map((t) => t.name), ...ALLOWANCE_SUGGEST].filter((x, i, a) => a.indexOf(x) === i).map((x) => <option key={x} value={x} />)}</datalist>
               <datalist id="commute-names">{["通勤手当", "交通費", "交通費（実費）", "定期代", "ガソリン代", "駐車場代"].map((x) => <option key={x} value={x} />)}</datalist>
+              <div className="pay-dsec pay-base">
+                <div className="pay-dh"><b>基本給（月額）</b><span className="sub">社員に登録している基本給です。変えると社員一覧の基本給も同じになり、この月以降の給与計算に使います（登録済みの月の給与は変わりません）</span></div>
+                <div className="pay-line"><input type="text" inputMode="numeric" className="amt" aria-label="基本給（月額）" value={ed.base} onChange={(ev) => setEd({ ...ed, base: ev.target.value, msg: "" })} />円
+                  {bChg && <span className="pay-bchg">今の {yen(e.base)}円 → {yen(bv)}円（{bv > e.base ? "+" : "−"}{yen(Math.abs(bv - e.base))}円）</span>}</div>
+              </div>
               <div className="pay-dsec">
                 <div className="pay-dh"><b>交通費</b><span className="sub">この月の交通費（通勤手当・定期代・実費など）。社員に登録している通勤手当がはじめから入っています</span></div>
                 {lineRows(ed.commute, setC, "commute-names")}
@@ -269,10 +284,10 @@ export default function PayrollPanel({ list, types, storeName, onUnauthorized, r
                 <label className="pay-dh"><b>備考</b><span className="sub">200文字まで</span></label>
                 <textarea rows={3} maxLength={200} value={ed.note} onChange={(ev) => setEd({ ...ed, note: ev.target.value, msg: "" })} placeholder="例：12月から時短勤務、賞与は別途 など" aria-label="備考" />
               </div>
-              <div className="pay-dsum">基本給 {yen(e.base)}円 ＋ 残業代 {yen(otp)}円 ＋ 交通費 {yen(n(ed.commute))}円 ＋ 手当 {yen(n(ed.allow))}円 ＋ インセンティブ・追加 {sgn(n(ed.lines))} ＝ <b>総支給 {yen(pre)}円</b></div>
+              <div className="pay-dsum">基本給 {yen(bNow)}円 ＋ 残業代 {yen(otp)}円 ＋ 交通費 {yen(n(ed.commute))}円 ＋ 手当 {yen(n(ed.allow))}円 ＋ インセンティブ・追加 {sgn(n(ed.lines))} ＝ <b>総支給 {yen(pre)}円</b></div>
               {ed.msg && <div className="warn">{ed.msg}</div>}
               <div className="tools"><button onClick={closeEdit} disabled={busy}>キャンセル</button><button className="primary" disabled={busy} onClick={() => void saveEdit()}>{busy ? "保存中…" : "保存"}</button></div>
-              <Note>基本給・残業代は社員給与の登録と日計表の勤怠から計算します。ここで変えた交通費・手当・追加の支給・備考は、この月だけのものです。</Note>
+              <Note>基本給は社員の登録を変えます（社員情報の「編集」と同じ）。残業代は日計表の勤怠から計算します。ここで変えた交通費・手当・追加の支給・備考は、この月だけのものです。</Note>
             </div>
           </div>
         );

@@ -2311,3 +2311,6 @@ tbody tr:hover>td:first-child{background-color:color-mix(in srgb,var(--acc) 4%,v
 .ibe-table tbody tr:hover td{background:color-mix(in srgb,var(--acc) 4%,var(--card))}
 .ibe .tools{margin-top:10px}
 @media (max-width:640px){.emp-modal.ibe{padding:12px}.ibe-table th.fx,.ibe-table td.fx{position:static;box-shadow:none}}
+/* 社員給与：給与の編集ダイアログの基本給 */
+.pay-base .pay-line .amt{max-width:10em;font-size:16px;font-weight:600}
+.pay-bchg{font-size:12.5px;color:var(--acc);font-weight:600;margin-left:6px}

@@ -368,7 +368,7 @@ export default function EmployeesPage() {
       </section>
 
 
-      <PayrollPanel reloadKey={payKey} list={sorted} types={types} storeName={storeName} onUnauthorized={toLogin} />
+      <PayrollPanel reloadKey={payKey} list={sorted} types={types} storeName={storeName} onUnauthorized={toLogin} onEmployeeChanged={load} />
 
       {adding && (() => {
         const dirty = Object.keys(EMPTY).some((k) => form[k as keyof Form] !== EMPTY[k as keyof Form]);
@@ -438,7 +438,7 @@ export default function EmployeesPage() {
               </table>
               {dMsg && <div className={dMsg.bad ? "warn" : "okmsg"}>{dMsg.t}</div>}
               <div className="tools"><button onClick={close}>閉じる</button>{types.length > 0 && <button className="primary" disabled={!dirty} onClick={() => void saveDet(emp)}>手当を保存</button>}</div>
-              <Note>チェックを入れた手当を支給します。金額は標準の月額で入り、この社員だけ変えることもできます。「手当を保存」を押すと反映します。基本給は「編集」で変えられます。</Note>
+              <Note>チェックを入れた手当を支給します。金額は標準の月額で入り、この社員だけ変えることもできます。「手当を保存」を押すと反映します。基本給は「編集」か、下の給与計算のカードの「✎ 編集」で変えられます。</Note>
             </div>
           </div>
         );
