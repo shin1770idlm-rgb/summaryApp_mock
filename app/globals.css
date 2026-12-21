@@ -2020,3 +2020,11 @@ th:first-child,td:first-child,.rmt-table .dcol,.hc-table .d,.yrtable .l{box-shad
 .pt-dtable tr.sun td.dt{color:var(--ng)}.pt-dtable tr.sat td.dt{color:var(--acc)}
 .pt-dlg > .sub{font-size:12.5px}
 .pt-dtable td.dt,.pt-dtable th{white-space:nowrap!important}
+/* アルバイト給与の表：店舗名・氏名の列を広めにとり、名前は改行させずに文字を小さくして収める（FitText） */
+.pt-table col.pt-cs{width:150px}.pt-table col.pt-cn{width:130px}.pt-table col.pt-cw{width:72px}.pt-table col.pt-ct{width:96px}
+.pt-table td.pt-nm{white-space:nowrap;overflow:hidden;min-width:0}
+.pt-table td.pt-nm a{display:block;overflow:hidden}
+@media (max-width:640px){.pt-table td.pt-nm{min-width:128px;max-width:128px}.pt-table th:first-child{min-width:128px}}
+/* ---------- ダイアログ：中を端までスクロールしても、後ろの画面にスクロールが伝わらないように（全画面共通） ---------- */
+.ov,.emp-back,.sx .back{overscroll-behavior:contain}
+.ov *,.emp-back *,.sx .back *{overscroll-behavior:contain}

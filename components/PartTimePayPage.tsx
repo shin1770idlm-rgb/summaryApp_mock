@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { yearMonths } from "@/lib/accounting";
 import { PtData, PtDetail, breaksText, hm, parseBreaks, partDay } from "@/lib/parttime";
 import { parseTime } from "@/lib/shift";
+import { FitText } from "./VendorName";
 
 type Phase = "loading" | "login" | "error" | "ready";
 const yen = (v: number) => Math.round(v).toLocaleString("ja-JP");
@@ -144,8 +145,9 @@ export default function PartTimePayPage() {
           <section>
             <h2>店舗ごとの月合計</h2>
             <div className="wrap"><table className="atable yrtable pt-table">
+              <colgroup><col className="pt-cs" />{months.map((m) => <col key={m} />)}<col className="pt-ct" /></colgroup>
               <thead><tr><th className="l">店舗</th>{months.map((m) => <th key={m} className={m === cur ? "cur" : ""}>{Number(m.slice(5))}月{m.slice(5) === "01" || m === months[0] ? <div className="yy">{m.slice(0, 4)}</div> : null}</th>)}<th>年間合計</th></tr></thead>
-              <tbody>{stores.map((s) => <tr key={s.id}><td className="l"><a href={`#pt-${s.id}`}>{s.name}</a></td>{s.monthTotal.map((v, i) => <td key={i} className="c">{v ? yen(v) : ""}</td>)}<td className="c tot">{yen(s.total)}</td></tr>)}</tbody>
+              <tbody>{stores.map((s) => <tr key={s.id}><td className="l pt-nm"><a href={`#pt-${s.id}`}><FitText text={s.name} max={12} min={8} /></a></td>{s.monthTotal.map((v, i) => <td key={i} className="c">{v ? yen(v) : ""}</td>)}<td className="c tot">{yen(s.total)}</td></tr>)}</tbody>
               <tfoot><tr><th className="l">合計</th>{monthAll.map((v, i) => <th key={i} className="c">{!v && months[i] > cur ? "" : yen(v)}</th>)}<th className="c">{yen(total)}</th></tr></tfoot>
             </table></div>
           </section>
@@ -155,12 +157,13 @@ export default function PartTimePayPage() {
             <h2 className="pt-h">{s.name}{s.hidden && <small>（非表示の店舗）</small>}<span className="pt-sum">年間合計 <b>{yen(s.total)}円</b></span></h2>
             {s.rows.length === 0 ? <p className="sub">この店舗にはアルバイトが登録されていません（日計表の「アルバイト勤怠」で登録します）。</p> : (
               <div className="wrap"><table className="atable yrtable pt-table">
+                <colgroup><col className="pt-cn" /><col className="pt-cw" />{months.map((m) => <col key={m} />)}<col className="pt-ct" /></colgroup>
                 <thead><tr><th className="l">氏名</th><th>時給</th>
                   {months.map((m, i) => <th key={m} className={m === cur ? "cur" : ""} title={s.months[i] ? undefined : "この月の日計表はまだありません"}>{Number(m.slice(5))}月{m.slice(5) === "01" || m === months[0] ? <div className="yy">{m.slice(0, 4)}</div> : null}</th>)}
                   <th>年間合計</th></tr></thead>
                 <tbody>{s.rows.map((r) => (
                   <tr key={r.pid} className={r.total ? "" : "none"}>
-                    <td className="l nm">{r.name}</td><td className="c">{r.wage ? `${yen(r.wage)}円` : "–"}</td>
+                    <td className="l nm pt-nm"><FitText text={r.name} max={12} min={8} /></td><td className="c">{r.wage ? `${yen(r.wage)}円` : "–"}</td>
                     {r.cells.map((c, i) => months[i] > cur
                       ? <td key={i} className="c fut">{c ? yen(c.pay) : ""}</td>
                       : <td key={i} className="c pt-cell" role="button" tabIndex={0} title={`${r.name}・${Number(months[i].slice(5))}月の勤務の内訳を見る・修正する`}

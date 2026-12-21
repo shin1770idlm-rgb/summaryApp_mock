@@ -10,10 +10,8 @@ export default function PanelDialog({ title, children, onClose, wide }: { title:
   const top = () => { const all = document.querySelectorAll(".ov"); return all[all.length - 1] === ref.current; };
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === "Escape" && top()) onClose(); };
-    window.addEventListener("keydown", h);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden"; // 後ろの画面がスクロールしないように
-    return () => { window.removeEventListener("keydown", h); document.body.style.overflow = prev; };
+    window.addEventListener("keydown", h); // 後ろの画面のスクロールは、全画面共通の DialogScrollLock で止める
+    return () => window.removeEventListener("keydown", h);
   }, [onClose]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="ov pd-ov" ref={ref} role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => { if (e.target === e.currentTarget && top()) onClose(); }}>
