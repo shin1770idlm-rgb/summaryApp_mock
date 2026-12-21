@@ -2200,3 +2200,15 @@ tbody tr:hover>td:first-child{background-color:color-mix(in srgb,var(--acc) 4%,v
 .acc-all col.c-kind{width:92px}
 .acc-all tr.match td{opacity:.75}
 .acc-prog-h b span{font-size:inherit;color:var(--ng)}
+/* ---------- 棚卸の入力のカード：品目名を広く1〜2行で、数量の欄はその下に並べる（4列ほど） ---------- */
+.stgrid:not(.set):not(.pick){grid-template-columns:repeat(auto-fill,minmax(min(100%,262px),1fr));gap:8px 10px}
+.stgrid:not(.set):not(.pick)>.stc{flex-direction:column;align-items:stretch;gap:6px;padding:9px 10px 8px;border-radius:var(--r-m)}
+.stgrid:not(.set):not(.pick)>.stc .stn{padding-right:28px;min-height:0}
+.stgrid:not(.set):not(.pick)>.stc .stn .nm{font-size:15px;line-height:1.35;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.stgrid:not(.set):not(.pick)>.stc .stn .stm{font-size:12px;line-height:1.4}
+.stgrid:not(.set):not(.pick)>.stc .stq{max-width:none;flex-wrap:nowrap;justify-content:flex-start;gap:6px;border-top:1px dashed color-mix(in srgb,var(--line) 80%,transparent);padding-top:7px}
+.stgrid:not(.set):not(.pick)>.stc .stq input.qin{width:96px;font-size:16px;text-align:right;padding:6px 8px;margin:0}
+.stgrid:not(.set):not(.pick)>.stc .stq .u{font-size:14px;min-width:0;white-space:nowrap}
+.stgrid:not(.set):not(.pick)>.stc .stq .amt{width:auto;margin-left:auto;min-height:0;font-size:12px;white-space:nowrap}
+.stgrid:not(.set):not(.pick)>.stc .st-del{top:6px;right:6px}
+.stgrid.arranging>.stc .stn{padding-right:0}
