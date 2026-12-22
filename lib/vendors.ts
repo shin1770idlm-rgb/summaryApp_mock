@@ -34,7 +34,9 @@ export const vendorPending = (v: Pick<VendorRec, "auto">) => !!v.auto && !v.auto
 /** 足りない情報（担当者・電話番号） */
 export const vendorMissing = (v: Partial<VendorFields>) => {
   const e = (k: keyof VendorFields) => !(v[k] ?? "").trim();
-  return [e("contact") && "担当者", e("phone") && e("contactPhone") && "電話番号", e("payMethod") && "支払い方法", e("closeDay") && "締め日", e("payDay") && "支払日",
+  // 現金・クレジットカード払いの取引先は、締め日・支払日はいらない
+  const noTerm = v.payMethod === "現金" || v.payMethod === "クレジットカード";
+  return [e("contact") && "担当者", e("phone") && e("contactPhone") && "電話番号", e("payMethod") && "支払い方法", !noTerm && e("closeDay") && "締め日", !noTerm && e("payDay") && "支払日",
     v.payMethod === "振り込み" && (e("bankName") || e("acctNo") || e("acctHolder")) && "振込先"].filter(Boolean) as string[];
 };
 /** 振込先を1行で（銀行名 支店名 種別 口座番号 名義） */

@@ -2381,3 +2381,6 @@ tbody tr:hover>td:first-child{background-color:color-mix(in srgb,var(--acc) 4%,v
 .todo h2{align-items:center;flex-wrap:wrap}
 .todo.todo-closed h2{margin-bottom:0}
 .todo h2 .hqt-toggle{margin-left:auto}
+.vd-miss{display:block;margin-top:3px;font-size:11px;font-weight:400;color:var(--t-amber,#b45309);line-height:1.4}
+.vd-table td.vd-name{white-space:normal;min-width:150px;max-width:220px}
+.vd-table td.vd-name .vd-miss{white-space:normal}

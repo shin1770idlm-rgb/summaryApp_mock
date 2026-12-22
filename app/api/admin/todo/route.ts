@@ -6,8 +6,9 @@ import { storeKpi } from "@/lib/ops";
 import { HQ_PERIODS, HqItem, hqItems, jstToday, monthsBack, storeTodos, todoMonths } from "@/lib/todo";
 import { readExt } from "@/lib/server/company";
 import { readIngredients } from "@/lib/server/ingredients";
-import { readVendors, syncDailyVendors } from "@/lib/server/vendors";
-import { unregisteredVendors, vendorMissing, vendorPending } from "@/lib/vendors";
+import { dailyVendorUsage, readVendors, syncDailyVendors } from "@/lib/server/vendors";
+import { CASH_CATS } from "@/lib/accounting";
+import { unregisteredVendors, vendorKey, vendorMissing, vendorPending } from "@/lib/vendors";
 import { configError } from "@/lib/server/guard";
 import { json } from "@/lib/server/http";
 import { pipeline } from "@/lib/server/redis";
@@ -37,7 +38,14 @@ export async function GET(req: Request) {
     await syncDailyVendors().catch(() => 0);
     const [allStores, ings, vlist] = await Promise.all([listStores(), readIngredients().catch(() => []), readVendors().catch(() => [])]);
     const vendors = unregisteredVendors(ings, vlist);
-    const vendorInfo = vlist.filter(vendorPending).map((v) => ({ id: v.id, name: v.name, src: v.auto!.src, missing: vendorMissing(v) }));
+    // 取引先一覧で、情報が入っていない取引先（本部が入力する対象）：自動追加して入力待ちのもの＋必要な情報が足りないもの。
+    // 日計表で現金経費にだけ登録のある取引先（直近3か月）は、入力待ちでなければ出さない（担当者・振込先などがいらないことが多いため）
+    const usage = await dailyVendorUsage().catch(() => ({ months: [], byKey: {} as Record<string, { cat: string }[]> }));
+    const cashKeys = new Set(CASH_CATS.map((c) => c.key));
+    const cashOnly = (name: string) => { const u = usage.byKey[vendorKey(name)] ?? []; return u.length > 0 && u.every((x) => cashKeys.has(x.cat)); };
+    const vendorInfo = vlist.filter((v) => vendorPending(v) || (vendorMissing(v).length > 0 && !cashOnly(v.name)))
+      .map((v) => ({ id: v.id, name: v.name, src: v.auto?.src ?? "", pending: vendorPending(v), missing: vendorMissing(v) }))
+      .sort((a, b) => Number(b.pending) - Number(a.pending) || a.name.localeCompare(b.name, "ja"));
     const stores = allStores.filter((s) => !s.hidden);
     if (!stores.length) return json({ today, months, stores: [], vendors, vendorInfo });
     const dm = [...months, nm]; // 日計表は期間の月と翌月（次の半月のシフト）

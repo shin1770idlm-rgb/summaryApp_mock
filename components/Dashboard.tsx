@@ -157,7 +157,7 @@ const LV = { late: "遅れ・差異", today: "要対応", info: "確認" } as co
  * 押すとその画面へ移る。店舗ごとに開いたり閉じたりできる
  */
 function HqTodo({ onUnauthorized }: { onUnauthorized: () => void }) {
-  const [data, setData] = useState<{ today: string; months: string[]; stores: { id: string; name: string; items: HqItem[] }[]; vendors?: { name: string; n: number }[]; vendorInfo?: { id: string; name: string; src: string; missing: string[] }[] } | null>(null);
+  const [data, setData] = useState<{ today: string; months: string[]; stores: { id: string; name: string; items: HqItem[] }[]; vendors?: { name: string; n: number }[]; vendorInfo?: { id: string; name: string; src: string; pending?: boolean; missing: string[] }[] } | null>(null);
   const [err, setErr] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
   /** 要対応の中身を出すか（最初は隠して、件数とボタンだけを出す） */
@@ -199,8 +199,12 @@ function HqTodo({ onUnauthorized }: { onUnauthorized: () => void }) {
   const vItems: HqItem[] = (data.vendors ?? []).map((v) => ({ key: "vend:" + v.name, level: "today", title: `「${v.name}」が取引先一覧にありません`,
     detail: `食材管理の${v.n}品目で使っています。経理管理の取引先一覧に登録して、担当者・電話番号などを入れてください`, href: `/admin/accounting/vendors?add=${encodeURIComponent(v.name)}` }));
   // 日計表に入力があって取引先一覧に自動で追加した取引先：経理担当者が担当者・電話番号などを入れて保存すると消える
-  (data.vendorInfo ?? []).forEach((v) => vItems.push({ key: "vinfo:" + v.id, level: "today", title: `「${v.name}」の取引先情報を入力してください`,
-    detail: `日計表（${v.src}）に入力があったので、取引先一覧に自動で追加しました。${v.missing.length ? `未入力：${v.missing.join("・")}` : "内容を確かめて保存してください"}`, href: `/admin/accounting/vendors?edit=${encodeURIComponent(v.id)}` }));
+  // 取引先一覧で情報が入っていない取引先（本部が入力する対象）。多いときは先頭だけを出し、残りは取引先一覧の絞り込みへ
+  const VMAX = 20, vinfo = data.vendorInfo ?? [];
+  vinfo.slice(0, VMAX).forEach((v) => vItems.push({ key: "vinfo:" + v.id, level: "today", title: `「${v.name}」の取引先情報を入力してください`,
+    detail: v.pending ? `${v.src ? `${v.src.includes("経理管理") ? v.src : `日計表（${v.src}）に入力があったので`}、` : ""}取引先一覧に自動で追加しました。${v.missing.length ? `未入力：${v.missing.join("・")}` : "内容を確かめて保存してください"}`
+      : `未入力：${v.missing.join("・")}`, href: `/admin/accounting/vendors?edit=${encodeURIComponent(v.id)}` }));
+  if (vinfo.length > VMAX) vItems.push({ key: "vinfo:more", level: "info", title: `ほかにも、情報が入っていない取引先が ${vinfo.length - VMAX}件 あります`, detail: "取引先一覧で「情報が足りない取引先だけ」を選ぶと、まとめて確認できます", href: "/admin/accounting/vendors?missing=1" });
   const S = [...(vItems.length ? [{ id: "__vendors", name: "取引先（経理）", items: vItems }] : []), ...data.stores.filter((s) => s.items.length)];
   const all = S.flatMap((s) => s.items), n = (lv: HqItem["level"]) => all.filter((i) => i.level === lv).length;
   const isOpen = (id: string) => open[id] ?? (id === "__vendors" || S.length <= 3); // 店舗が少なければ最初から開く（未登録の取引先はいつも開く）
