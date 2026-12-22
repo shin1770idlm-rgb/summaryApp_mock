@@ -25,7 +25,8 @@ export async function POST(req: Request) {
   const e = configError();
   if (e) return e;
   if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
-  const r = checkVendor(await readJson(req));
+  const b = (await readJson(req)) as Record<string, unknown> | null;
+  const r = checkVendor(b);
   if (!r.ok) return json({ error: "invalid", errors: r.errors }, 400);
   try {
     const list = await readVendors();
@@ -33,7 +34,9 @@ export async function POST(req: Request) {
     const dup = list.find((v) => vendorKey(v.name) === vendorKey(r.value.name));
     if (dup) return json({ error: "invalid", errors: { name: `「${dup.name}」がすでに登録されています。` } }, 409);
     const n = (await redis(["INCR", VEND + ":seq"])) as number, now = Date.now();
-    const v: VendorRec = { id: "v" + n, ...r.value, createdAt: now, updatedAt: now };
+    // pending：経理管理で一覧にない取引先を登録したとき、名前だけで「情報の入力待ち」として追加する（src はどこで登録したか）
+    const src = b?.pending === true ? (typeof b.src === "string" ? b.src.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 80) : "") || "経理管理で登録" : "";
+    const v: VendorRec = { id: "v" + n, ...r.value, createdAt: now, updatedAt: now, ...(src ? { auto: { src, at: now } } : {}) };
     await redis(["HSET", VEND, v.id, JSON.stringify(v)]);
     await redis(["SREM", VEND_IGNORE, vendorKey(v.name)]); // 手で追加したら、自動追加しない名前から外す
     await auditReq(req, "取引先を追加", v.name);

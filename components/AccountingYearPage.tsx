@@ -5,7 +5,8 @@ import AccCellDialog, { CellSaved, CellTarget } from "./AccCellDialog";
 import SimilarWarn from "./SimilarWarn";
 import Loading from "./ui/Loading";
 import Note from "./ui/Note";
-import { useVendorNames } from "@/lib/useVendorNames";
+import { addPendingVendor, useVendorNames } from "@/lib/useVendorNames";
+import { VendorNameHint, VendorNearWarn, inVendorList, nearVendors } from "./VendorNameField";
 import { readCache, writeCache } from "@/lib/cachedJson";
 
 type Phase = "loading" | "login" | "error" | "ready";
@@ -27,7 +28,10 @@ const STATE_LABEL = { none: "", empty: "未入力", nobill: "請求なし", ok: 
 
 /** 経理管理の入力確認（本部のみ）：12か月分、取引先ごとに請求金額の入力を一覧で確かめる */
 export default function AccountingYearPage() {
-  const vNames = useVendorNames(); // 取引先名の候補（経理管理の取引先一覧）
+  const [vNames, reloadVNames] = useVendorNames(); // 取引先名の候補（経理管理の取引先一覧）
+  /** 一覧にない名前で登録しようとしたときの、一覧の近い名前（もう一度押すと、このまま登録）と、一覧にも登録するか */
+  const [vNear, setVNear] = useState<string[] | null>(null);
+  const [toList, setToList] = useState(true);
   const [sm, setSm] = useState(4);
   const [start, setStart] = useState(() => startOf(4));
   useEffect(() => { try { const v = Number(localStorage.getItem(LS)); if (v >= 1 && v <= 12) { setSm(v); setStart(startOf(v)); } } catch { /* 初期値のまま */ } }, []);
@@ -80,7 +84,7 @@ export default function AccountingYearPage() {
   const [vf, setVf] = useState<VForm | null>(null);
   const [vErr, setVErr] = useState<Record<string, string>>({}), [vSim, setVSim] = useState<string[] | null>(null), [vBusy, setVBusy] = useState(false);
   const [vMsg, setVMsg] = useState(""), [flash, setFlash] = useState("");
-  const openAdd = () => { setVf({ store: fStore, cat: "", name: "", pm: "", from: months.includes(cur) ? cur : months[0], to: months[11] }); setVErr({}); setVSim(null); setVMsg(""); };
+  const openAdd = () => { setVNear(null); setToList(true); setVf({ store: fStore, cat: "", name: "", pm: "", from: months.includes(cur) ? cur : months[0], to: months[11] }); setVErr({}); setVSim(null); setVMsg(""); };
   const closeAdd = () => { if (vBusy) return; if (vf?.name.trim() && !window.confirm("入力した内容は破棄されます。閉じてよいですか？")) return; setVf(null); };
   const setV = (p: Partial<VForm>) => { setVf((f) => (f ? { ...f, ...p } : f)); setVSim(null); setVErr((e) => { const n = { ...e }; Object.keys(p).forEach((k) => delete n[k]); return n; }); };
   async function addVendor(confirm = false) {
@@ -92,6 +96,9 @@ export default function AccountingYearPage() {
     if (vf.cat && needsPm(vf.cat) && !vf.pm) er.pm = "支払い方法を選んでください。";
     if (vf.to < vf.from) er.to = "終了月は開始月以降を選んでください。";
     setVErr(er); if (Object.keys(er).length) return;
+    const nm = vf.name.trim();
+    // 取引先一覧にない名前で、一覧に近い名前があれば、先に知らせる（取引先一覧・日計表の登録と同じ）
+    if (!vNear && !inVendorList(nm, vNames)) { const near = nearVendors(nm, vNames); if (near.length) { setVNear(near); return; } }
     setVBusy(true);
     try {
       const r = await fetch("/api/admin/accounting/vendor", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
@@ -101,7 +108,10 @@ export default function AccountingYearPage() {
       if (j.error === "similar") { setVSim(j.names ?? []); return; }
       if (!r.ok) { setVErr(j.errors ?? { name: "登録できませんでした。もう一度お試しください。" }); return; }
       const sn = stores.find((x) => x.id === vf.store)?.name ?? "", cn = CAT_OPTS.flatMap((g) => g.cats).find((c) => c.key === vf.cat)?.name ?? "";
-      setVMsg(`${sn}の${cn}に「${vf.name.trim()}」を登録しました（${(j.added ?? []).map((m) => Number(m.slice(5)) + "月").join("・")}）。各月の日計表にも表示されます。`);
+      // 取引先一覧にない取引先は、一覧にも「情報の入力待ち」として登録する（あとで取引先一覧で詳細を入れる）
+      const listed = !inVendorList(nm, vNames) && toList && vNames ? await addPendingVendor(nm, `${sn}・${cn}（経理管理で登録）`) : false;
+      if (listed) reloadVNames();
+      setVMsg(`${sn}の${cn}に「${nm}」を登録しました（${(j.added ?? []).map((m) => Number(m.slice(5)) + "月").join("・")}）。各月の日計表にも表示されます。${listed ? "取引先一覧にも登録しました（取引先一覧で、担当者・支払い方法・振込先などを入れてください）。" : ""}`);
       setFlash(vf.store + vf.cat + j.vid);
       if (fStore && fStore !== vf.store) setFStore(vf.store);
       if (fKind && !CAT_OPTS.find((g) => g.kind === fKind)?.cats.some((c) => c.key === vf.cat)) setFKind("");
@@ -183,12 +193,14 @@ export default function AccountingYearPage() {
               <label>該当店舗<select value={vf.store} onChange={(e) => setV({ store: e.target.value })}><option value="">選んでください</option>{stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>{vErr.store && <span className="ferr">{vErr.store}</span>}</label>
               <label>分類<select value={vf.cat} onChange={(e) => setV({ cat: e.target.value, pm: needsPm(e.target.value) ? vf.pm : "" })}><option value="">選んでください</option>
                 {CAT_OPTS.map((g) => <optgroup key={g.kind} label={g.label}>{g.cats.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}</optgroup>)}</select>{vErr.cat && <span className="ferr">{vErr.cat}</span>}</label>
-              <label>取引先名（取引先一覧から選ぶ・入力も可）<input type="text" maxLength={40} autoFocus list="accy-vnames" value={vf.name} onChange={(e) => setV({ name: e.target.value })} />{vErr.name && <span className="ferr">{vErr.name}</span>}</label>
+              <label>取引先名（取引先一覧から選ぶ・入力も可）<input type="text" maxLength={40} autoFocus list="accy-vnames" value={vf.name} onChange={(e) => { setV({ name: e.target.value }); setVNear(null); }} />{vErr.name && <span className="ferr">{vErr.name}</span>}
+                <VendorNameHint name={vf.name} names={vNames} listId="accy-vnames" act="登録" onPick={(n) => { setV({ name: n }); setVNear(null); }} />
+                {vf.name.trim() && vNames && !inVendorList(vf.name, vNames) && <span className="vreg-to"><input type="checkbox" checked={toList} onChange={(e) => setToList(e.target.checked)} />取引先一覧にも登録する（詳細はあとで取引先一覧で入力）</span>}</label>
               {vf.cat && needsPm(vf.cat) && <label>支払い方法<select value={vf.pm} onChange={(e) => setV({ pm: e.target.value })}><option value="">選んでください</option>{PAY.map((p) => <option key={p}>{p}</option>)}</select>{vErr.pm && <span className="ferr">{vErr.pm}</span>}</label>}
               <label>開始月<select value={vf.from} onChange={(e) => setV({ from: e.target.value, ...(vf.to < e.target.value ? { to: e.target.value } : {}) })}>{months.map((m) => <option key={m} value={m}>{Number(m.slice(0, 4))}年{Number(m.slice(5))}月</option>)}</select></label>
               <label>終了月<select value={vf.to} onChange={(e) => setV({ to: e.target.value })}>{months.filter((m) => m >= vf.from).map((m) => <option key={m} value={m}>{Number(m.slice(0, 4))}年{Number(m.slice(5))}月</option>)}</select>{(vErr.to || vErr.until) && <span className="ferr">{vErr.to || vErr.until}</span>}</label>
             </div>
-            <datalist id="accy-vnames">{vNames.map((v) => <option key={v} value={v} />)}</datalist>
+            <VendorNearWarn near={vNear} act="登録して行を追加" onPick={(n) => { setV({ name: n }); setVNear(null); }} />
             <SimilarWarn what="取引先（この店舗・この期間）" names={vSim} act="登録" onGo={() => void addVendor(true)} onCancel={() => setVSim(null)} />
             <div className="tools"><button onClick={closeAdd} disabled={vBusy}>キャンセル</button><button className="primary" disabled={vBusy || !!vSim} onClick={() => void addVendor(false)}>{vBusy ? "登録中…" : "登録して行を追加"}</button></div>
             <Note>期間の各月の日計表に取引先が加わります（すでに同じ名前の取引先がある月は飛ばします）。金額は、追加した行のマスを押して入力・確認します。名前の変更・並べ替え・削除は、各店舗の日計表で行います。</Note>

@@ -2,6 +2,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { ACCT_TYPES, CLOSE_DAYS, EMPTY_VENDOR, FEE_BY, PAY_DAYS, VENDOR_FIELDS, VENDOR_LIMITS, VENDOR_PAY, VendorFields, VendorRec, type VendorUsage, bankLine, telHref, vendorKey, vendorMissing, vendorPending } from "@/lib/vendors";
 import { AlertBar } from "./NumInput";
+import { CASH_CATS } from "@/lib/accounting";
 import Loading from "./ui/Loading";
 import Note from "./ui/Note";
 import Empty from "./ui/Empty";
@@ -9,6 +10,8 @@ import Empty from "./ui/Empty";
 type Phase = "loading" | "login" | "ready" | "error";
 type Form = VendorFields;
 const EMPTY: Form = EMPTY_VENDOR;
+/** 現金経費の分類（日計表） */
+const CASH_KEYS = new Set(CASH_CATS.map((c) => c.key));
 const toForm = (v: VendorRec): Form => Object.fromEntries(VENDOR_FIELDS.map((k) => [k, v[k] ?? ""])) as Form;
 const norm = (s: string) => s.normalize("NFKC").toLowerCase();
 
@@ -97,6 +100,12 @@ export default function AccVendorsPage() {
       .catch(() => {});
   }, [phase, list]);
   const usesOf = (name: string) => usage?.byKey[vendorKey(name)] ?? [];
+  /** 日計表で現金経費（食材（現金）・ドリンク（現金）など）にだけ登録のある取引先（直近3か月）。表示・非表示を切り替えられる */
+  const isCash = (name: string) => { const u = usesOf(name); return u.length > 0 && u.every((x) => CASH_KEYS.has(x.cat)); };
+  const CASH_PREF = "nikkei-hyo-next-v1:vendors-show-cash";
+  const [showCash, setShowCash] = useState(true);
+  useEffect(() => { try { if (localStorage.getItem(CASH_PREF) === "0") setShowCash(false); } catch { /* 使えなければいつも表示 */ } }, []);
+  const toggleCash = (on: boolean) => { setShowCash(on); try { localStorage.setItem(CASH_PREF, on ? "1" : "0"); } catch { /* 覚えられなくても切り替えはできる */ } };
 
   const send = (url: string, method: string, body?: unknown) =>
     fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -159,11 +168,13 @@ export default function AccVendorsPage() {
   /** 日計表から自動で追加して、まだ情報を入れていない取引先だけを出す */
   const [onlyPend, setOnlyPend] = useState(false);
   const pendN = list.filter(vendorPending).length;
+  const cashN = usage ? list.filter((v) => isCash(v.name)).length : 0;
   const view = useMemo(() => {
     const qq = norm(q.trim());
     const qd = qq.replace(/[^0-9]/g, "");
-    return list.filter((v) => !onlyPend || vendorPending(v)).filter((v) => !qq || norm(`${v.name} ${v.contact} ${v.email} ${v.payMethod} ${bankLine(v)} ${v.invoiceNo} ${v.note}`).includes(qq) || (qd.length >= 2 && `${v.phone} ${v.contactPhone}`.replace(/[^0-9 ]/g, "").split(" ").some((x) => x.includes(qd))));
-  }, [list, q, onlyPend]);
+    return list.filter((v) => !onlyPend || vendorPending(v)).filter((v) => showCash || !isCash(v.name)).filter((v) => !qq || norm(`${v.name} ${v.contact} ${v.email} ${v.payMethod} ${bankLine(v)} ${v.invoiceNo} ${v.note}`).includes(qq) || (qd.length >= 2 && `${v.phone} ${v.contactPhone}`.replace(/[^0-9 ]/g, "").split(" ").some((x) => x.includes(qd))));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list, q, onlyPend, showCash, usage]);
 
   const head = <div className="top"><h1>取引先一覧</h1><div className="topbtns"><a className="btnlink" href="/admin/accounting">← 経理管理へ</a><a className="btnlink" href="/">本部（全体管理）へ</a></div></div>;
   if (phase === "loading") return <main>{head}<Loading /></main>;
@@ -180,8 +191,9 @@ export default function AccVendorsPage() {
         {list.length === 0 ? <Empty icon="list" title="取引先がまだ登録されていません">「＋ 取引先を追加」から登録してください。</Empty> : <>
           <div className="acc-bar">
             <label className="inline">検索<input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="取引先名・担当者・電話番号・銀行・備考" /></label>
+            {usage && cashN > 0 && <label className="inline chk" title="日計表で現金経費（食材（現金）など）にだけ登録のある取引先（直近3か月）"><input type="checkbox" checked={showCash} onChange={(e) => toggleCash(e.target.checked)} />日計表の現金の取引先を表示（{cashN}件）</label>}
             {pendN > 0 && <label className="inline chk"><input type="checkbox" checked={onlyPend} onChange={(e) => setOnlyPend(e.target.checked)} />情報の入力待ちだけ（{pendN}件）</label>}
-            <span className="sub">{q || onlyPend ? `${view.length}件（全 ${list.length}件）` : `${list.length}件`}</span>
+            <span className="sub">{q || onlyPend || (!showCash && cashN) ? `${view.length}件（全 ${list.length}件）` : `${list.length}件`}</span>
           </div>
           <div className="wrap">
             <table className="dtable vd-table">
@@ -195,7 +207,7 @@ export default function AccVendorsPage() {
                   </td></tr>
                 ) : (<Fragment key={v.id}>
                   <tr className={vendorPending(v) ? "vd-pend" : ""}>
-                    <td className="vd-name">{v.name}{vendorPending(v) && <span className="vd-auto" title={`日計表（${v.auto!.src}）から自動で追加。経理担当者の情報の入力待ちです${vendorMissing(v).length ? `（未入力：${vendorMissing(v).join("・")}）` : ""}`}>自動追加・入力待ち</span>}
+                    <td className="vd-name">{v.name}{vendorPending(v) && <span className="vd-auto" title={`日計表（${v.auto!.src}）から自動で追加。経理担当者の情報の入力待ちです${vendorMissing(v).length ? `（未入力：${vendorMissing(v).join("・")}）` : ""}`}>自動追加・入力待ち</span>}{isCash(v.name) && <span className="vd-cash" title="日計表で現金経費にだけ登録のある取引先（直近3か月）">現金</span>}
                       {usage && (usesOf(v.name).length ? <button type="button" className="vd-usebtn" aria-expanded={!!useOpen[v.id]} onClick={() => setUseOpen((o) => ({ ...o, [v.id]: !o[v.id] }))}>日計表 {usesOf(v.name).length}件 {useOpen[v.id] ? "▾" : "▸"}</button>
                         : <span className="vd-nouse">日計表での登録なし（直近3か月）</span>)}</td>
                     <td className="vd-cell">

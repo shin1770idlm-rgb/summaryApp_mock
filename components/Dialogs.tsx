@@ -5,7 +5,7 @@ import type { EmpRef } from "@/lib/company";
 import { removeMember } from "@/lib/shift";
 import { Brk, CATS, CAT_KEYS, CLASSES, CLS_CATS, PAY, PM_CATS, State, breakTotal, encodeBreaks, hashPw, parseBreaks, setWageFrom, wageAt } from "@/lib/logic";
 import { findSimilar } from "@/lib/dupcheck";
-import { vendorKey } from "@/lib/vendors";
+import { VendorNameHint, VendorNearWarn, inVendorList, nearVendors } from "./VendorNameField";
 
 type Update = (fn: (d: State) => void) => void;
 
@@ -58,13 +58,9 @@ export function VendorDialog({ S, cat, id, update, onClose, storeId }: { S: Stat
     if (!n) return;
     if (withPm && !pm) { setWarn("支払い方法を選択してください。"); return; }
     // 取引先一覧にない名前なら、一覧の近い名前を知らせる（もう一度押せば、このまま追加できる）
-    if (reg && !reg.some((x) => vendorKey(x) === vendorKey(n)) && !regArmed) {
-      const near = findSimilar(n, reg, (x) => x);
-      if (near.length) {
-        setRegArmed(true); setRegSim(near.slice(0, 5));
-        setWarn(`取引先一覧に近い名前の取引先があります。同じ取引先なら、下のボタンで一覧の名前を使ってください。別の取引先なら、もう一度「${act}」を押すと、一覧にない取引先として${act}します。`);
-        return;
-      }
+    if (!regArmed && !inVendorList(n, reg)) {
+      const near = nearVendors(n, reg);
+      if (near.length) { setRegArmed(true); setRegSim(near); return; }
     }
     // 似た名称は、この月のすべての分類の取引先から探す（ほかの分類のものは分類名を添える）
     const all = CAT_KEYS.flatMap((c) => (S.data[S.month].vends[c] ?? []).filter((v) => !(c === cat && v.id === id)).map((v) => ({ c, n: v.n })));
@@ -97,13 +93,7 @@ export function VendorDialog({ S, cat, id, update, onClose, storeId }: { S: Stat
       <input type="text" placeholder="取引先名" maxLength={30} autoFocus value={name}
         list="vd-reg" onChange={(e) => { setName(e.target.value); setArmed(false); setRegArmed(false); setWarn(""); setRegSim([]); }}
         onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && save()} />
-      {reg && <datalist id="vd-reg">{reg.map((x) => <option key={x} value={x} />)}</datalist>}
-      {reg && name.trim() && (() => {
-        const t = name.trim(), same = reg.find((x) => vendorKey(x) === vendorKey(t));
-        if (same === t) return <div className="vreg ok">✓ 取引先一覧にあります</div>;
-        if (same) return <div className="vreg">取引先一覧では「{same}」です。<button type="button" className="linkbtn" onClick={() => { setName(same); setArmed(false); setRegArmed(false); setWarn(""); setRegSim([]); }}>「{same}」にそろえる</button></div>;
-        return <div className="vreg new">取引先一覧にない取引先です（このまま{act}できます。本部の経理担当者が取引先一覧に登録します）</div>;
-      })()}
+      <VendorNameHint name={name} names={reg} listId="vd-reg" act={act} newNote="本部の経理担当者が取引先一覧に登録します" onPick={(x) => { setName(x); setArmed(false); setRegArmed(false); setWarn(""); setRegSim([]); }} />
       {!reg && storeId && <div className="vreg">取引先一覧を読み込んでいます…（このまま入力できます）</div>}
       {withPm && (
         <label>支払い方法
@@ -122,7 +112,7 @@ export function VendorDialog({ S, cat, id, update, onClose, storeId }: { S: Stat
         </label>
       )}
       <Warn text={warn} />
-      {regSim.length > 0 && <div className="vreg-pick">{regSim.map((x) => <button key={x} type="button" onClick={() => { setName(x); setArmed(false); setRegArmed(false); setWarn(""); setRegSim([]); }}>「{x}」を使う</button>)}</div>}
+      <VendorNearWarn near={regSim} act={act} onPick={(x) => { setName(x); setArmed(false); setRegArmed(false); setWarn(""); setRegSim([]); }} />
       <div className="dr">
         {cur && <button style={{ marginRight: "auto" }} onClick={remove}>{delArmed ? "本当に削除" : "削除"}</button>}
         <button onClick={onClose}>キャンセル</button>

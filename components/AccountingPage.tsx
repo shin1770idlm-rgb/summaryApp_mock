@@ -6,7 +6,8 @@ import { type AccRow, type CashRow, type CreditRow, ACC_CATS, PAY, cashDiff, cas
 import { AmountInput, Diff, ERR, rk, thisMonth, useAccounting, yen } from "./AccParts";
 import Loading from "./ui/Loading";
 import Note from "./ui/Note";
-import { useVendorNames } from "@/lib/useVendorNames";
+import { addPendingVendor, useVendorNames } from "@/lib/useVendorNames";
+import { VendorNameHint, VendorNearWarn, inVendorList, nearVendors } from "./VendorNameField";
 
 type Kind = "monthly" | "credit" | "cash";
 const KIND_LABEL: Record<Kind, string> = { monthly: "月次の経費", credit: "掛け払い", cash: "現金経費" };
@@ -23,7 +24,10 @@ const ik = (x: Item) => x.kind + "|" + rk(x.r);
  * 「入力済みも表示」で、消えた行も出して直せる
  */
 export default function AccountingPage({ initialMonth, initialKind, initialShow }: { initialMonth?: string; initialKind?: string; initialShow?: string }) {
-  const vNames = useVendorNames(); // 取引先名の候補（経理管理の取引先一覧）
+  const [vNames, reloadVNames] = useVendorNames(); // 取引先名の候補（経理管理の取引先一覧）
+  /** 一覧にない名前で登録しようとしたときの、一覧の近い名前（もう一度押すと、このまま登録）と、一覧にも登録するか */
+  const [vNear, setVNear] = useState<string[] | null>(null);
+  const [toList, setToList] = useState(true);
   const [month, setMonth] = useState(() => (initialMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(initialMonth) ? initialMonth : thisMonth()));
   const { phase, setPhase, stores, rows, credit, cash, msg, setMsg, load, save, saveState } = useAccounting(month);
   const [fStore, setFStore] = useState(""), [fKind, setFKind] = useState<"" | Kind>(() => (initialKind === "monthly" || initialKind === "credit" || initialKind === "cash" ? initialKind : "")), [q, setQ] = useState("");
@@ -68,6 +72,9 @@ export default function AccountingPage({ initialMonth, initialKind, initialShow 
 
   async function addVendor(confirm = false) {
     if (busy) return;
+    const nm = form.name.trim();
+    // 取引先一覧にない名前で、一覧に近い名前があれば、先に知らせる（取引先一覧・日計表の登録と同じ）
+    if (nm && !vNear && !inVendorList(nm, vNames)) { const near = nearVendors(nm, vNames); if (near.length) { setVNear(near); return; } }
     setBusy(true); setErrs({}); setMsg(null);
     try {
       const res = await fetch("/api/admin/accounting/vendor", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
@@ -76,10 +83,13 @@ export default function AccountingPage({ initialMonth, initialKind, initialShow 
       const j = (await res.json().catch(() => ({}))) as { error?: string; errors?: Record<string, string>; names?: string[] };
       if (j.error === "similar") { setSimilarNames(j.names ?? []); return; }
       if (!res.ok) { setErrs(j.errors ?? {}); if (!j.errors) setMsg({ t: ERR[j.error ?? ""] ?? "登録できませんでした。", bad: true }); return; }
-      const sn = stores.find((s) => s.id === form.store)?.name ?? "";
-      setMsg({ t: `${sn}の${ACC_CATS.find((c) => c.key === form.cat)?.name}に「${form.name.trim()}」を登録しました。日計表の「月次の経費（月額）」にも表示されます。` });
+      const sn = stores.find((s) => s.id === form.store)?.name ?? "", cn = ACC_CATS.find((c) => c.key === form.cat)?.name ?? "";
+      // 取引先一覧にない取引先は、一覧にも「情報の入力待ち」として登録する（あとで取引先一覧で詳細を入れる）
+      const listed = !inVendorList(nm, vNames) && toList && vNames ? await addPendingVendor(nm, `${sn}・${y}年${+mo}月・${cn}（経理管理で登録）`) : false;
+      if (listed) reloadVNames();
+      setMsg({ t: `${sn}の${cn}に「${nm}」を登録しました。日計表の「月次の経費（月額）」にも表示されます。${listed ? "取引先一覧にも登録しました（取引先一覧で、担当者・支払い方法・振込先などを入れてください）。" : ""}` });
       setSimilarNames(null);
-      setForm({ ...form, name: "", amount: "" });
+      setForm({ ...form, name: "", amount: "" }); setVNear(null);
       setVOpen(false);
       await load();
     } finally { setBusy(false); }
@@ -89,7 +99,7 @@ export default function AccountingPage({ initialMonth, initialKind, initialShow 
   const Open = ({ r }: { r: { store: string; storeName: string; cat: string; vid: number; name: string } }) => (
     <button type="button" className="acc-open" title="日計表の日ごとの金額を見ながら、入力と確認ができます" onClick={() => setCell({ store: r.store, storeName: r.storeName, cat: r.cat, vid: r.vid, name: r.name, month })}>{r.name}</button>
   );
-  const openV = () => { setVOpen(true); setErrs({}); setSimilarNames(null); setMsg(null); setForm((f) => ({ ...f, store: f.store || fStore, cat: f.cat || fCat })); };
+  const openV = () => { setVOpen(true); setErrs({}); setSimilarNames(null); setMsg(null); setVNear(null); setToList(true); setForm((f) => ({ ...f, store: f.store || fStore, cat: f.cat || fCat })); };
   const closeV = () => {
     if (busy) return;
     if ((form.name || form.amount) && !window.confirm("入力した内容は破棄されます。閉じてよいですか？")) return;
@@ -198,11 +208,13 @@ export default function AccountingPage({ initialMonth, initialKind, initialShow 
             <div className="emp-form">
               <label>該当店舗<select value={form.store} onChange={(e) => { setForm({ ...form, store: e.target.value }); setSimilarNames(null); }}><option value="">選んでください</option>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>{errs.store && <span className="ferr">{errs.store}</span>}</label>
               <label>分類<select value={form.cat} onChange={(e) => { setForm({ ...form, cat: e.target.value }); setSimilarNames(null); }}><option value="">選んでください</option>{ACC_CATS.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}</select>{errs.cat && <span className="ferr">{errs.cat}</span>}</label>
-              <label>取引先名（取引先一覧から選ぶ・入力も可）<input type="text" maxLength={40} autoFocus list="acc-vnames" value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); setSimilarNames(null); }} />{errs.name && <span className="ferr">{errs.name}</span>}</label>
+              <label>取引先名（取引先一覧から選ぶ・入力も可）<input type="text" maxLength={40} autoFocus list="acc-vnames" value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); setSimilarNames(null); setVNear(null); }} />{errs.name && <span className="ferr">{errs.name}</span>}
+                <VendorNameHint name={form.name} names={vNames} listId="acc-vnames" act="登録" onPick={(n) => { setForm({ ...form, name: n }); setVNear(null); setSimilarNames(null); }} />
+                {form.name.trim() && vNames && !inVendorList(form.name, vNames) && <span className="vreg-to"><input type="checkbox" checked={toList} onChange={(e) => setToList(e.target.checked)} />取引先一覧にも登録する（詳細はあとで取引先一覧で入力）</span>}</label>
               {(!form.cat || needsPm(form.cat)) && <label>支払い方法<select value={form.pm} onChange={(e) => setForm({ ...form, pm: e.target.value })}><option value="">選んでください</option>{PAY.map((p) => <option key={p}>{p}</option>)}</select>{errs.pm && <span className="ferr">{errs.pm}</span>}</label>}
               <label>請求金額（任意・円）<input type="text" inputMode="numeric" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="あとで入力できます" />{errs.amount && <span className="ferr">{errs.amount}</span>}</label>
             </div>
-            <datalist id="acc-vnames">{vNames.map((v) => <option key={v} value={v} />)}</datalist>
+            <VendorNearWarn near={vNear} act="登録して日計表に反映" onPick={(n) => { setForm({ ...form, name: n }); setVNear(null); setSimilarNames(null); }} />
             <SimilarWarn what="取引先（この店舗・この月）" names={similarNames} act="登録" onGo={() => void addVendor(true)} onCancel={() => setSimilarNames(null)} />
             {msg?.bad && <div className="warn">{msg.t}</div>}
             <div className="tools"><button onClick={closeV} disabled={busy}>キャンセル</button><button className="primary" disabled={busy || !!similarNames} onClick={() => addVendor(false)}>登録して日計表に反映</button></div>
