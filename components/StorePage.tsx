@@ -169,6 +169,8 @@ function TodoPanel({ id }: { id: string }) {
   const [items, setItems] = useState<TodoItem[] | null>(null);
   const [today, setToday] = useState("");
   const [err, setErr] = useState(false);
+  /** 中身を出すか（本部の要対応と同じく、最初は隠して件数とボタンだけを出す） */
+  const [shown, setShown] = useState(false);
   useEffect(() => {
     let alive = true;
     const ck = `${id}:todo`; // 店舗のログアウトで消える控え
@@ -185,9 +187,20 @@ function TodoPanel({ id }: { id: string }) {
   }, [id]);
   if (err && !items) return null; // 読み込めないときは出さない（メニューはそのまま使える）
   const [, mo, d] = today.split("-");
+  const lv = (l: TodoItem["level"]) => (items ?? []).filter((t) => t.level === l).length;
+  const toggle = <button type="button" className="hqt-toggle" aria-expanded={shown} onClick={() => setShown((x) => !x)}>{shown ? "やることを隠す ▴" : "やることを表示 ▾"}</button>;
+  if (!shown) return (
+    <section className="todo todo-closed" aria-label="今日やること">
+      <h2>今日やること{today && <small>{+mo}月{+d}日</small>}
+        {items === null ? <span className="hqt-cnt sub">確認しています…</span>
+          : items.length === 0 ? <span className="hqt-cnt ok">✓ なし</span>
+          : <span className="hqt-cnt">{(Object.keys(LEVEL_LABEL) as TodoItem["level"][]).map((l) => lv(l) > 0 && <span key={l} className={"todo-lv lv-" + l}>{LEVEL_LABEL[l]} {lv(l)}件</span>)}</span>}
+        {toggle}</h2>
+    </section>
+  );
   return (
     <section className="todo" aria-label="今日やること">
-      <h2>今日やること{today && <small>{+mo}月{+d}日</small>}{items && items.length > 0 && <span className="todo-n">あと {items.length}件</span>}</h2>
+      <h2>今日やること{today && <small>{+mo}月{+d}日</small>}{items && items.length > 0 && <span className="todo-n">あと {items.length}件</span>}{toggle}</h2>
       {items === null ? <Loading rows={3} label="確認しています…" />
         : items.length === 0 ? <p className="todo-done">✓ いまやることはありません。おつかれさまです。</p>
         : <ul className="todo-list">{items.map((t) => (

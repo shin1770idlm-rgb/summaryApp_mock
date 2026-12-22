@@ -2377,3 +2377,7 @@ tbody tr:hover>td:first-child{background-color:color-mix(in srgb,var(--acc) 4%,v
 .vreg-to{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:400;margin-top:4px;color:var(--ink)}
 .vreg-to input{width:auto;margin:0}
 .vd-cash{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;font-size:10.5px;font-weight:600;line-height:1.7;background:color-mix(in srgb,var(--ok) 14%,var(--card));color:var(--t-green,#15803d);vertical-align:1px}
+/* 店舗の「今日やること」：最初は隠して、件数とボタンだけを出す（本部の要対応と同じ） */
+.todo h2{align-items:center;flex-wrap:wrap}
+.todo.todo-closed h2{margin-bottom:0}
+.todo h2 .hqt-toggle{margin-left:auto}
