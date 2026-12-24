@@ -1,5 +1,5 @@
 import { applyExt } from "@/lib/company";
-import { State, calc, ensureMonth, initialState, wageAt } from "@/lib/logic";
+import { State, calc, ensureMonth, initialState, ptStepOf, wageAt } from "@/lib/logic";
 import { yearMonths } from "@/lib/accounting";
 import { PT_CHK_KEY, type PtChk, type PtData, type PtRow, type PtStore } from "@/lib/parttime";
 import { auditReq } from "@/lib/server/audit";
@@ -17,7 +17,7 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /**
  * アルバイト給与の年間一覧（本部のみ）：?start=YYYY-MM から12か月、店舗ごと・アルバイトごとの各月の給与と年間合計。
- * 給与は日計表の「アルバイト勤怠」から、日計表のアルバイト人件費と同じ計算（0.5時間刻み・22時以降1.25倍・休憩を引く）で出す。
+ * 給与は日計表の「アルバイト勤怠」から、日計表のアルバイト人件費と同じ計算（店舗ごとに決めた分ごとに時給を加算・22時以降1.25倍・休憩を引く）で出す。
  * アルバイトは店舗の設定のアルバイト（今の一覧）。時給は今の時給で計算する（日計表と同じ）
  */
 export async function GET(req: Request) {
@@ -66,7 +66,7 @@ export async function GET(req: Request) {
       });
       rows.forEach((r) => { r.hours = Math.round(r.hours * 100) / 100; r.night = Math.round(r.night * 100) / 100; });
       const monthTotal = months.map((_, mi) => rows.reduce((q, r) => q + (r.cells[mi]?.pay ?? 0), 0));
-      return { id: s.id, name: s.name, hidden: !!s.hidden, rows, monthTotal, total: monthTotal.reduce((a, b) => a + b, 0), months: has };
+      return { id: s.id, name: s.name, hidden: !!s.hidden, rows, monthTotal, total: monthTotal.reduce((a, b) => a + b, 0), months: has, step: ptStepOf(base) };
     });
     await auditReq(req, "アルバイト給与（年間）を閲覧", `${months[0]}〜${months[11]}`);
     const data: PtData = { start, months, stores: out, total: out.reduce((q, s) => q + s.total, 0) };

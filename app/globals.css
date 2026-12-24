@@ -1401,7 +1401,7 @@ main.full{max-width:none}
 .dt-toggle{margin-left:auto;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--inp);color:var(--ink);font-size:13px;cursor:pointer}
 .dt-days{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
 .dt-days select{flex:1;min-width:0;max-width:220px;height:40px;font-size:16px;font-weight:700;padding:4px 8px;border-radius:8px}
-.dt-step{width:44px;height:40px;flex:0 0 auto;border:1px solid var(--line);border-radius:8px;background:var(--inp);color:var(--ink);font-size:15px;cursor:pointer}
+.dt-step,th .dt-step,td .dt-step{display:block!important;width:auto!important;height:auto!important;border:0!important;background:none!important;padding:0!important;margin:1px 0 0!important;font-size:10px!important;font-weight:400!important;color:var(--mute)!important;line-height:1.2!important;white-space:nowrap!important;box-shadow:none!important;border-radius:0!important}
 .dt-step:disabled{opacity:.35;cursor:default}
 /* 1日ずつの表示：選んだ日だけを幅いっぱいに出す。表の中の縦スクロールをなくし、ページだけをスクロールする */
 .tblbox.oneday .dt-mode{position:sticky;top:0;z-index:8;margin:-4px -4px 8px;padding:6px 4px;background:var(--card);border-bottom:1px solid var(--line)}
@@ -2400,7 +2400,7 @@ tbody tr:hover>td:first-child{background-color:color-mix(in srgb,var(--acc) 4%,v
 .swd-prev{margin-top:12px;font-size:13px}
 .swd-prev ul{margin:6px 0 0;padding-left:1.2em}
 .swd-prev li{margin:2px 0}
-.swd-prev li span{display:inline-block;min-width:15em;color:var(--mute)}
+.swd-prev li span{display:inline-block;min-width:15em;margin-right:1em;color:var(--mute)}
 /* シフト希望の提出：提出完了のメッセージ */
 .modal.sb-done{text-align:center}
 .sb-done-ic{width:56px;height:56px;margin:4px auto 8px;border-radius:50%;background:var(--ok);color:#fff;font-size:30px;font-weight:700;line-height:56px}
@@ -2434,3 +2434,51 @@ tbody tr:hover>td:first-child{background-color:color-mix(in srgb,var(--acc) 4%,v
 .sb-conf-list .tm small{font-weight:400;font-size:12px;color:var(--mute)}
 .sb-conf-list .tm.off{font-weight:400}
 .sx .modal.sb-conf .acts{justify-content:flex-end;margin-top:10px}
+/* 全店舗設定：店舗ごとのシフト提出期間 */
+.ss-sw{white-space:nowrap;font-size:12.5px}
+.ss-sw-l{display:flex;gap:6px;align-items:baseline;line-height:1.6}
+.ss-sw-l span{font-size:11px;color:var(--mute);font-weight:600}
+.ss-sw-def{font-size:11px;color:var(--mute);margin-top:2px}
+.swd-store{display:inline-block;margin-left:10px;font-size:13px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--bg);border:1px solid var(--line);vertical-align:2px}
+.swd-also{margin-top:12px;border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.swd-also summary{cursor:pointer;font-weight:600;font-size:13.5px}
+.swd-also-tools{display:flex;gap:8px;margin:8px 0 6px}
+.swd-also-tools button{margin:0;padding:4px 10px;font-size:12.5px}
+.swd-also-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 12px;max-height:180px;overflow:auto}
+.swd-also-it{display:flex;align-items:center;gap:6px;font-size:13.5px;margin:0;font-weight:400}
+.swd-also-it input{width:auto;margin:0}
+.ss-sw-u{font-weight:700;font-size:13px;margin-bottom:2px}
+.swd-units{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.swd-units button{margin:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;text-align:left;white-space:normal;height:auto}
+.swd-units button b{font-size:14px}
+.swd-units button small{font-size:11px;color:var(--mute);font-weight:400;line-height:1.35}
+.swd-units button.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--card));box-shadow:inset 0 0 0 1px var(--acc)}
+.swd-wd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 0;font-size:13px;font-weight:600}
+.swd-wd select{width:auto;margin:0;padding:6px 8px;font-weight:400}
+.swd-wd .sub{font-weight:400;margin:0}
+.swd-hint{margin:8px 0 0;font-size:12px}
+@media(max-width:560px){.swd-units{grid-template-columns:repeat(2,1fr)}}
+/* 提出画面：受付中の期間が2つ以上あるとき */
+.sb-pick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}
+.sb-pick .sub{flex-basis:100%;margin:0}
+.sb-pick button{margin:0;padding:6px 10px;font-size:13px}
+.sb-pick button.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--card));box-shadow:inset 0 0 0 1px var(--acc);font-weight:700}
+/* アルバイトの時給の計算単位 */
+.pt-h .pt-step{font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--mute)}
+.emp-modal.psd{width:min(760px,96vw);max-width:none;text-align:left}
+.psd-table td,.psd-table th{vertical-align:middle}
+.psd-nm{font-weight:600;white-space:nowrap}.psd-nm small{font-weight:400;color:var(--mute)}
+.psd-steps{flex-wrap:wrap}
+.psd-steps button{min-width:3.6em}
+.psd-ex{font-size:12.5px;color:var(--mute);white-space:nowrap}
+.dt-step,th .dt-step,td .dt-step{display:block!important;width:auto!important;height:auto!important;border:0!important;background:none!important;padding:0!important;margin:1px 0 0!important;font-size:10px!important;font-weight:400!important;color:var(--mute)!important;line-height:1.2!important;white-space:nowrap!important;box-shadow:none!important;border-radius:0!important}
+.psd-steps button.on{background:var(--acc);color:var(--on-acc,#fff)}
+/* 時刻の4桁入力（1600＝16:00） */
+input.hhmm{font-variant-numeric:tabular-nums;text-align:center}
+input.hhmm::placeholder{color:var(--mute);opacity:.6}
+input.hhmm[aria-invalid="true"]{border-color:var(--ng,#c0392b);background:color-mix(in srgb,var(--ng,#c0392b) 8%,var(--inp,var(--card)))}
+.sx .row .tf input.hhmm{text-align:center;letter-spacing:.04em}
+/* シフトのマス：開始・終了の時刻（17:30）を2行で出す */
+.sx .c[data-k="w"]{height:auto;min-height:19px;line-height:1.1;padding:2px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.sx .c .cv{display:block;font-size:11px}
+.sx .c .cv+.cv{font-size:10.5px;opacity:.9}

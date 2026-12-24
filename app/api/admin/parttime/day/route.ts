@@ -1,5 +1,5 @@
 import { applyExt } from "@/lib/company";
-import { Brk, MonthData, State, encodeBreaks, ensureMonth, initialState, mergeBreaks, parseBreaks, wageAt } from "@/lib/logic";
+import { Brk, MonthData, State, encodeBreaks, ensureMonth, initialState, mergeBreaks, parseBreaks, ptStepOf, wageAt } from "@/lib/logic";
 import { PtDay, PtDetail, partDay } from "@/lib/parttime";
 import { T_MAX, T_MIN } from "@/lib/shift";
 import { auditReq } from "@/lib/server/audit";
@@ -23,15 +23,15 @@ function detail(store: string, storeName: string, month: string, S0: State, m: M
   ensureMonth(S, month);
   const p = (S.parts ?? []).find((x) => x.id === pid);
   if (!p) return null;
-  const wage = wageAt(p, month), D = S.data[month], [y, mo] = month.split("-").map(Number), n = new Date(y, mo, 0).getDate();
+  const wage = wageAt(p, month), step = ptStepOf(S), D = S.data[month], [y, mo] = month.split("-").map(Number), n = new Date(y, mo, 0).getDate();
   const days: PtDay[] = [];
   for (let d = 1; d <= n; d++) {
     const a = D.days[d] || {}, st = num(a["p" + pid + "st"]), en = num(a["p" + pid + "en"]), br = typeof a["p" + pid + "br"] === "string" ? (a["p" + pid + "br"] as string) : "";
-    const x = st !== null && en !== null ? partDay(st, en, parseBreaks(br), wage) : { h: 0, hb: 0, rest: 0, pay: 0 };
+    const x = st !== null && en !== null ? partDay(st, en, parseBreaks(br), wage, step) : { h: 0, hb: 0, rest: 0, pay: 0 };
     days.push({ d, w: new Date(y, mo - 1, d).getDay(), closed: !!D.closed[d], st, en, br, h: x.h, hb: x.hb, rest: x.rest, pay: x.pay });
   }
   return {
-    store, storeName, month, pid, name: p.n || `アルバイト${pid}`, wage, days,
+    store, storeName, month, pid, name: p.n || `アルバイト${pid}`, wage, step, days,
     total: Math.round(days.reduce((q, x) => q + x.pay, 0)), hours: Math.round(days.reduce((q, x) => q + x.h, 0) * 100) / 100,
   };
 }

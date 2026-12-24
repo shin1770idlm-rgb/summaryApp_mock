@@ -66,6 +66,7 @@ export type State = {
   minH: number; maxOT: number; maxMOT: number; otRate: number; holPay: number; holiday: number;
   staffs: Person[]; parts: Person[]; pw: string;
   items: Item[];
+  ptStep?: number;                       // アルバイトの時給を何分ごとに加算するか（1・5・10・15・30・60。なし＝30分。本部の「アルバイト給与」で店舗ごとに決める）
   salesInput?: "day";                    // 日計表の売上（現計・信計）の入力：day＝1日合計で入力、なし＝前半・後半に分けて入力（店舗ごと・全期間）
   stockOrder?: "custom" | "keys";        // 棚卸表の並び：custom＝自由な順番（items の並びのまま。店舗の全員で共通）、keys＝条件で並べる（自由な順番を一度使ったことがある）、なし＝条件で並べる
   duties: { name: string; c: number }[]; // シフトのポジション（c は色の番号 0〜9）
@@ -295,13 +296,19 @@ export function breakSplit(L: Brk[], ws: number, we: number) {
   return { f, b };
 }
 
+/** アルバイトの時給を加算する単位（分）。店舗ごと（本部の「アルバイト給与」で決める） */
+export const PT_STEPS = [1, 5, 10, 15, 30, 60] as const;
+export const PT_STEP_DEFAULT = 30;
+export const ptStepOf = (S: { ptStep?: number }) => ((PT_STEPS as readonly number[]).includes(S.ptStep as number) ? (S.ptStep as number) : PT_STEP_DEFAULT);
+/** 時間（h）を、min 分刻みにする（min 分に満たない端数は切り捨て） */
+export const stepMin = (h: number, min: number) => (Math.floor(Math.round(h * 60) / min) * min) / 60; // 時刻は分単位で入るので、まず分に丸める（小数の誤差で1分減らないように）
 /** 0.5時間刻みにする（0.5時間に満たない端数は切り捨て） */
 export const step05 = (h: number) => Math.floor(h * 2 + 1e-9) / 2;
 
 type Ly = { rows: any[]; monthly: number }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 function core(S: State, ly: Ly | null) {
-  const [y, mo] = S.month.split("-").map(Number);
+  const [y, mo] = S.month.split("-").map(Number), ptStep = ptStepOf(S);
   const n = new Date(y, mo, 0).getDate();
   const D = S.data[S.month] ?? emptyMonth();
   const nz = (v: unknown) => v !== undefined && v !== null && v !== "";
@@ -411,9 +418,9 @@ function core(S: State, ly: Ly | null) {
       const nf = Math.max(0, f - bs.f), nb = Math.max(0, b - bs.b);
       sumP += nf + nb; sumPf += nf; sumPb += nb; sumPr += bs.f + bs.b;
       if (f + b <= 0) return;
-      // 0.5時間刻みで時給を加算する（端数は切り捨て）。後半（22時以降）は1.25倍。
+      // 店舗で決めた分（初めは30分）ごとに時給を加算する（端数は切り捨て）。後半（22時以降）は1.25倍。
       // 休憩は、22時までの休憩×通常時給＋22時以降の休憩×通常時給×1.25 を日給から引く
-      const pf = Math.max(0, step05(f) * w - bs.f * w), pb = Math.max(0, step05(b) * w * 1.25 - bs.b * w * 1.25);
+      const pf = Math.max(0, stepMin(f, ptStep) * w - bs.f * w), pb = Math.max(0, stepMin(b, ptStep) * w * 1.25 - bs.b * w * 1.25);
       r.pcs[p.id] = { f: pf, b: pb }; pt[p.id].h += nf + nb; pt[p.id].hb += nb; pt[p.id].cost += pf + pb; pc += pf + pb;
     });
     r.staff = sc; r.ab = pc; r.staffH = sumS; r.partH = sumP; r.staffHf = sumSf; r.staffHb = sumSb; r.partHf = sumPf; r.partHb = sumPb; r.staffR = sumSr; r.partR = sumPr;

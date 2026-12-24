@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { CATS, Calc, DOW, PM_CATS, State, ach, breakTotal, hn, parseBreaks, pct, targetsOf, wageAt, allowAt, yen } from "@/lib/logic";
+import { CATS, Calc, DOW, PM_CATS, State, ach, breakTotal, hn, parseBreaks, pct, ptStepOf, targetsOf, wageAt, allowAt, yen } from "@/lib/logic";
 import NumInput from "./NumInput";
+import HHMMInput from "./HHMMInput";
 import { FitText, VendorName } from "./VendorName";
 
 type Row = {
@@ -65,9 +66,12 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
   const x = (r: any, k: string) => +r.a[k] || 0; // eslint-disable-line @typescript-eslint/no-explicit-any
   const sumKey = (k: string) => c.rows.reduce((s, r) => s + (+r.a[k] || 0), 0);
 
-  const inp = (r: any, k: string, cls?: string) => ( // eslint-disable-line @typescript-eslint/no-explicit-any
-    <NumInput className={cls} mode={/^[sp]\d+(st|en)$/.test(k) ? "time" : "sum"} value={r.a[k] as number | string | undefined} onChange={(v) => setVal(r.d, k, v)} />
-  );
+  const inp = (r: any, k: string, cls?: string) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    // 勤務の開始・終了は4桁の数字（1600＝16:00）。開始を4桁打つと、同じ人・同じ日の終了へ移る
+    const tm = k.match(/^([sp]\d+)(st|en)$/);
+    if (tm) return <HHMMInput className={cls} group={`${r.d}:${tm[1]}`} label={`${r.d}日 ${tm[2] === "st" ? "開始" : "終了"}`} value={r.a[k] as number | string | undefined} onChange={(v) => setVal(r.d, k, v)} />;
+    return <NumInput className={cls} mode="sum" value={r.a[k] as number | string | undefined} onChange={(v) => setVal(r.d, k, v)} />;
+  };
   /** 前半・後半を横に並べた入力欄（pays があれば、その下に給与を出す） */
   const pair = (r: any, k1: string, k2: string, _step?: string, pays?: [number, number]) => ( // eslint-disable-line @typescript-eslint/no-explicit-any
     <>{([[k1, "前半"], [k2, "後半"]] as const).map(([k, cap], i) => (
@@ -97,6 +101,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
    * 1日合計のときは前半の欄（g1・x1）に1日の金額を入れる。前半・後半で入力した日は、2つを足した金額を出し、直すと前半の欄に入れて後半を空にする
    */
   const dayMode = S.salesInput === "day";
+  const stepTxt = ptStepOf(S) === 60 ? "1時間" : `${ptStepOf(S)}分`; // アルバイトの時給を加算する単位（本部が店舗ごとに決める）
   const dayIn = (r: any, k1: string, k2: string) => { // eslint-disable-line @typescript-eslint/no-explicit-any
     const hasB = r.a[k2] !== undefined && r.a[k2] !== "" && x(r, k2) !== 0;
     return <NumInput mode="sum" value={hasB ? x(r, k1) + x(r, k2) : (r.a[k1] as number | string | undefined)}
@@ -173,7 +178,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
           },
         ];
       }),
-      ...(showPay ? [{ label: null, l2: nm, cell: (r: any) => yen(r[key]), tot: yen(t[key]) } as Row] : []), // eslint-disable-line @typescript-eslint/no-explicit-any
+      ...(showPay ? [{ label: null, l2: kind === "pt" ? <>{nm}<small className="dt-step">時給は{stepTxt}ごと</small></> : nm, cell: (r: any) => yen(r[key]), tot: yen(t[key]) } as Row] : []), // eslint-disable-line @typescript-eslint/no-explicit-any
       // その日の全員の、前半（22時まで）と後半（22時以降）の合計勤務時間
       {
         label: null, l2: <div className="vn-txt"><FitText text={(kind === "st" ? "社員" : "アルバイト") + " 前半・後半の合計"} max={10} min={7} /></div>,
@@ -185,7 +190,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
       },
       // その日の全員の合計勤務時間（人件費率の行の上）
       // 合計勤務時間は、勤務中の休憩を除いた時間。その下に、休憩の合計を出す
-      { label: null, l2: (kind === "st" ? "社員" : "アルバイト") + "合計勤務時間", cell: (r) => `${hn(r[hk])}h`, tot: `${hn(t[hk])}h` },
+      { label: null, l2: kind === "pt" ? <>アルバイト合計勤務時間<small className="dt-step">時給は{stepTxt}ごとに計算</small></> : "社員合計勤務時間", cell: (r) => `${hn(r[hk])}h`, tot: `${hn(t[hk])}h` },
       { label: null, l2: (kind === "st" ? "社員" : "アルバイト") + "合計休憩時間", cell: (r) => `${hn(r[hr])}h`, tot: `${hn(t[hr])}h` },
       { label: null, l2: nm + "率", cell: (r) => pct(r.as ? r[key] / r.as : NaN), tot: pct(t.as ? t[key] / t.as : NaN) },
     ];

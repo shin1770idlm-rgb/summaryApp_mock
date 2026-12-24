@@ -79,13 +79,14 @@ export async function PUT(req: Request, ctx: Ctx) {
     return json({ error: "bad_request" }, 400);
   if (b.unit === "settings" && !canManage(role)) return json({ error: "forbidden" }, 403);
   let value: unknown = b.value;
-  // 売上の入力タイプ（salesInput）は本部だけが「全店舗設定」で決める。店長が設定を保存しても、保存済みの値のままにする
+  // 売上の入力タイプ（salesInput）は本部だけが「全店舗設定」で、時給の加算単位（ptStep）は本部だけが「アルバイト給与」で決める。店長が設定を保存しても、保存済みの値のままにする
   if (b.unit === "settings" && role !== "admin") {
     try {
       const curRaw = (await redis(["GET", P + "d:settings"])) as string | null;
       const cur = curRaw ? (JSON.parse(curRaw) as Record<string, unknown>) : null;
       const v = { ...(b.value as Record<string, unknown>) };
       if (cur && "salesInput" in cur) v.salesInput = cur.salesInput; else delete v.salesInput;
+      if (cur && "ptStep" in cur) v.ptStep = cur.ptStep; else delete v.ptStep; // アルバイトの時給の加算単位も本部だけが決める
       value = v;
     } catch { return json({ error: "redis_error" }, 502); }
   }

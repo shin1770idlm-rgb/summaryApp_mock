@@ -62,7 +62,7 @@ export async function deleteStore(id: string) {
   const months = (await redis(["SMEMBERS", base + "months"])) as string[];
   const units = ["settings", ...months.map((m) => "month:" + m)];
   const reqKeys = (await redis(["SMEMBERS", base + "reqkeys"])) as string[]; // シフト希望
-  const cmds: (string | number)[][] = [["DEL", storeKey(id)], ["SREM", P + "stores", id], ["DEL", base + "months"], ["DEL", base + "reqkeys"], ["DEL", base + "vault"], ["DEL", base + "vault:seq"], ["HDEL", P + "hq:storecred", id]]; // パスワード管理・ログイン情報の控えも消す
+  const cmds: (string | number)[][] = [["DEL", storeKey(id)], ["SREM", P + "stores", id], ["DEL", base + "months"], ["DEL", base + "reqkeys"], ["DEL", base + "vault"], ["DEL", base + "vault:seq"], ["DEL", base + "shiftwin"], ["HDEL", P + "hq:storecred", id]]; // パスワード管理・ログイン情報の控えも消す
   reqKeys.forEach((k) => cmds.push(["DEL", base + "req:" + k]));
   units.forEach((u) => { cmds.push(["DEL", base + "d:" + u]); cmds.push(["DEL", base + "r:" + u]); });
   await pipeline(cmds);

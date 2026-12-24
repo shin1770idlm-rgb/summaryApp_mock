@@ -1,4 +1,4 @@
-import { jstNow, openPeriod, pkey, range, iso, validShift } from "@/lib/shift";
+import { PKEY_RE, jstNow, openPeriods, pkey, range, iso, validShift } from "@/lib/shift";
 import { readShiftWin } from "@/lib/server/shiftwin";
 import { configError } from "@/lib/server/guard";
 import { json, readJson } from "@/lib/server/http";
@@ -10,7 +10,7 @@ import { dataBase, getStore } from "@/lib/server/stores";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const KEY = /^\d{4}-([1-9]|1[0-2])-[01]$/; // 期間のキー（例: 2026-12-0 = 12月前半）
+const KEY = PKEY_RE; // 期間のキー（例: 2026-12-0 = 12月前半、2026-12-w7 = 12月7日からの週）
 type Ctx = { params: Promise<{ id: string }> };
 export type Req = { at: string; days: Record<string, string> };
 
@@ -50,7 +50,7 @@ export async function GET(req: Request, ctx: Ctx) {
 export async function POST(req: Request, ctx: Ctx) {
   const g = await guard(req, ctx);
   if (g instanceof Response) return g;
-  const { P } = g;
+  const { P, id } = g;
   const b = await readJson(req);
   if (b?.mode === "mine") {
     const staffKey = typeof b.staffKey === "string" ? b.staffKey : "", key = typeof b.key === "string" ? b.key : "";
@@ -64,9 +64,10 @@ export async function POST(req: Request, ctx: Ctx) {
   const key = typeof b?.key === "string" ? b.key : "";
   const days = b?.days && typeof b.days === "object" ? (b.days as Record<string, unknown>) : null;
   if (!/^[sp]\d+$/.test(staffKey) || !KEY.test(key) || !days) return json({ error: "bad_request" }, 400);
-  const p = openPeriod(jstNow(), await readShiftWin()); // 本部の「シフト提出期間の設定」の期間
-  if (!p || key !== pkey(p.y, p.m, p.h)) return json({ error: "closed" }, 400);
-  const allowed = new Set(range(p.y, p.m, p.h).map(iso));
+  // この店舗の期間と提出期限（本部の全店舗設定で店舗ごとに決める）。受付中の期間のどれかだけ受け付ける
+  const cfg = await readShiftWin(id), p = openPeriods(jstNow(), cfg).find((q) => pkey(q.y, q.m, q.h, cfg) === key);
+  if (!p) return json({ error: "closed" }, 400);
+  const allowed = new Set(range(p.y, p.m, p.h, cfg).map(iso));
   const clean: Record<string, string> = {};
   for (const [k, v] of Object.entries(days)) {
     if (!allowed.has(k) || typeof v !== "string" || !validShift(v)) return json({ error: "bad_time" }, 400);

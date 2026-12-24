@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { COMPANY_MAX, DEFAULT_FISCAL_END, NO_COMPANY, fiscalLabel, normCompany } from "@/lib/fiscal";
 import Note from "./ui/Note";
 import Empty from "./ui/Empty";
-import ShiftWinDialog from "./ShiftWinDialog";
+import ShiftWinDialog, { sameWin, winLine } from "./ShiftWinDialog";
+import { DEFAULT_WIN, type ShiftWin, UNIT_LABEL, WD, slotNames } from "@/lib/shift";
 
 export type StoreType = "direct" | "fc";
 export type SettingsStore = { id: string; name: string; type: StoreType | ""; company?: string; fiscalEnd?: number | null };
@@ -67,7 +68,8 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
   const [coBusy, setCoBusy] = useState(false);
   const [coWarn, setCoWarn] = useState("");
   const [coSaved, setCoSaved] = useState<string | null>(null);
-  const [swOpen, setSwOpen] = useState(false); // シフト提出期間の設定ダイアログ
+  const [swEdit, setSwEdit] = useState<SettingsStore | null>(null); // シフト提出期間の設定ダイアログ（店舗ごと）
+  const [wins, setWins] = useState<Record<string, ShiftWin> | null>(null), [winErr, setWinErr] = useState(false);
   const names = useMemo(() => companyNames(stores), [stores]);
   async function saveCompany() {
     if (!coEdit || coBusy) return;
@@ -96,6 +98,16 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
         if (live) { setSales(j.stores ?? {}); setSalesErr(false); }
       } catch { if (live) setSalesErr(true); }
     })();
+    return () => { live = false; };
+  }, [storeIds]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 各店舗のシフト提出期間
+  useEffect(() => {
+    if (!stores.length) return;
+    let live = true;
+    fetch("/api/admin/shiftwin", { cache: "no-store", credentials: "same-origin" })
+      .then(async (r) => { if (r.status === 401) { onUnauthorized(); return; } if (!r.ok) throw new Error(); const j = (await r.json()) as { stores: Record<string, ShiftWin> }; if (live) { setWins(j.stores ?? {}); setWinErr(false); } })
+      .catch(() => { if (live) setWinErr(true); });
     return () => { live = false; };
   }, [storeIds]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -156,9 +168,10 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
 
   return (
     <section>
-      <div className="ss-top"><h2>全店舗設定</h2><button type="button" className="primary" onClick={() => setSwOpen(true)}>シフト提出期間の設定</button></div>
-      {swOpen && <ShiftWinDialog onClose={() => setSwOpen(false)} onUnauthorized={onUnauthorized} />}
-      <p className="sub">各店舗の運営会社・決算月、管理画面（店舗のログイン画面）と希望シフト提出ページのURL、直営店・フランチャイズの区分、日計表の売上の入力タイプです。管理画面のURLは店長・スタッフに、店長用・スタッフ用のパスワードとあわせて伝えてください。希望シフト提出のURLはスタッフに伝えます（開くと店舗のログインのあと提出画面になります）。</p>
+      <h2>全店舗設定</h2>
+      {swEdit && <ShiftWinDialog store={swEdit} stores={stores} init={wins?.[swEdit.id] ?? DEFAULT_WIN} onClose={() => setSwEdit(null)} onUnauthorized={onUnauthorized}
+        onSaved={(ids, w) => { setWins((x) => ({ ...(x ?? {}), ...Object.fromEntries(ids.map((i) => [i, w])) })); setSwEdit(null); }} />}
+      <p className="sub">各店舗の運営会社・決算月、管理画面（店舗のログイン画面）と希望シフト提出ページのURL、直営店・フランチャイズの区分、日計表の売上の入力タイプ、シフトの期間（1回に提出する日数）と提出期限です。シフトの期間と提出期限は店舗ごとに「編集」で決めます（同じ設定をほかの店舗にもまとめて使えます）。店舗のシフト表も、その日数ずつ表示します。管理画面のURLは店長・スタッフに、店長用・スタッフ用のパスワードとあわせて伝えてください。希望シフト提出のURLはスタッフに伝えます（開くと店舗のログインのあと提出画面になります）。</p>
       {stores.length === 0 ? <Empty icon="store" title="まだ店舗がありません">「店舗管理」から追加してください。</Empty> : <>
         <div className="ss-head">
           <div className="ss-filter" role="radiogroup" aria-label="区分で絞り込む">
@@ -181,7 +194,7 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
         {salesErr && <p className="warn">売上の入力タイプを読み込めませんでした。画面を開き直してください。</p>}
         <div className="wrap">
           <table className="dtable ss-table">
-            <thead><tr><th>店舗名</th><th>運営会社・決算月</th><th>店舗ID</th><th>URL（店舗管理画面・希望シフト提出）</th><th>区分</th><th>売上の入力</th><th /></tr></thead>
+            <thead><tr><th>店舗名</th><th>運営会社・決算月</th><th>店舗ID</th><th>URL（店舗管理画面・希望シフト提出）</th><th>区分</th><th>売上の入力</th><th>シフトの期間・提出期限</th><th /></tr></thead>
             <tbody>
               {list.map((s) => {
                 const t = typeOf(s), st = saving[s.id];
@@ -223,11 +236,23 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
                       )}
                       <div className={"ss-st " + (sSaving[s.id] ?? "")}>{sSaving[s.id] === "saving" ? "保存中…" : sSaving[s.id] === "saved" ? "保存しました" : sSaving[s.id] === "error" ? "保存できませんでした" : ""}</div>
                     </td>
+                    <td className="ss-sw">
+                      {!wins ? <div className="ss-unset">{winErr ? "読み込めませんでした" : "読み込み中…"}</div> : (() => {
+                        const w = wins[s.id] ?? DEFAULT_WIN;
+                        return <>
+                          <div className="ss-sw-u">{UNIT_LABEL[w.unit]}{w.unit === "week" && `（${WD[w.wd]}曜から）`}</div>
+                          {w.unit === "week" ? <div className="ss-sw-l"><span>受付</span>{winLine(w, 0)}</div>
+                            : w.e.map((_, i) => <div className="ss-sw-l" key={i}><span>{slotNames(w.unit)[i].replace(/（.*$/, "")}</span>{winLine(w, i)}</div>)}
+                          {sameWin(w, DEFAULT_WIN) && <div className="ss-sw-def">初めの設定</div>}
+                        </>;
+                      })()}
+                      <button className="ss-coedit" disabled={!wins} onClick={() => setSwEdit(s)}>編集</button>
+                    </td>
                     <td><a className="btnlink" href={`/stores/${s.id}`} target="_blank" rel="noopener noreferrer">開く</a></td>
                   </tr>
                 );
               })}
-              {!list.length && <tr><td colSpan={7} className="sub">当てはまる店舗はありません。</td></tr>}
+              {!list.length && <tr><td colSpan={8} className="sub">当てはまる店舗はありません。</td></tr>}
             </tbody>
           </table>
         </div>

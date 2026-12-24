@@ -4,7 +4,7 @@
  */
 import type { HaccpCfg, HaccpDay } from "./haccp";
 import type { MonthData } from "./logic";
-import { type ShiftWin, range, validShift, win } from "./shift";
+import { DEFAULT_WIN, type ShiftWin, openPeriods, periodOf, periodShort, pkey, range, shiftPeriod, validShift } from "./shift";
 
 /** level：late＝期限を過ぎている（赤）、today＝今日やる（黄）、info＝お知らせ（青） */
 export type TodoLevel = "late" | "today" | "info";
@@ -55,7 +55,8 @@ export type StoreTodoInput = {
   haccp: Record<string, Record<number, HaccpDay>>;  // HACCPの記録（月 → 日 → 記録）
   haccpSigned: Record<string, boolean>;             // 月 → 責任者の確認済みか
   reqCount?: number;                                // 受付中の期間に出たシフト希望の数（店長・本部）
-  shiftWin?: ShiftWin;                              // シフト希望の提出期間（全店舗設定。なければ初めの設定）
+  reqCounts?: Record<string, number>;                // 受付中の期間ごと（期間のキー → 数）。あればこちらを使う
+  shiftWin?: ShiftWin;                              // シフトの期間と提出期限（全店舗設定で店舗ごと。なければ初めの設定）
   members?: number;                                 // シフトに出す人数（店長・本部）
 };
 
@@ -128,23 +129,22 @@ export function storeTodos(o: StoreTodoInput): TodoItem[] {
     out.push({ key: "stock-prev", level: "late", page: "inventory", title: `${+pm.slice(5)}月末の棚卸が入っていません`, detail: "棚卸の画面で対象月を先月にして入れます" });
   }
 
-  /* ----- シフト ----- */
-  const now = parseYmd(today);
-  for (let k = -1; k <= 2; k++) for (let h = 0; h < 2; h++) {
-    const base = new Date(now.getFullYear(), now.getMonth() + k, 1), y = base.getFullYear(), m = base.getMonth(), [a, b] = win(y, m, h, o.shiftWin);
-    const t = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
-    if (t < a || t > b) continue;
-    const name = `${m + 1}月${h ? "後半" : "前半"}`, rest = between(t, new Date(b.getFullYear(), b.getMonth(), b.getDate(), 12));
+  /* ----- シフト（期間の日数と提出期限は店舗ごと） ----- */
+  const now = parseYmd(today), cfgW = o.shiftWin ?? DEFAULT_WIN;
+  const t = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+  for (const p of openPeriods(t, cfgW)) {
+    const b = p.b, name = periodShort(p, cfgW), rest = between(t, new Date(b.getFullYear(), b.getMonth(), b.getDate(), 12));
     const due = `${b.getMonth() + 1}/${b.getDate()}まで${rest === 0 ? "（今日まで）" : `（あと${rest}日）`}`;
-    if (o.manager) out.push({ key: "shift-req", level: "info", page: "shift", mgr: true, title: `${name}のシフト希望の受付中：${o.reqCount ?? 0}人が提出${o.members ? `／${o.members}人` : ""}`, detail: due });
+    const n = o.reqCounts ? o.reqCounts[pkey(p.y, p.m, p.h, cfgW)] ?? 0 : o.reqCount ?? 0;
+    if (o.manager) out.push({ key: "shift-req", level: "info", page: "shift", mgr: true, title: `${name}のシフト希望の受付中：${n}人が提出${o.members ? `／${o.members}人` : ""}`, detail: due });
     else out.push({ key: "shift-req", level: rest <= 2 ? "today" : "info", page: "submit", title: `${name}のシフト希望を出してください`, detail: due });
   }
   if (o.manager) {
-    const h = dd > 15 ? 1 : 0, nx = h ? { y: now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear(), m: (now.getMonth() + 1) % 12, h: 0 } : { y: now.getFullYear(), m: now.getMonth(), h: 1 };
-    const days = range(nx.y, nx.m, nx.h), first = days[0], until = between(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12), new Date(first.getFullYear(), first.getMonth(), first.getDate(), 12));
+    const nx = shiftPeriod(periodOf(now, cfgW), 1, cfgW);
+    const days = range(nx.y, nx.m, nx.h, cfgW), first = days[0], until = between(t, new Date(first.getFullYear(), first.getMonth(), first.getDate(), 12));
     const nym = `${nx.y}-${String(nx.m + 1).padStart(2, "0")}`;
     if (until <= 7 && nym in o.months && !days.some((d) => hasShift(o.months[nym], d.getDate()))) {
-      out.push({ key: "shift-make", level: until <= 3 ? "today" : "info", page: "shift", mgr: true, title: `${nx.m + 1}月${nx.h ? "後半" : "前半"}のシフトがまだありません`, detail: `${first.getMonth() + 1}/${first.getDate()}から（あと${until}日）` });
+      out.push({ key: "shift-make", level: until <= 3 ? "today" : "info", page: "shift", mgr: true, title: `${periodShort(nx, cfgW)}のシフトがまだありません`, detail: `${first.getMonth() + 1}/${first.getDate()}から（あと${until}日）` });
     }
   }
   const rank: Record<TodoLevel, number> = { late: 0, today: 1, info: 2 };

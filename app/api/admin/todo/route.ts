@@ -5,7 +5,7 @@ import { MonthData, State, calc, ensureMonth, initialState } from "@/lib/logic";
 import { storeKpi } from "@/lib/ops";
 import { HQ_PERIODS, HqItem, hqItems, jstToday, monthsBack, storeTodos, todoMonths } from "@/lib/todo";
 import { readExt } from "@/lib/server/company";
-import { readShiftWin } from "@/lib/server/shiftwin";
+import { readShiftWins } from "@/lib/server/shiftwin";
 import { readIngredients } from "@/lib/server/ingredients";
 import { dailyVendorUsage, readVendors, syncDailyVendors } from "@/lib/server/vendors";
 import { CASH_CATS } from "@/lib/accounting";
@@ -37,7 +37,6 @@ export async function GET(req: Request) {
     // 食材管理で使っているのに、業者一覧（取引先一覧）にない業者（会社全体。期間に関係なく出す）
     // 日計表に入力がある取引先は、取引先一覧に自動で追加し、経理担当者が情報を入れるまで「入力待ち」として出す
     await syncDailyVendors().catch(() => 0);
-    const shiftWin = await readShiftWin(); // シフト希望の提出期間（全店舗設定）
     const [allStores, ings, vlist] = await Promise.all([listStores(), readIngredients().catch(() => []), readVendors().catch(() => [])]);
     const vendors = unregisteredVendors(ings, vlist);
     // 取引先一覧で、情報が入っていない取引先（本部が入力する対象）：自動追加して入力待ちのもの＋必要な情報が足りないもの。
@@ -49,6 +48,7 @@ export async function GET(req: Request) {
       .map((v) => ({ id: v.id, name: v.name, src: v.auto?.src ?? "", pending: vendorPending(v), missing: vendorMissing(v) }))
       .sort((a, b) => Number(b.pending) - Number(a.pending) || a.name.localeCompare(b.name, "ja"));
     const stores = allStores.filter((s) => !s.hidden);
+    const shiftWins = await readShiftWins(stores.map((s) => s.id)); // シフト希望の提出期間（店舗ごと。本部の全店舗設定）
     if (!stores.length) return json({ today, months, stores: [], vendors, vendorInfo });
     const dm = [...months, nm]; // 日計表は期間の月と翌月（次の半月のシフト）
     const per = (id: string) => {
@@ -71,7 +71,7 @@ export async function GET(req: Request) {
         haccp[m] = days;
       });
       // 次の半月のシフト・先月の責任者の確認・今月末のHACCP（店舗の「今日やること」と同じ判定）
-      const store = storeTodos({ today, manager: true, shiftWin, months: { [pm]: data[pm] ?? null, [cm]: data[cm] ?? null, [nm]: data[nm] ?? null }, haccpCfg: cfg, haccp: { [pm]: haccp[pm] ?? {}, [cm]: haccp[cm] ?? {} }, haccpSigned: signed });
+      const store = storeTodos({ today, manager: true, shiftWin: shiftWins[s.id], months: { [pm]: data[pm] ?? null, [cm]: data[cm] ?? null, [nm]: data[nm] ?? null }, haccpCfg: cfg, haccp: { [pm]: haccp[pm] ?? {}, [cm]: haccp[cm] ?? {} }, haccpSigned: signed });
       // 終わった月の経理
       const acc = months.slice(0, -1).filter((m) => data[m]).map((m) => {
         const a = accRowsOf(s, data[m]);

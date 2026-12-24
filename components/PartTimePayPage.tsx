@@ -1,12 +1,14 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { yearMonths } from "@/lib/accounting";
-import { PtCell, PtData, PtDetail, PtStore, breaksText, chkSame, hm, parseBreaks, partDay } from "@/lib/parttime";
+import { PtCell, PtData, PtDetail, PtStore, breaksText, chkSame, parseBreaks, partDay } from "@/lib/parttime";
 import { toast } from "@/lib/toast";
-import { parseTime } from "@/lib/shift";
+import { parseTime, toHHMM } from "@/lib/shift";
+import HHMMInput from "./HHMMInput";
 import { FitText } from "./VendorName";
 import Loading from "./ui/Loading";
 import Note from "./ui/Note";
+import PtStepDialog from "./PtStepDialog";
 
 type Phase = "loading" | "login" | "error" | "ready";
 const yen = (v: number) => Math.round(v).toLocaleString("ja-JP");
@@ -14,7 +16,7 @@ const hn = (v: number) => (Math.round(v * 10) / 10).toLocaleString("ja-JP", { ma
 const LS = "nikkei:pt-year-start";
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 type Edit = { st: string; en: string; br: string };
-/** 時刻の入力（「17」「17.5」「17:30」「1730」）を時間に。空は null、読めなければ undefined */
+/** 時刻の入力（4桁の「1730」。「17」「17:30」も読む）を時間に。空は null、読めなければ undefined */
 const tm = (t: string): number | null | undefined => { const x = t.trim(); if (!x) return null; const r = parseTime(x); return r.err ? undefined : r.v; };
 /** 休憩の入力（「18:00-18:30、20-20.25」）を [開始, 終了] の一覧に。読めなければ文字（エラー） */
 function brOf(t: string): [number, number][] | string {
@@ -32,7 +34,7 @@ function brOf(t: string): [number, number][] | string {
 type Ck = "none" | "todo" | "ok" | "chg";
 const ckOf = (c: PtCell): Ck => (!c ? "none" : !c.chk ? "todo" : chkSame(c, c.chk) ? "ok" : "chg");
 const md = (t: number) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; };
-const tx = (v: number | null) => (v === null ? "" : hm(v)); // 開始月（1〜12）をこの端末に覚える
+const tx = (v: number | null) => (v === null ? "" : toHHMM(v)); // 開始・終了は4桁の数字（1730）で入力する // 開始月（1〜12）をこの端末に覚える
 /** 開始月を選んだとき、今日を含む12か月の開始の年月 */
 function startOf(startMonth: number, base = new Date()) {
   const y = base.getFullYear(), m = base.getMonth() + 1;
@@ -49,6 +51,7 @@ export default function PartTimePayPage() {
   useEffect(() => { try { const v = Number(localStorage.getItem(LS)); if (v >= 1 && v <= 12) { setSm(v); setStart(startOf(v)); } } catch { /* 初期値のまま */ } }, []);
   const [phase, setPhase] = useState<Phase>("loading");
   const [data, setData] = useState<PtData | null>(null);
+  const [stepOpen, setStepOpen] = useState(false); // 時給の計算単位（店舗ごと）のダイアログ
   const [fStore, setFStore] = useState(""), [onlyTodo, setOnlyTodo] = useState(false), [showHidden, setShowHidden] = useState(false);
   /* ----- 勤務の内訳ダイアログ（セルを押すと開く。日計表の入力値を表示・修正し、保存すると日計表にも反映） ----- */
   const [dlg, setDlg] = useState<{ store: string; month: string; pid: number } | null>(null);
@@ -79,7 +82,7 @@ export default function PartTimePayPage() {
     const days: { d: number; st: number | null; en: number | null; br: [number, number][] }[] = [];
     for (const x of ch) {
       const e = eds[x.d], st = tm(e.st), en = tm(e.en), br = brOf(e.br), lb = `${Number(det.month.slice(5))}/${x.d}`;
-      if (st === undefined || en === undefined) { setDMsg(`${lb}：時刻は「17:30」「17.5」のように入力してください。`); return; }
+      if (st === undefined || en === undefined) { setDMsg(`${lb}：時刻は4桁の数字で入力してください（例：1730＝17:30、分は00〜59）。`); return; }
       if ((st === null) !== (en === null)) { setDMsg(`${lb}：開始と終了の両方を入力してください（勤務を消すときは両方を空に）。`); return; }
       if (st !== null && en !== null && !(en > st)) { setDMsg(`${lb}：終了は開始より後にしてください（24以降は翌日：25:00＝翌1時）。`); return; }
       if (typeof br === "string") { setDMsg(`${lb}：${br}`); return; }
@@ -171,6 +174,7 @@ export default function PartTimePayPage() {
   const rowTodo = (cells: PtCell[]) => cells.some((c, i) => months[i] <= cur && c && ckOf(c) !== "ok");
 
   const head = <div className="top"><h1>アルバイト給与（店舗別・年間）</h1><div className="topbtns">
+    {phase === "ready" && data && <button type="button" className="primary" onClick={() => setStepOpen(true)} title="アルバイトの時給を何分ごとに加算するかを、店舗ごとに決めます">時給の計算単位（店舗ごと）</button>}
     <a className="btnlink" href="/admin/employees">← 社員給与へ</a><a className="btnlink" href="/">← 本部（全体管理）へ</a></div></div>;
   if (phase === "login") return <main><h1>アルバイト給与</h1><p className="sub">このページは本部だけが使えます。本部（全体管理）でログインしてください。</p><p><a className="btnlink primary" href="/">本部のログインへ</a></p></main>;
   if (phase === "error") return <main>{head}<p className="warn big">サーバーに接続できません。</p></main>;
@@ -217,6 +221,7 @@ export default function PartTimePayPage() {
           <section key={s.id} id={`pt-${s.id}`}>
             <h2 className="pt-h">{s.name}{s.hidden && <small>（非表示の店舗）</small>}
               {t.all > 0 && (t.todo ? <span className="pt-badge todo">未確認 {t.todo}件</span> : <span className="pt-badge ok">✓ すべて確認済み</span>)}
+              <span className="pt-step" title="時給を加算する単位（「時給の計算単位（店舗ごと）」で変えられます）">時給は{s.step === 60 ? "1時間" : `${s.step}分`}ごとに計算</span>
               <span className="pt-sum">年間合計 <b>{yen(s.total)}円</b></span></h2>
             {s.rows.length === 0 ? <p className="sub">この店舗にはアルバイトが登録されていません（日計表の「アルバイト勤怠」で登録します）。</p>
               : rows.length === 0 ? <p className="sub">この店舗の確認はすべて済んでいます。</p> : (
@@ -272,6 +277,7 @@ export default function PartTimePayPage() {
         <Note>各スタッフのマスには、上から給与・総勤務時間（休憩を除く）・うち深夜（22時以降）の時間が出ます。マスの下の「✓」を押すと確認済みになり、マスが緑になります（もう一度押すと外れます）。確認したあとに日計表の勤務が変わると、マスが黄色の「!」になるので、内容を見て「!」を押し直してください。月の合計の「まとめて✓」で、その月の未確認のスタッフをまとめて確認済みにできます。表の金額を押すと、その月の勤務の内訳（日計表の開始・終了・休憩）が開き、修正して保存すると日計表にも反映されます。給与は、各店舗の日計表の「アルバイト勤怠」に入力した勤務から、日計表のアルバイト人件費と同じ計算（0.5時間刻み、22時以降は時給の1.25倍、休憩の分を引く）で出した金額です（1円未満は四捨五入）。時給は各月の時給で計算します（時給を変えた月から新しい時給。マスの「時給」の行で、変わった月に↑↓が付きます。勤務の内訳から、その月以降の時給を変えられます）。アルバイトは各店舗に今登録されている人で、その月に勤務がない月は空欄です。交通費などの手当は含みません。</Note>
       </>}
 
+      {stepOpen && data && <PtStepDialog stores={data.stores} onClose={() => setStepOpen(false)} onChanged={() => void reload()} onUnauthorized={() => setPhase("login")} />}
       {dlg && (
         <div className="emp-back" onClick={closeDlg}>
           <div className="emp-modal pt-dlg" role="dialog" aria-modal="true" aria-label="勤務の内訳" onClick={(ev) => ev.stopPropagation()}>
@@ -282,7 +288,7 @@ export default function PartTimePayPage() {
                 const e = eds[x.d], st = tm(e?.st ?? ""), en = tm(e?.en ?? ""), br = brOf(e?.br ?? "");
                 if (!e || !ch.includes(x.d)) return { h: x.h, hb: x.hb ?? 0, pay: x.pay, bad: false };
                 if (st == null || en == null || !(en > st) || typeof br === "string") return { h: 0, hb: 0, pay: 0, bad: st !== null || en !== null || !!(e.br.trim()) };
-                const q = partDay(st, en, br, det.wage); return { h: q.h, hb: q.hb, pay: q.pay, bad: false };
+                const q = partDay(st, en, br, det.wage, det.step); return { h: q.h, hb: q.hb, pay: q.pay, bad: false };
               });
               const shown = det.days.filter((x, i) => allDays || x.st !== null || ch.includes(x.d) || pv[i].bad);
               const tot = pv.reduce((q, x) => q + x.pay, 0), th = pv.reduce((q, x) => q + x.h, 0), tb = pv.reduce((q, x) => q + x.hb, 0);
@@ -291,7 +297,7 @@ export default function PartTimePayPage() {
                 <div className="pt-wage"><label className="inline">{mo}月の時給<input type="number" inputMode="numeric" min={0} step={10} value={wEd} onChange={(ev) => { setWEd(ev.target.value); setDMsg(""); setDOk(""); }} onKeyDown={(ev) => { if (ev.key === "Enter") void saveWage(); }} aria-label={`${mo}月からの時給`} />円</label>
                   <button disabled={dBusy || wEd === String(det.wage)} onClick={() => void saveWage()}>{mo}月から変更</button>
                   <small className="mute">変えると、{mo}月以降（次に時給を変えた月の前まで）をこの時給で計算します。前の月は今までの時給のままです。</small></div>
-                <p className="sub">日計表の「アルバイト勤怠」の入力値です（{mo}月の時給 {yen(det.wage)}円）。修正して「保存して日計表に反映」を押すと、{det.storeName}の日計表にも反映されます。時刻は「17:30」「17.5」のどちらでも入力でき、24以降は翌日（25:00＝翌1時）。休憩は「18:00-18:30」、複数は「、」で区切ります。勤務を消すときは開始・終了を空にします。</p>
+                <p className="sub">日計表の「アルバイト勤怠」の入力値です（{mo}月の時給 {yen(det.wage)}円）。修正して「保存して日計表に反映」を押すと、{det.storeName}の日計表にも反映されます。開始・終了は4桁の数字で入力します（1730＝17:30。開始を4桁打つと終了へ移ります）。24時以降は翌日（2500＝翌1:00）。休憩は「1800-1830」（18:00-18:30 とも書けます）、複数は「、」で区切ります。勤務を消すときは開始・終了を空にします。</p>
                 <div className="acc-bar"><label className="inline chk"><input type="checkbox" checked={allDays} onChange={(ev) => setAllDays(ev.target.checked)} />勤務のない日も表示（勤務を追加するとき）</label>
                   <span className="pt-dsum">勤務 {hn(th)}h（うち深夜 {hn(tb)}h）・給与 <b>{yen(tot)}円</b>{ch.length > 0 && <small>（未保存の修正 {ch.length}日）</small>}</span></div>
                 <div className="wrap pt-dwrap"><table className="atable pt-dtable">
@@ -300,8 +306,8 @@ export default function PartTimePayPage() {
                     const i = det.days.indexOf(x), e = eds[x.d] ?? { st: "", en: "", br: "" }, set = (k: keyof Edit, v: string) => { setEds((m) => ({ ...m, [x.d]: { ...e, [k]: v } })); setDMsg(""); setDOk(""); };
                     return <tr key={x.d} className={(ch.includes(x.d) ? "chg " : "") + (x.w === 0 ? "sun" : x.w === 6 ? "sat" : "")}>
                       <td className="dt">{mo}/{x.d}（{WD[x.w]}）{x.closed && <small className="mute">休業</small>}</td>
-                      <td><input type="text" inputMode="decimal" value={e.st} onChange={(ev) => set("st", ev.target.value)} aria-label={`${mo}/${x.d} 開始`} placeholder="17:00" /></td>
-                      <td><input type="text" inputMode="decimal" value={e.en} onChange={(ev) => set("en", ev.target.value)} aria-label={`${mo}/${x.d} 終了`} placeholder="22:00" /></td>
+                      <td><HHMMInput text group={`pt${x.d}`} value={e.st} onChange={(v) => set("st", v)} label={`${mo}/${x.d} 開始`} /></td>
+                      <td><HHMMInput text group={`pt${x.d}`} value={e.en} onChange={(v) => set("en", v)} label={`${mo}/${x.d} 終了`} /></td>
                       <td><input type="text" className="br" value={e.br} onChange={(ev) => set("br", ev.target.value)} aria-label={`${mo}/${x.d} 休憩`} placeholder="なし" /></td>
                       <td className="n">{pv[i].bad ? <span className="ng">入力を確認</span> : pv[i].h ? `${hn(pv[i].h)}h` : ""}</td>
                       <td className="n">{pv[i].hb ? `${hn(pv[i].hb)}h` : ""}</td>

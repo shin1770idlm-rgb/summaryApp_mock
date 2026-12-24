@@ -1,6 +1,6 @@
 import { DEFAULT_CFG, HaccpCfg, HaccpDay } from "@/lib/haccp";
 import type { MonthData } from "@/lib/logic";
-import { jstNow, openPeriod, pkey } from "@/lib/shift";
+import { jstNow, openPeriods, pkey } from "@/lib/shift";
 import { readShiftWin } from "@/lib/server/shiftwin";
 import { jstToday, storeTodos, todoMonths } from "@/lib/todo";
 import { configError } from "@/lib/server/guard";
@@ -30,13 +30,13 @@ export async function GET(req: Request, ctx: Ctx) {
   try {
     if (!(await getStore(id))) return json({ error: "unauthorized" }, 401);
     const P = dataBase(id), today = jstToday(), months = todoMonths(today), mgr = canManage(role);
-    const shiftWin = await readShiftWin(), op = openPeriod(jstNow(), shiftWin);
+    const shiftWin = await readShiftWin(id), ops = openPeriods(jstNow(), shiftWin), opKeys = mgr ? ops.map((q) => pkey(q.y, q.m, q.h, shiftWin)) : [];
     const cmds: (string | number)[][] = [
       ...months.map((m) => ["GET", P + "d:month:" + m]),
       ["GET", P + "haccp:cfg"],
       ...months.slice(0, 2).map((m) => ["HGETALL", P + "haccp:" + m]),
       ["GET", P + "d:settings"],
-      ...(mgr && op ? [["HLEN", P + "req:" + pkey(op.y, op.m, op.h)]] : []),
+      ...opKeys.map((k) => ["HLEN", P + "req:" + k]),
     ];
     const res = await pipeline(cmds);
     const md: Record<string, MonthData | null> = {};
@@ -52,7 +52,7 @@ export async function GET(req: Request, ctx: Ctx) {
     const items = storeTodos({
       shiftWin,
       today, manager: mgr, months: md, haccpCfg: cfg, haccp, haccpSigned: signed,
-      reqCount: mgr && op ? Number(res[7] ?? 0) : undefined,
+      reqCounts: mgr ? Object.fromEntries(opKeys.map((k, i) => [k, Number(res[7 + i] ?? 0)])) : undefined,
       members: mgr ? (set?.staffs?.length ?? 0) + (set?.parts?.length ?? 0) : undefined,
     });
     return json({ today, items });
