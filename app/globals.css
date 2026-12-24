@@ -2140,7 +2140,7 @@ tbody tr:hover>td:first-child{background-color:color-mix(in srgb,var(--acc) 4%,v
 @media(max-width:640px){
   .snav.st-nav{position:fixed;left:0;right:0;bottom:0;z-index:40;margin:0;border-radius:16px 16px 0 0;border-width:1px 0 0;flex-wrap:nowrap;overflow-x:auto;gap:2px;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));box-shadow:0 -6px 18px rgba(16,24,40,.08);scrollbar-width:none;-webkit-overflow-scrolling:touch}
   .snav.st-nav::-webkit-scrollbar{display:none}
-  .st-nav a,.st-nav b{flex-direction:column;gap:2px;padding:6px 10px;font-size:11px;min-width:64px;justify-content:center;min-height:52px!important}
+  .st-nav a,.st-nav b{flex-direction:column;gap:2px;padding:6px 10px;font-size:11px;min-width:64px;flex:none;justify-content:center;min-height:52px!important}
   .st-nav .st-home::after,.st-nav .st-hq::after{display:none}
   .st-nav .role{display:none}
   main:has(> .st-nav),main:has(.st-nav){padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
@@ -2520,4 +2520,38 @@ input.hhmm[aria-invalid="true"]{border-color:var(--ng,#c0392b);background:color-
   .sx .stb-btn{height:34px;padding:0 8px;font-size:12.5px;gap:4px}
   .sx .stb-row{gap:6px}
   .sx .stb-act{gap:8px}
+}
+/* ===== レイアウトのずれの修正（全画面の確認） ===== */
+/* アルバイト給与：月の列の「まとめて✓」が列の幅を超えて隣と重なる → 列の中で折り返す */
+.pt-staff .pt-ckall{white-space:normal;height:auto;min-height:19px!important;line-height:1.2;padding:2px 3px;max-width:100%;word-break:keep-all;border-radius:6px;font-size:10.5px}
+/* 目標の編集：参考の表がスマートフォンでダイアログからはみ出す → 横にスクロール */
+.tg-refw{overflow-x:auto;margin:0 0 4px;-webkit-overflow-scrolling:touch}
+.tg-refw .tg-ref{margin-bottom:0;white-space:nowrap}
+/* 並べ替えの ▲▼：スマートフォンで指の大きさにすると縦に長く伸びる → 横に並べ、高さをそろえる */
+@media (max-width:640px),(pointer:coarse){
+  .mvs,.vn-btns .mvs{flex-direction:row;gap:3px}
+  .mvs .mv,.vn-btns .mvs .mv{min-height:30px!important;min-width:28px;font-size:11px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+  .vn-btns .pl{min-height:30px!important;min-width:30px}
+  .vn-btns{gap:4px}
+}
+/* 数字のカードがちょうど4枚のとき：3枚＋1枚にならないよう、4列（中くらいの幅は2列×2行） */
+.kpis:has(> .kpi:nth-child(4):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:1100px){.kpis:has(> .kpi:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){.kpis:has(> .kpi:nth-child(4):last-child){grid-template-columns:1fr}}
+/* 店舗トップの大きいボタン：「取引先・パスワード」が「パスワー／ド」のように語の途中で折り返さない */
+.st-tx b{word-break:keep-all;overflow-wrap:anywhere}
+/* 経理管理の一覧：画面の幅が狭いと「取引先・支払先」の列が0になり、名前が1文字ずつ縦に並ぶ → 店舗・分類を固定の幅にし、表の最小幅を広げる（横スクロール） */
+.atable.acc-all col.c-store,.atable.acc-all col.c-cat{width:112px}
+.atable.ctable.acc-all{min-width:1100px}
+/* シフト表：上の「人件費」とポジション・スタッフの追加は、幅が狭いときは縦に並べる（人件費の表が切れないように） */
+.sx-top>.fin{flex:1 1 470px}
+.nobill-sp{visibility:hidden;display:inline-block;border:1px solid transparent}
+/* シフト表の上のカード：広い画面で右に大きな空きができないよう、幅いっぱいに広げる */
+.sx-top>.fin{max-width:none}
+.sx-col{max-width:none}
+@media (max-width:640px),(pointer:coarse){
+  /* 表の中（日計表の取引先・スタッフ名の横など）は幅が狭いので、▲▼ は縦に重ねたまま、高さだけ抑える */
+  td .mvs,th .mvs,td .vn-btns .mvs,th .vn-btns .mvs{flex-direction:column;gap:2px}
+  td .mvs .mv,th .mvs .mv,td .vn-btns .mvs .mv,th .vn-btns .mvs .mv{min-height:22px!important;min-width:24px;font-size:10px}
+  td .vn-btns .pl,th .vn-btns .pl{min-height:28px!important;min-width:26px}
 }

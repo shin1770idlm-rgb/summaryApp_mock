@@ -165,14 +165,14 @@ export default function TargetPanel({ onUnauthorized }: { onUnauthorized: () => 
         <div className="emp-back" onClick={() => !busy && setEdit(null)}>
           <div className="emp-modal tg-modal" role="dialog" aria-modal="true" aria-label={`${es.name}の目標を編集`} onClick={(e) => e.stopPropagation()}>
             <h2>{es.name}：{jm(month)}の目標を編集</h2>
-            <table className="yrtable tg-ref">
+            <div className="tg-refw"><table className="yrtable tg-ref">
               <thead><tr><th className="l">参考</th><th>一昨年同月<div className="rt">{jm(shiftMonth(month, -24))}</div></th><th>昨年同月<div className="rt">{jm(ly)}</div></th><th>前月の昨年比</th><th>目安</th></tr></thead>
               <tbody>
                 {([["sales", "売上（税抜）", "円", es.ly?.sales ?? NaN, es.pm?.sales ?? NaN, es.pm?.lySales || NaN, eg.sales, es.ly2?.sales ?? NaN], ["cust", "来客", "人", es.ly?.cust ?? NaN, es.pm?.cust ?? NaN, es.pm?.lyCust || NaN, eg.cust, es.ly2?.cust ?? NaN], ["unit", "客単価（税抜）", "円", unitOf(es.ly), unitOf(es.pm), es.pm && es.pm.lyCust ? es.pm.lySales / es.pm.lyCust : NaN, eg.unit, unitOf(es.ly2)]] as const).map(([k, label, u, lyv, pmv, pmly, sg, ly2v]) => (
                   <tr key={k}><td className="nm l">{label}</td><td className="c">{Number.isFinite(ly2v) ? yen(ly2v) + u : "–"}</td><td className="c">{Number.isFinite(lyv) ? yen(lyv) + u : "–"}</td><td className="c"><Delta a={pmv} b={pmly} unit={u} /></td><td className="c">{Number.isFinite(sg) ? yen(sg) + u : "–"}</td></tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
             {eg.basis && <Note>目安：{eg.basis}</Note>}
             <div className="tg-form">
               {([["s", "売上目標（税抜）", "円", ets, es.ly?.sales ?? NaN], ["c", "来客目標", "人", etc, es.ly?.cust ?? NaN], ["u", "客単価目標（税抜）", "円", etu, unitOf(es.ly)]] as const).map(([k, label, u, v, lyv]) => (

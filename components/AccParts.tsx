@@ -51,6 +51,7 @@ export function AmountInput({ value, none, onSave, onNone, state, label = "請�
         }} />
       {!noNone && <button type="button" className={"nobill" + (none ? " on" : "")} aria-pressed={none} title={none ? "「請求なし」を取り消して、未入力に戻します" : "この月は請求がない（0円）として入力済みにします"}
         onClick={() => onNone(!none)}>{none ? "請求なし ✓" : "請求なし"}</button>}
+      {noNone && <span className="nobill nobill-sp" aria-hidden="true">請求なし</span>}{/* 「請求なし」がない行も、金額の欄の位置をほかの行とそろえる */}
       <span className={"st st-" + (state ?? "")}>{state === "saving" ? "保存中…" : state === "saved" ? "保存済み" : state === "error" ? "失敗" : ""}</span>
     </span>
   );
