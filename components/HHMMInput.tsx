@@ -1,7 +1,7 @@
 "use client";
 import { useLayoutEffect, useRef, useState } from "react";
 import { notify } from "@/lib/notify";
-import { hhmmDigits, hhmmText, parseHHMM, toHHMM } from "@/lib/shift";
+import { ceilStep, hhmmDigits, hhmmText, parseHHMM, toHHMM } from "@/lib/shift";
 
 /**
  * 時刻の4桁入力欄（日計表の勤務時間・休憩、シフトの時間で共通）。1600＝16:00、1615＝16:15、2530＝翌1:30。
@@ -13,11 +13,13 @@ import { hhmmDigits, hhmmText, parseHHMM, toHHMM } from "@/lib/shift";
  * 値の持ち方は2通り：
  * - decimal（初め）：value は時間の数（17.5）。4桁を打ったとき・欄を離れたとき・Enter のときに onChange(時間の数の文字 / 空は "") を呼ぶ。読めないときは注意を出して元に戻す
  * - text：value は入力中の数字の文字（"1730"）。打つたびに onChange(数字の文字) を呼ぶ（確かめるのは保存するとき）
+ *
+ * step（分）があれば、区切りでない時刻を繰り上げる（15分ごとなら 1718 → 1730）。4桁を打ったときと欄を離れたときに直し、onRound(元, 直した後) で知らせる（text のとき）
  */
-export default function HHMMInput({ value, onChange, text, label, className, group, onFull, onEnter, onMove, autoFocus, invalid, max }: {
+export default function HHMMInput({ value, onChange, text, label, className, group, onFull, onEnter, onMove, autoFocus, invalid, max, step, onRound }: {
   value: string | number | null | undefined; onChange: (v: string) => void; text?: boolean; label?: string; className?: string;
   group?: string; onFull?: (el: HTMLInputElement) => void; onEnter?: () => void; onMove?: (el: HTMLInputElement, dir: 1 | -1) => void;
-  autoFocus?: boolean; invalid?: boolean; max?: number;
+  autoFocus?: boolean; invalid?: boolean; max?: number; step?: number; onRound?: (from: number, to: number) => void;
 }) {
   const [focus, setFocus] = useState(false);
   const [draft, setDraft0] = useState(""); // decimal のときの入力中の数字
@@ -47,8 +49,8 @@ export default function HHMMInput({ value, onChange, text, label, className, gro
     const { text: d, bad } = hhmmDigits(raw);
     if (bad) notify(`「${[...new Set(bad)].join("")}」は入力できません。時刻は4桁の数字で入力してください（例：1600＝16:00、1615＝16:15、深夜1時は2500）。`);
     if (text) {
+      if (d.length === 4) { const r = parseHHMM(d, max); if (r.err) { onChange(d); notify(r.err); } else { onChange(rounded(d, r.v!)); next(el); } return; }
       onChange(d);
-      if (d.length === 4) { const r = parseHHMM(d, max); if (r.err) notify(r.err); else next(el); }
       return;
     }
     setDraft(d);
@@ -56,6 +58,14 @@ export default function HHMMInput({ value, onChange, text, label, className, gro
     const r = parseHHMM(d, max);
     if (r.err) { notify(r.err); return; } // 赤くして、そのまま直せるようにする（欄を離れたら元に戻す）
     commit(d); next(el);
+  };
+  /** step の区切りに繰り上げた4桁（変わらなければ入力のまま） */
+  const rounded = (d: string, v: number) => {
+    if (!step || step <= 1) return d;
+    const u = Math.min(ceilStep(v, step), max ?? 36);
+    if (Math.abs(u - v) < 1e-9) return d;
+    onRound?.(v, u);
+    return toHHMM(u);
   };
   const p = cur ? parseHHMM(cur, max) : null;
   const shown = focus ? cur : text ? (p && !p.err ? hhmmText(p.v) : cur) : hhmmText(value);
@@ -68,7 +78,13 @@ export default function HHMMInput({ value, onChange, text, label, className, gro
       ref={ref}
       onFocus={() => { setFocus(true); justFocused.current = true; if (!text) setDraft(toHHMM(value)); }}
       onMouseUp={(e) => { if (justFocused.current) { e.preventDefault(); justFocused.current = false; } }} // クリックで選んだときに、選択が外れないように
-      onBlur={() => { setFocus(false); if (!text) commit(dRef.current); }}
+      onBlur={() => {
+        setFocus(false);
+        if (!text) { commit(dRef.current); return; }
+        // 1〜3桁（16・930）は4桁に直し、区切りでない時刻は繰り上げる
+        const d = String(value ?? ""), r = d ? parseHHMM(d, max) : null;
+        if (r && !r.err) { const t = rounded(toHHMM(r.v), r.v!); if (t !== d) onChange(t); }
+      }}
       onCompositionStart={() => { composing.current = true; }}
       onCompositionEnd={(e) => { composing.current = false; take(e.currentTarget.value, e.currentTarget); }}
       onChange={(e) => { justFocused.current = false; if (composing.current || (e.nativeEvent as InputEvent).isComposing) { if (text) onChange(e.target.value); else setDraft(e.target.value); return; } take(e.target.value, e.currentTarget); }}

@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyExt } from "@/lib/company";
-import { State, calc, ensureMonth, setMonthTarget, setWageFrom, targetsOf } from "@/lib/logic";
+import { State, calc, ensureMonth, ptStepOf, setMonthTarget, setWageFrom, targetsOf } from "@/lib/logic";
 import { notify } from "@/lib/notify";
 import {
   CN, JC, PAL, Period, WD, cost, hhmmText, hrs, iso, isHoliday, members, nameFs, nh, nowPeriod, parseHHMM, pkey, shiftText, toHHMM,
@@ -14,6 +14,7 @@ import { AlertBar } from "./NumInput";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
 import TimeField from "./TimeField";
 import HHMMInput from "./HHMMInput";
+import Icon from "./Icon";
 import ShiftJpgDialog from "./ShiftJpgDialog";
 
 /** 開始・終了の入力（文字）を確かめる。ok なら数値の a・b、だめなら msg */
@@ -31,8 +32,9 @@ const hrsTxt = (h: number) => String(Math.round(h * 100) / 100);
  * 全シフト一括設定の入力欄（1つのマスに開始・終了の2つ）。4桁の数字（1600＝16:00）。
  * 4桁を打つと次の欄へ自動で移る（開始→終了→次の日の開始…）。Enter でも次の欄へ（Shift+Enter で前へ）
  */
-function GridInput({ value, label, bad, onChange, onMove }: { value: string; label: string; bad: boolean; onChange: (v: string) => void; onMove: (el: HTMLInputElement, dir: 1 | -1) => void }) {
-  return <HHMMInput text value={value} label={label} invalid={bad} onChange={onChange} onMove={onMove} onFull={(el) => onMove(el, 1)} />;
+function GridInput({ value, label, bad, onChange, onMove, step }: { value: string; label: string; bad: boolean; onChange: (v: string) => void; onMove: (el: HTMLInputElement, dir: 1 | -1) => void; step?: number }) {
+  return <HHMMInput text value={value} label={label} invalid={bad} onChange={onChange} onMove={onMove} onFull={(el) => onMove(el, 1)} step={step}
+    onRound={(a, b) => notify(`${label}：${hhmmText(a)} を ${hhmmText(b)} に繰り上げました（時給は${step}分単位で計算するため）`, "info")} />;
 }
 
 type Req = Record<string, { at: string; days: Record<string, string> }>;
@@ -141,6 +143,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
   }
 
   const [wa, wb] = win(P.y, P.m, P.h, cfg); // 提出期間（本部の全店舗設定で店舗ごとに決める）
+  const tStep = ptStepOf(S); // 時給を加算する単位（本部の「アルバイト給与」で店舗ごと）。区切りでない時刻は、この単位に繰り上げて入れる
   const md = (d: Date) => `${d.getMonth() + 1}月${d.getDate()}日`;
   const cell = (p: Member, d: Date) => S.data[ym]?.shifts?.[d.getDate()]?.[p.key] || "";
   const dutyName = (p: Member, d: Date) => S.data[ym]?.duty?.[d.getDate()]?.[p.key] || "";
@@ -473,32 +476,39 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
         </div>
       )}
 
-      <div className="bar">
-        <button disabled={!!grid} onClick={() => go(-1)}>‹ 前へ</button>
-        <div className="t">{pLabel(P, cfg)}</div>
-        <button disabled={!!grid} onClick={() => go(1)}>次へ ›</button>
-        <button disabled={!!grid} onClick={() => setP(nowPeriod(cfg))}>現在シフト</button>
-        {full && <>
-          <span className="bar-br" aria-hidden="true" />
-          <button disabled={!hN || !!grid} onClick={undo} title="直前の操作を取り消します（Ctrl+Z）">↩ 戻る</button>
-          <button disabled={!fN || !!grid} onClick={redo} title="取り消した操作をやり直します（Ctrl+Y）">進む ↪</button>
-        </>}
-        <span className="bar-br" aria-hidden="true" />
-        <button disabled={!M.length} onClick={() => setJpgOpen(true)} title="出力する日と1枚あたりの人数を決めて、シフト表を画像にします">JPG出力</button>
-        <span className="bar-br" aria-hidden="true" />
-        {full && <button className={grid ? "gon" : ""} disabled={!!grid || !M.length} onClick={startGrid} title="表のマスに開始・終了の時間を直接入力して、まとめて登録します">全シフト一括設定</button>}
-        {full && <button disabled={!!grid} onClick={() => resetFor(M, "全スタッフ")}>表示中のシフトを一括リセット</button>}
-      </div>
-
-      {full && !grid && (
-        <div className="bar">
-          <b>選択中：{selected.length}人</b>
-          <input className="num" type="number" min="0" step="10" value={bw} onChange={(e) => setBw(e.target.value)} placeholder="時給(円)" aria-label="一括で変更する時給" />
-          <button disabled={!selected.length} onClick={setWages}>選択中の時給を一括変更</button>
-          <button disabled={!selected.length} onClick={() => resetFor(selected, `選択中の${selected.length}人`)}>選択中のシフトを一括リセット</button>
-          <button disabled={!selected.length} onClick={() => reflectReq(selected)}>選択中に希望シフトを一括反映</button>
+      {/* シフト表の上の操作（2行）。1行目：期間の切り替え・戻る/進む・JPG出力。2行目（店長・本部）：全員へのまとめての操作と、選んだスタッフへの操作 */}
+      <div className={"stb" + (grid ? " gon" : "")}>
+        <div className="stb-row">
+          <div className="stb-nav" role="group" aria-label="表示する期間">
+            <button className="stb-arrow" disabled={!!grid} onClick={() => go(-1)} aria-label="前の期間" title="前の期間"><Icon name="chevL" size={18} /></button>
+            <div className="stb-period">{pLabel(P, cfg)}</div>
+            <button className="stb-arrow" disabled={!!grid} onClick={() => go(1)} aria-label="次の期間" title="次の期間"><Icon name="chevR" size={18} /></button>
+          </div>
+          <button className="stb-btn" disabled={!!grid} onClick={() => setP(nowPeriod(cfg))} title="今日を含む期間を表示します"><Icon name="today" size={17} />現在シフト</button>
+          <span className="stb-sp" />
+          {full && <div className="stb-seg" role="group" aria-label="元に戻す・やり直し">
+            <button className="stb-btn" disabled={!hN || !!grid} onClick={undo} title="直前の操作を取り消します（Ctrl+Z）"><Icon name="undo" size={17} />戻る</button>
+            <button className="stb-btn" disabled={!fN || !!grid} onClick={redo} title="取り消した操作をやり直します（Ctrl+Y）"><Icon name="redo" size={17} />進む</button>
+          </div>}
+          <button className="stb-btn" disabled={!M.length || !!grid} onClick={() => setJpgOpen(true)} title="出力する日と1枚あたりの人数を決めて、シフト表を画像にします"><Icon name="image" size={17} />JPG出力</button>
         </div>
-      )}
+        {full && (
+          <div className="stb-row stb-act">
+            <div className="stb-grp">
+              <span className="stb-lb">全員</span>
+              <button className={"stb-btn stb-main" + (grid ? " on" : "")} disabled={!!grid || !M.length} onClick={startGrid} title="表のマスに開始・終了の時間を直接入力して、まとめて登録します"><Icon name="grid" size={17} />{grid ? "一括設定中…" : "全シフト一括設定"}</button>
+              <button className="stb-btn stb-danger" disabled={!!grid || !M.length} onClick={() => resetFor(M, "全スタッフ")} title="表示中の期間の、全員のシフト（時間とポジション）を消します"><Icon name="reset" size={17} />表示中を一括リセット</button>
+            </div>
+            <div className={"stb-grp stb-sel" + (selected.length ? " has" : "")}>
+              <span className="stb-lb">選択中 <b>{selected.length}</b>人</span>
+              <label className="stb-wage"><Icon name="yen" size={15} /><input className="num" type="number" min="0" step="10" value={bw} onChange={(e) => setBw(e.target.value)} placeholder="時給" aria-label="一括で変更する時給（円）" disabled={!!grid} /></label>
+              <button className="stb-btn" disabled={!selected.length || !!grid} onClick={setWages} title="選択中のアルバイトの時給を、左の金額に変えます"><Icon name="check" size={17} />時給を変更</button>
+              <button className="stb-btn" disabled={!selected.length || !!grid} onClick={() => reflectReq(selected)} title="選択中のスタッフに、出されたシフト希望をそのまま入れます"><Icon name="inbox" size={17} />希望を反映</button>
+              <button className="stb-btn stb-danger" disabled={!selected.length || !!grid} onClick={() => resetFor(selected, `選択中の${selected.length}人`)} title="選択中のスタッフの、表示中の期間のシフトを消します"><Icon name="reset" size={17} />リセット</button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {grid && (
         <div className="gbar" role="status">
@@ -550,9 +560,9 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
                   const md = `${p.n} ${d.getMonth() + 1}月${n}日`;
                   return (
                     <td key={+d} className={"gcell" + (er ? " gerr" : "") + (off ? " goff" : "")}><div className="gin">
-                      <GridInput value={a} label={`${md} 開始`} bad={er} onChange={(v) => setG(p.key, n, 0, v)} onMove={gridMove} />
+                      <GridInput value={a} label={`${md} 開始`} bad={er} step={tStep} onChange={(v) => setG(p.key, n, 0, v)} onMove={gridMove} />
                       <i aria-hidden="true">-</i>
-                      <GridInput value={b} label={`${md} 終了`} bad={er} onChange={(v) => setG(p.key, n, 1, v)} onMove={gridMove} />
+                      <GridInput value={b} label={`${md} 終了`} bad={er} step={tStep} onChange={(v) => setG(p.key, n, 1, v)} onMove={gridMove} />
                     </div></td>
                   );
                 }) : ds.map((d) => {
@@ -634,8 +644,8 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
             <b>一括入力　{bulk.n}</b>
             <div className="sub">{periodLabel}</div>
             <div className="row tf-row">
-              <TimeField label="開始" group="bulk" value={bulk.a} autoFocus onChange={(t) => setBulk((x) => x && { ...x, a: t })} />
-              <TimeField label="終了" group="bulk" value={bulk.b} onChange={(t) => setBulk((x) => x && { ...x, b: t })} />
+              <TimeField label="開始" group="bulk" step={tStep} value={bulk.a} autoFocus onChange={(t) => setBulk((x) => x && { ...x, a: t })} />
+              <TimeField label="終了" group="bulk" step={tStep} value={bulk.b} onChange={(t) => setBulk((x) => x && { ...x, b: t })} />
             </div>
             <div className={ok ? "sub" : "warn"}>{bt.ok ? `${hhmmText(bt.a)}〜${hhmmText(bt.b)}　勤務 ${hrsTxt(bt.b - bt.a)} 時間` : bt.msg}</div>
             <div className="bk-quick">
@@ -668,8 +678,8 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
           const t = span(dlg.a, dlg.b), save = () => { if (t.ok) put(`${t.a}-${t.b}`); };
           return <>
             <div className="row tf-row">
-              <TimeField label="開始" group="dlg" value={dlg.a} autoFocus onChange={(v) => setDlg((x) => x && { ...x, a: v })} />
-              <TimeField label="終了" group="dlg" value={dlg.b} onChange={(v) => setDlg((x) => x && { ...x, b: v })} onEnter={save} />
+              <TimeField label="開始" group="dlg" step={tStep} value={dlg.a} autoFocus onChange={(v) => setDlg((x) => x && { ...x, a: v })} />
+              <TimeField label="終了" group="dlg" step={tStep} value={dlg.b} onChange={(v) => setDlg((x) => x && { ...x, b: v })} onEnter={save} />
             </div>
             <div className={t.ok ? "sub" : "warn"}>{t.ok ? `${hhmmText(t.a)}〜${hhmmText(t.b)}　勤務 ${hrsTxt(t.b - t.a)} 時間${dlg.key.startsWith("p") ? `　給与 ${yenS(cost(`${t.a}-${t.b}`, M.find((x) => x.key === dlg.key)?.w || 0))}` : ""}` : t.msg}</div>
             <div className="sub tf-note">4桁の数字で入力します（1600＝16:00、1615＝16:15）。24時以降は翌日（2500＝翌1:00）。開始を4桁打つと終了へ移ります。</div>

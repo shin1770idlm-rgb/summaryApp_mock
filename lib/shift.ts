@@ -221,6 +221,8 @@ export function parseHHMM(text: string, max = T_MAX): { v: number; err?: undefin
   if (v > max) return { err: `${max}:00 までで入力してください（日をまたぐときは 2500＝翌1:00）。` };
   return { v: Math.round(v * 10000) / 10000 };
 }
+/** 時刻を step 分の区切りに繰り上げる（15分ごとなら 17:18 → 17:30。区切りちょうどはそのまま） */
+export const ceilStep = (v: number, step: number) => (step > 1 ? (Math.ceil(Math.round(v * 60) / step) * step) / 60 : Math.round(v * 60) / 60);
 /** 時刻の表示（17.5 → "17:30"。空は ""） */
 export const hhmmText = (v: number | string | null | undefined) => { const t = toHHMM(v); return t ? `${Number(t.slice(0, 2))}:${t.slice(2)}` : ""; };
 /** シフトの値（"17.5-22"）の表示（"17:30-22:00"。休はそのまま） */
