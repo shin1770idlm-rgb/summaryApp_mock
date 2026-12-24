@@ -1,7 +1,9 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useShiftWin } from "@/lib/useShiftWin";
+import { toast } from "@/lib/toast";
 import { useStore } from "@/lib/useStore";
-import { TIMES, WD, iso, isHoliday, lab, members, openPeriod, pkey, range } from "@/lib/shift";
+import { TIMES, WD, clock, iso, isHoliday, lab, members, openPeriod, pkey, range } from "@/lib/shift";
 import StoreShell, { ROLE_LABEL, Role, canManage } from "./StoreShell";
 import Icon from "./Icon";
 import { clearCache } from "./StorePage";
@@ -19,7 +21,10 @@ export default function SubmitPage({ id }: { id: string }) {
 
 function Submit({ id, name, role }: { id: string; name: string; role: Role }) {
   const { S, status } = useStore(id, role);
-  const [cur] = useState(() => openPeriod() || null);
+  const sw = useShiftWin(id); // 提出期間（本部の「シフト提出期間の設定」）
+  const cur = useMemo(() => (sw ? openPeriod(undefined, sw) ?? null : null), [sw]);
+  /** 提出が終わったときの「提出完了」の表示 */
+  const [done, setDone] = useState<{ name: string; n: number; at: Date } | null>(null);
   const [sid, setSid] = useState("");
   const [v, setV] = useState<Record<string, { a?: string; b?: string }>>({});
   const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null);
@@ -65,7 +70,7 @@ function Submit({ id, name, role }: { id: string; name: string; role: Role }) {
       <button className="hq-logout" onClick={logout}><Icon name="logout" size={16} />ログアウト</button>
     </div>
   );
-  if (status === "loading") return <main>{nav}<Loading /></main>;
+  if (status === "loading" || !sw) return <main>{nav}<Loading /></main>;
   if (!cur) return <main className="sx">{nav}<h1>{name}　シフト希望の提出</h1><p className="sub">現在、提出できる期間はありません。</p></main>;
   const ds = range(cur.y, cur.m, cur.h);
   const nameOf = M.find((p) => p.key === sid)?.n || "";
@@ -86,8 +91,14 @@ function Submit({ id, name, role }: { id: string; name: string; role: Role }) {
     setAsk(null);
     const r = await fetch(`/api/stores/${id}/requests`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ staffKey: sid, key, days }) });
     const j = (await r.json().catch(() => ({}))) as { error?: string; message?: string };
-    if (r.ok) { try { localStorage.setItem("sid:" + id, sid); } catch { /* 無視 */ } setPrev((o) => ({ ...o, [sid]: { at: new Date().toISOString(), days } })); }
-    setMsg(r.ok ? { t: `提出しました（${Object.keys(days).length}日分）。` } : { t: j.message ?? ERR[j.error ?? ""] ?? "提出できませんでした。", bad: true });
+    if (r.ok) {
+      try { localStorage.setItem("sid:" + id, sid); } catch { /* 無視 */ }
+      const at = new Date();
+      setPrev((o) => ({ ...o, [sid]: { at: at.toISOString(), days } }));
+      setMsg({ t: `提出しました（${Object.keys(days).length}日分）。` });
+      setDone({ name: nameOf, n: Object.keys(days).length, at }); // 提出完了のメッセージを、画面の真ん中に出す
+      toast(`${nameOf}さんのシフト希望を提出しました`);
+    } else setMsg({ t: j.message ?? ERR[j.error ?? ""] ?? "提出できませんでした。", bad: true });
   };
   const opts = <><option value="">—</option>{TIMES.map((t) => <option key={t} value={t}>{lab(t)}</option>)}</>;
   const mine = prev[sid];
@@ -120,22 +131,50 @@ function Submit({ id, name, role }: { id: string; name: string; role: Role }) {
           })}
         </div>
         {msg && <div className={msg.bad ? "warn" : "okmsg"}>{msg.t}</div>}
-        <button className="primary" onClick={send}>希望を提出</button>
-        <div className="sub">出勤しない日は、開始・終了を「—」のままにしてください。</div>
+        <button className="primary" onClick={send}>提出内容を確認する</button>
+        <div className="sub">出勤しない日は、開始・終了を「—」のままにしてください。ボタンを押すと、希望シフトの一覧が出ます。確かめてから送信してください。</div>
       </section>
-      {ask && (
-        <div className="back" onClick={() => setAsk(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <b>提出前の確認</b>
-            <p className="big1"><b>{nameOf}</b> さんとして提出します。</p>
-            <p className="sub">{Object.keys(ask).length}日分の出勤希望を提出します。ご自身の名前ではない場合は、「戻る」を押して名前を選び直してください。</p>
-            <div className="acts">
-              <button className="primary" onClick={() => doSend(ask)}>私は{nameOf}です。提出する</button>
-              <button onClick={() => setAsk(null)}>戻る</button>
-            </div>
+      {done && (
+        <div className="back" onClick={() => setDone(null)}>
+          <div className="modal sb-done" role="alertdialog" aria-labelledby="sb-done-h" onClick={(e) => e.stopPropagation()}>
+            <div className="sb-done-ic" aria-hidden="true">✓</div>
+            <b id="sb-done-h" className="sb-done-h">提出が完了しました</b>
+            <p className="big1"><b>{done.name}</b> さんの {cur.y}年{cur.m + 1}月{cur.h ? "後半" : "前半"} のシフト希望</p>
+            <p className="sub">{done.n ? `${done.n}日分の出勤希望` : "出勤希望なし（全日休み）"}を、{done.at.getMonth() + 1}月{done.at.getDate()}日 {done.at.getHours()}:{String(done.at.getMinutes()).padStart(2, "0")} に受け付けました。<br />提出期限（{cur.b.getMonth() + 1}月{cur.b.getDate()}日（{WD[cur.b.getDay()]}））までは、何度でも出し直せます（最後に提出した内容が有効です）。</p>
+            <div className="acts"><button className="primary" autoFocus onClick={() => setDone(null)}>OK</button></div>
           </div>
         </div>
       )}
+      {ask && (() => {
+        const n = Object.keys(ask).length;
+        const hrs = Object.values(ask).reduce((t, x) => { const [a, b] = x.split("-"); return t + (+b - +a); }, 0);
+        return (
+          <div className="back" onClick={() => setAsk(null)}>
+            <div className="modal sb-conf" role="dialog" aria-modal="true" aria-labelledby="sb-conf-h" onClick={(e) => e.stopPropagation()}>
+              <b id="sb-conf-h" className="sb-conf-h">希望シフトの確認</b>
+              <p className="sub"><b className="ink">{nameOf}</b> さん・{cur.y}年{cur.m + 1}月{cur.h ? "後半" : "前半"}（{ds[0].getDate()}日〜{ds[ds.length - 1].getDate()}日）</p>
+              <div className="sb-conf-sum"><span>出勤希望 <b>{n}日</b></span><span>合計 <b>{hrs % 1 ? hrs.toFixed(1) : hrs}時間</b></span><span>休み <b>{ds.length - n}日</b></span></div>
+              <ul className="sb-conf-list">
+                {ds.map((d) => {
+                  const k = iso(d), w = d.getDay(), x = ask[k];
+                  const [a, b] = x ? x.split("-") : ["", ""];
+                  return (
+                    <li key={k} className={x ? "on" : "off"}>
+                      <span className={"dl " + (w === 0 || isHoliday(d) ? "sun" : w === 6 ? "sat" : "")}>{d.getMonth() + 1}/{d.getDate()}（{WD[w]}）</span>
+                      {x ? <span className="tm">{clock(+a)} 〜 {clock(+b)}<small>{+b - +a}時間</small></span> : <span className="tm off">休み</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="sub">内容を確かめてから「この内容で送信する」を押してください。直すときは「戻って直す」を押します。ご自身の名前ではない場合も、戻って名前を選び直してください。</p>
+              <div className="acts">
+                <button onClick={() => setAsk(null)}>戻って直す</button>
+                <button className="primary" autoFocus onClick={() => doSend(ask)}>この内容で送信する</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </main>
   );
 }

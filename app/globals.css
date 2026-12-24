@@ -2384,3 +2384,53 @@ tbody tr:hover>td:first-child{background-color:color-mix(in srgb,var(--acc) 4%,v
 .vd-miss{display:block;margin-top:3px;font-size:11px;font-weight:400;color:var(--t-amber,#b45309);line-height:1.4}
 .vd-table td.vd-name{white-space:normal;min-width:150px;max-width:220px}
 .vd-table td.vd-name .vd-miss{white-space:normal}
+/* 全店舗設定：シフト提出期間の設定 */
+.ss-top{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;position:relative}
+.ss-top h2{margin:0}
+.ss-top{margin-bottom:6px}
+.emp-modal.swd{width:min(640px,96vw);max-width:none;text-align:left}
+.swd-set{border:1px solid var(--line);border-radius:8px;padding:8px 12px 10px;margin:10px 0 0}
+.swd-set legend{font-weight:700;font-size:13.5px;padding:0 6px}
+.swd-row{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.swd-to{padding-bottom:8px;color:var(--mute)}
+.swd-edge{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;margin:0}
+.swd-in{display:flex;align-items:center;gap:6px;font-weight:400;font-size:14px}
+.swd-in select{width:auto;margin:0;padding:6px 8px}
+.swd-in input{width:4.5em;margin:0;padding:6px 8px;text-align:right}
+.swd-prev{margin-top:12px;font-size:13px}
+.swd-prev ul{margin:6px 0 0;padding-left:1.2em}
+.swd-prev li{margin:2px 0}
+.swd-prev li span{display:inline-block;min-width:15em;color:var(--mute)}
+/* シフト希望の提出：提出完了のメッセージ */
+.modal.sb-done{text-align:center}
+.sb-done-ic{width:56px;height:56px;margin:4px auto 8px;border-radius:50%;background:var(--ok);color:#fff;font-size:30px;font-weight:700;line-height:56px}
+.sb-done-h{display:block;font-size:19px;margin-bottom:6px}
+.modal.sb-done .acts{justify-content:center}.modal.sb-done .acts button{min-width:8em}
+.ss-top>button{position:static!important;flex:none}
+/* シフト表のJPG出力ダイアログ */
+.emp-modal.sjd{width:min(520px,96vw);max-width:none;text-align:left}
+.sjd-row{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-top:12px}
+.sjd-f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;margin:0}
+.sjd-f select{width:auto;min-width:9em;margin:0;padding:6px 8px;font-weight:400;font-size:14px}
+.sjd-to{padding-bottom:8px;color:var(--mute)}
+.sjd-all{margin:0}
+.sjd-in{display:flex;align-items:center;gap:6px;font-weight:400;font-size:14px}
+.sjd-in input{width:5em;margin:0;padding:6px 8px;text-align:right}
+.sjd-sum{margin:14px 0 0;font-size:13.5px}
+.emp-modal.sjd .tools{margin-top:16px}
+/* シフト希望の提出前の確認（希望シフトの一覧） */
+.sx .modal.sb-conf{width:min(94vw,460px);max-height:90vh;display:flex;flex-direction:column}
+.sb-conf-h{font-size:16px}
+.sb-conf .ink{color:var(--ink)}
+.sb-conf-sum{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.sb-conf-sum span{flex:1 1 0;min-width:6.5em;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12.5px;color:var(--mute);text-align:center}
+.sb-conf-sum b{display:block;font-size:16px;color:var(--ink)}
+.sb-conf-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:8px;overflow:auto;min-height:120px;flex:1 1 auto}
+.sb-conf-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 12px;border-top:1px solid var(--line);font-size:14px}
+.sb-conf-list li:first-child{border-top:0}
+.sb-conf-list li.off{color:var(--mute)}
+.sb-conf-list .dl.sun{color:var(--sun)}.sb-conf-list .dl.sat{color:var(--sat)}
+.sb-conf-list .tm{font-weight:700;font-variant-numeric:tabular-nums;display:flex;align-items:baseline;gap:8px}
+.sb-conf-list .tm small{font-weight:400;font-size:12px;color:var(--mute)}
+.sb-conf-list .tm.off{font-weight:400}
+.sx .modal.sb-conf .acts{justify-content:flex-end;margin-top:10px}

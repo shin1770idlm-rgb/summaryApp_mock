@@ -4,7 +4,7 @@
  */
 import type { HaccpCfg, HaccpDay } from "./haccp";
 import type { MonthData } from "./logic";
-import { range, validShift, win } from "./shift";
+import { type ShiftWin, range, validShift, win } from "./shift";
 
 /** level：late＝期限を過ぎている（赤）、today＝今日やる（黄）、info＝お知らせ（青） */
 export type TodoLevel = "late" | "today" | "info";
@@ -55,6 +55,7 @@ export type StoreTodoInput = {
   haccp: Record<string, Record<number, HaccpDay>>;  // HACCPの記録（月 → 日 → 記録）
   haccpSigned: Record<string, boolean>;             // 月 → 責任者の確認済みか
   reqCount?: number;                                // 受付中の期間に出たシフト希望の数（店長・本部）
+  shiftWin?: ShiftWin;                              // シフト希望の提出期間（全店舗設定。なければ初めの設定）
   members?: number;                                 // シフトに出す人数（店長・本部）
 };
 
@@ -130,7 +131,7 @@ export function storeTodos(o: StoreTodoInput): TodoItem[] {
   /* ----- シフト ----- */
   const now = parseYmd(today);
   for (let k = -1; k <= 2; k++) for (let h = 0; h < 2; h++) {
-    const base = new Date(now.getFullYear(), now.getMonth() + k, 1), y = base.getFullYear(), m = base.getMonth(), [a, b] = win(y, m, h);
+    const base = new Date(now.getFullYear(), now.getMonth() + k, 1), y = base.getFullYear(), m = base.getMonth(), [a, b] = win(y, m, h, o.shiftWin);
     const t = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
     if (t < a || t > b) continue;
     const name = `${m + 1}月${h ? "後半" : "前半"}`, rest = between(t, new Date(b.getFullYear(), b.getMonth(), b.getDate(), 12));

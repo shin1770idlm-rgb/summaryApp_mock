@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { COMPANY_MAX, DEFAULT_FISCAL_END, NO_COMPANY, fiscalLabel, normCompany } from "@/lib/fiscal";
 import Note from "./ui/Note";
 import Empty from "./ui/Empty";
+import ShiftWinDialog from "./ShiftWinDialog";
 
 export type StoreType = "direct" | "fc";
 export type SettingsStore = { id: string; name: string; type: StoreType | ""; company?: string; fiscalEnd?: number | null };
@@ -66,6 +67,7 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
   const [coBusy, setCoBusy] = useState(false);
   const [coWarn, setCoWarn] = useState("");
   const [coSaved, setCoSaved] = useState<string | null>(null);
+  const [swOpen, setSwOpen] = useState(false); // シフト提出期間の設定ダイアログ
   const names = useMemo(() => companyNames(stores), [stores]);
   async function saveCompany() {
     if (!coEdit || coBusy) return;
@@ -154,7 +156,8 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
 
   return (
     <section>
-      <h2>全店舗設定</h2>
+      <div className="ss-top"><h2>全店舗設定</h2><button type="button" className="primary" onClick={() => setSwOpen(true)}>シフト提出期間の設定</button></div>
+      {swOpen && <ShiftWinDialog onClose={() => setSwOpen(false)} onUnauthorized={onUnauthorized} />}
       <p className="sub">各店舗の運営会社・決算月、管理画面（店舗のログイン画面）と希望シフト提出ページのURL、直営店・フランチャイズの区分、日計表の売上の入力タイプです。管理画面のURLは店長・スタッフに、店長用・スタッフ用のパスワードとあわせて伝えてください。希望シフト提出のURLはスタッフに伝えます（開くと店舗のログインのあと提出画面になります）。</p>
       {stores.length === 0 ? <Empty icon="store" title="まだ店舗がありません">「店舗管理」から追加してください。</Empty> : <>
         <div className="ss-head">

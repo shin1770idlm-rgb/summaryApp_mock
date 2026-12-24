@@ -1,6 +1,7 @@
 import { DEFAULT_CFG, HaccpCfg, HaccpDay } from "@/lib/haccp";
 import type { MonthData } from "@/lib/logic";
-import { openPeriod, pkey } from "@/lib/shift";
+import { jstNow, openPeriod, pkey } from "@/lib/shift";
+import { readShiftWin } from "@/lib/server/shiftwin";
 import { jstToday, storeTodos, todoMonths } from "@/lib/todo";
 import { configError } from "@/lib/server/guard";
 import { json } from "@/lib/server/http";
@@ -29,7 +30,7 @@ export async function GET(req: Request, ctx: Ctx) {
   try {
     if (!(await getStore(id))) return json({ error: "unauthorized" }, 401);
     const P = dataBase(id), today = jstToday(), months = todoMonths(today), mgr = canManage(role);
-    const op = openPeriod();
+    const shiftWin = await readShiftWin(), op = openPeriod(jstNow(), shiftWin);
     const cmds: (string | number)[][] = [
       ...months.map((m) => ["GET", P + "d:month:" + m]),
       ["GET", P + "haccp:cfg"],
@@ -49,6 +50,7 @@ export async function GET(req: Request, ctx: Ctx) {
     });
     const set = parse<{ staffs?: unknown[]; parts?: unknown[] }>(res[6]);
     const items = storeTodos({
+      shiftWin,
       today, manager: mgr, months: md, haccpCfg: cfg, haccp, haccpSigned: signed,
       reqCount: mgr && op ? Number(res[7] ?? 0) : undefined,
       members: mgr ? (set?.staffs?.length ?? 0) + (set?.parts?.length ?? 0) : undefined,

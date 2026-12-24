@@ -1,4 +1,5 @@
-import { openPeriod, pkey, range, iso, validShift } from "@/lib/shift";
+import { jstNow, openPeriod, pkey, range, iso, validShift } from "@/lib/shift";
+import { readShiftWin } from "@/lib/server/shiftwin";
 import { configError } from "@/lib/server/guard";
 import { json, readJson } from "@/lib/server/http";
 import { pipeline, redis } from "@/lib/server/redis";
@@ -63,7 +64,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const key = typeof b?.key === "string" ? b.key : "";
   const days = b?.days && typeof b.days === "object" ? (b.days as Record<string, unknown>) : null;
   if (!/^[sp]\d+$/.test(staffKey) || !KEY.test(key) || !days) return json({ error: "bad_request" }, 400);
-  const p = openPeriod();
+  const p = openPeriod(jstNow(), await readShiftWin()); // 本部の「シフト提出期間の設定」の期間
   if (!p || key !== pkey(p.y, p.m, p.h)) return json({ error: "closed" }, 400);
   const allowed = new Set(range(p.y, p.m, p.h).map(iso));
   const clean: Record<string, string> = {};

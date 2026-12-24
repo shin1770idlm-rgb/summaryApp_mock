@@ -8,10 +8,12 @@ import {
   range, removeMember, shiftCost, shiftPeriod, win, yearPay, yenS, ymOf, type Member,
 } from "@/lib/shift";
 import { useStore } from "@/lib/useStore";
+import { useShiftWin } from "@/lib/useShiftWin";
 import SyncBadge from "./SyncBadge";
 import { AlertBar } from "./NumInput";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
 import TimeField from "./TimeField";
+import ShiftJpgDialog from "./ShiftJpgDialog";
 
 /** 開始・終了の入力（文字）を確かめる。ok なら数値の a・b、だめなら msg */
 function span(sa: string, sb: string): { ok: true; a: number; b: number } | { ok: false; msg: string } {
@@ -64,6 +66,7 @@ function ColorPick({ value, onPick, allowNone }: { value: number | null; onPick:
 
 function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
   const { S: raw, update, status, ext } = useStore(id, role);
+  const shiftWin = useShiftWin(id);
   // 表示と計算には、会社設定と社員給与ページの給与を当てはめた状態を使う（元に戻す・保存は raw に対して行う）
   const S = useMemo(() => applyExt(raw, ext), [raw, ext]);
   const full = canManage(role);
@@ -109,7 +112,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
   const [nn, setNn] = useState(""), [nr, setNr] = useState<"pt" | "st">("pt"), [nw, setNw] = useState("1200"), [nbg, setNbg] = useState<number | null>(null), [nemp, setNemp] = useState("");
   const [nd, setNd] = useState(""), [pick, setPick] = useState<string | null>(null);
   const [sel, setSel] = useState<string[]>([]), [bw, setBw] = useState("");
-  const [per, setPer] = useState<number | "">(10);
+  const [per, setPer] = useState(10), [jpgOpen, setJpgOpen] = useState(false);
   const [req, setReq] = useState<Req>({});
   // 全シフト一括設定：表のマスに直接入力する（g：入力中の文字 キー→日→[開始, 終了]、orig：始めたときの値、err：誤りのあるマス）
   const [grid, setGrid] = useState<{ g: Record<string, Record<number, [string, string]>>; orig: Record<string, Record<number, string>>; err: string[] } | null>(null);
@@ -142,7 +145,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
     );
   }
 
-  const [wa, wb] = win(P.y, P.m, P.h);
+  const [wa, wb] = win(P.y, P.m, P.h, shiftWin ?? undefined); // 提出期間（本部の「シフト提出期間の設定」）
   const md = (d: Date) => `${d.getMonth() + 1}月${d.getDate()}日`;
   const cell = (p: Member, d: Date) => S.data[ym]?.shifts?.[d.getDate()]?.[p.key] || "";
   const dutyName = (p: Member, d: Date) => S.data[ym]?.duty?.[d.getDate()]?.[p.key] || "";
@@ -341,10 +344,12 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
   };
   /* ----- JPG出力：設定した人数ごとに画像を分ける（日付の見出しは、どの画像にも入れる）。
    * 共有用の画像なので、勤務時間（人ごとの合計時間）の列は出さない（マスのシフトの時間・ポジション・出勤人数は出す） ----- */
-  const exportJpg = async () => {
-    const NW = 116, CW = 76, RH = 46, HH = 44, TT = 56, pad = 16, k = 2, PER = Math.max(1, Math.floor(+per) || 10);
+  const exportJpg = async (ds: Date[], PER: number) => {
+    setPer(PER); try { localStorage.setItem("jpgPer:" + id, String(PER)); } catch { /* 無視 */ }
+    const NW = 116, CW = 76, RH = 46, HH = 44, TT = 56, pad = 16, k = 2;
     const pages = Math.max(1, Math.ceil(M.length / PER));
-    const base = `shift_${P.y}-${String(P.m + 1).padStart(2, "0")}_${P.h + 1}`;
+    const all = ds.length === range(P.y, P.m, P.h).length;
+    const base = `shift_${P.y}-${String(P.m + 1).padStart(2, "0")}_${P.h + 1}` + (all ? "" : `_${ds[0].getDate()}-${ds[ds.length - 1].getDate()}`);
     const F = '"Hiragino Sans","Yu Gothic",Meiryo,sans-serif';
     for (let pg = 0; pg < pages; pg++) {
       const list = M.slice(pg * PER, (pg + 1) * PER), isLast = pg === pages - 1, n = list.length;
@@ -482,11 +487,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
           <button disabled={!fN || !!grid} onClick={redo} title="取り消した操作をやり直します（Ctrl+Y）">進む ↪</button>
         </>}
         <span className="bar-br" aria-hidden="true" />
-        <label className="inline">JPG 1枚あたり
-          <input className="num" type="number" min="1" max="100" value={per} aria-label="JPG1枚あたりのスタッフ数"
-            onChange={(e) => { const v = e.target.value === "" ? "" : Math.min(100, Math.max(1, Math.floor(+e.target.value) || 1)); setPer(v); if (v !== "") { try { localStorage.setItem("jpgPer:" + id, String(v)); } catch { /* 無視 */ } } }} />
-          人（{Math.max(1, Math.ceil(M.length / (+per >= 1 ? +per : 10)))}枚）</label>
-        <button onClick={exportJpg}>JPG出力</button>
+        <button disabled={!M.length} onClick={() => setJpgOpen(true)} title="出力する日と1枚あたりの人数を決めて、シフト表を画像にします">JPG出力</button>
         <span className="bar-br" aria-hidden="true" />
         {full && <button className={grid ? "gon" : ""} disabled={!!grid || !M.length} onClick={startGrid} title="表のマスに開始・終了の時間を直接入力して、まとめて登録します">全シフト一括設定</button>}
         {full && <button disabled={!!grid} onClick={() => resetFor(M, "全スタッフ")}>表示中のシフトを一括リセット</button>}
@@ -683,6 +684,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
         </div>
       </div></div>}
 
+      {jpgOpen && <ShiftJpgDialog days={ds} staff={M.length} perInit={per} title={periodLabel} onClose={() => setJpgOpen(false)} onExport={exportJpg} />}
       {ask && <div className="back" onClick={() => setAsk(null)}><div className="modal" onClick={(e) => e.stopPropagation()}>
         <b>確認</b>
         <p>{ask.text}</p>

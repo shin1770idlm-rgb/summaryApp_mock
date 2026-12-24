@@ -12,9 +12,52 @@ export const ymOf = (y: number, m: number) => `${y}-${String(m + 1).padStart(2, 
 export const pkey = (y: number, m: number, h: number) => `${y}-${m + 1}-${h}`;
 export type Period = { y: number; m: number; h: number };
 
-/** 希望の提出期間：前半(1-15日)=前月8〜23日 / 後半(16日〜末)=前月24日〜当月7日 */
-export const win = (y: number, m: number, h: number): [Date, Date] =>
-  h ? [new Date(y, m - 1, 24), new Date(y, m, 7, 23, 59, 59)] : [new Date(y, m - 1, 8), new Date(y, m - 1, 23, 23, 59, 59)];
+/**
+ * 希望の提出期間（全店舗共通。本部の「全店舗設定」→「シフト提出期間の設定」で変えられる）。
+ * 前半（1〜15日）・後半（16日〜末日）ごとに、受付の始まり a と提出期限 b を、その期間の月から見た月（-1＝前月・0＝当月）と日で持つ。
+ * 日がその月にない（31日など）ときは月末にする
+ */
+export type WinEdge = { m: -1 | 0; d: number };
+export type ShiftWin = { h0: { a: WinEdge; b: WinEdge }; h1: { a: WinEdge; b: WinEdge } };
+/** 初めの設定：前半(1-15日)=前月8〜23日 / 後半(16日〜末)=前月24日〜当月7日 */
+export const DEFAULT_WIN: ShiftWin = { h0: { a: { m: -1, d: 8 }, b: { m: -1, d: 23 } }, h1: { a: { m: -1, d: 24 }, b: { m: 0, d: 7 } } };
+const edgeDate = (y: number, m: number, e: WinEdge, end: boolean) => {
+  const d = Math.min(e.d, new Date(y, m + e.m + 1, 0).getDate());
+  return end ? new Date(y, m + e.m, d, 23, 59, 59) : new Date(y, m + e.m, d);
+};
+/** その期間（y 年 m 月の前半 h=0／後半 h=1）の提出の受付期間 [始まり, 提出期限（その日の23:59:59）] */
+export const win = (y: number, m: number, h: number, cfg: ShiftWin = DEFAULT_WIN): [Date, Date] => {
+  const w = h ? cfg.h1 : cfg.h0;
+  return [edgeDate(y, m, w.a, false), edgeDate(y, m, w.b, true)];
+};
+/** 設定の確認：日は1〜31、始まりは期限より前、期限はその期間が始まる前（前半は前月中、後半は当月15日まで）、ほかの期間の受付と重ならない */
+export function checkShiftWin(c: unknown): { ok: true; value: ShiftWin } | { ok: false; errors: Record<string, string> } {
+  const e: Record<string, string> = {};
+  const edge = (x: unknown, k: string): WinEdge => {
+    const o = (x ?? {}) as { m?: unknown; d?: unknown };
+    const m = Number(o.m), d = Number(o.d);
+    if (m !== -1 && m !== 0) e[k] = "前月か当月を選んでください。";
+    else if (!Number.isInteger(d) || d < 1 || d > 31) e[k] = "日は1〜31で入力してください。";
+    return { m: m === 0 ? 0 : -1, d: Number.isInteger(d) ? d : 1 };
+  };
+  const o = (c ?? {}) as { h0?: { a?: unknown; b?: unknown }; h1?: { a?: unknown; b?: unknown } };
+  const v: ShiftWin = { h0: { a: edge(o.h0?.a, "h0a"), b: edge(o.h0?.b, "h0b") }, h1: { a: edge(o.h1?.a, "h1a"), b: edge(o.h1?.b, "h1b") } };
+  if (Object.keys(e).length) return { ok: false, errors: e };
+  // 31日まである月（3月）と、2月を例に確かめる
+  for (const [y, m] of [[2027, 2], [2027, 1], [2027, 0]]) {
+    for (const h of [0, 1]) {
+      const [a, b] = win(y, m, h, v), first = range(y, m, h)[0];
+      if (a > b) e["h" + h] = "受付の始まりを、提出期限より前にしてください。";
+      else if (b >= first) e["h" + h] = h ? "後半の提出期限は、当月15日までにしてください（後半は16日から始まります）。" : "前半の提出期限は、前月中にしてください（前半は1日から始まります）。";
+    }
+    // 受付が重ならないこと：前月後半 → 当月前半 → 当月後半 の順に並ぶ
+    const p = win(y, m - 1, 1, v), q = win(y, m, 0, v), r = win(y, m, 1, v);
+    if (!e.h0 && !e.h1 && (q[0] <= p[1] || r[0] <= q[1])) e.order = "前半と後半の受付期間が重なっています。前月後半の期限 → 前半の受付 → 前半の期限 → 後半の受付 の順になるようにしてください。";
+  }
+  return Object.keys(e).length ? { ok: false, errors: e } : { ok: true, value: v };
+}
+/** 設定の説明（「前月8日〜前月23日」など） */
+export const edgeLabel = (e: WinEdge) => `${e.m ? "前月" : "当月"}${e.d}日`;
 /** 期間の日付の一覧 */
 export const range = (y: number, m: number, h: number) => {
   const l = new Date(y, m + 1, 0).getDate();
@@ -23,9 +66,9 @@ export const range = (y: number, m: number, h: number) => {
 /** サーバー（UTC）でも日本時間で判定できるよう、日本時間の日時を持つ Date を返す */
 export const jstNow = () => new Date(Date.now() + 9 * 36e5 + new Date().getTimezoneOffset() * 6e4);
 /** いま提出を受け付けている期間（なければ undefined） */
-export function openPeriod(now = jstNow()): (Period & { a: Date; b: Date }) | undefined {
+export function openPeriod(now = jstNow(), cfg: ShiftWin = DEFAULT_WIN): (Period & { a: Date; b: Date }) | undefined {
   for (let o = -1; o <= 2; o++) for (let h = 0; h < 2; h++) {
-    const d = new Date(now.getFullYear(), now.getMonth() + o, 1), y = d.getFullYear(), m = d.getMonth(), [a, b] = win(y, m, h);
+    const d = new Date(now.getFullYear(), now.getMonth() + o, 1), y = d.getFullYear(), m = d.getMonth(), [a, b] = win(y, m, h, cfg);
     if (now >= a && now <= b) return { y, m, h, a, b };
   }
   return undefined;
