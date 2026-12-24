@@ -2555,3 +2555,21 @@ input.hhmm[aria-invalid="true"]{border-color:var(--ng,#c0392b);background:color-
   td .mvs .mv,th .mvs .mv,td .vn-btns .mvs .mv,th .vn-btns .mvs .mv{min-height:22px!important;min-width:24px;font-size:10px}
   td .vn-btns .pl,th .vn-btns .pl{min-height:28px!important;min-width:26px}
 }
+
+/* アルバイト給与の勤務の明細：休憩の入力欄が隣の「勤務時間」の列にかかる → 表の列幅を中身に合わせ、入力欄はマスの中に収める */
+.pt-dlg{width:min(880px,96vw)}
+.pt-dtable{table-layout:auto;width:100%;min-width:680px}
+.pt-dtable td{position:relative}
+.pt-dtable td input{max-width:100%;box-sizing:border-box}
+.pt-dtable input.br{width:11.5em}
+.pt-dtable td.n,.pt-dtable th.n{padding-left:10px}
+.sx .modal{width:min(94vw,420px)}
+/* 時給の計算単位のダイアログ（スマートフォン）：単位のボタンを3列にそろえ、例の文字は折り返す（表の右が切れないように） */
+@media (max-width:640px){
+  .psd-steps{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .psd-steps button{min-width:0!important;padding:5px 4px;border-left:0!important;border-top:1px solid var(--line)}
+  .psd-steps button:nth-child(-n+3){border-top:0}
+  .psd-steps button:not(:nth-child(3n+1)){border-left:1px solid var(--line)!important}
+  .psd-ex{white-space:normal!important;min-width:5.5em;font-size:11.5px}
+  .psd-table th,.psd-table td{padding:6px 5px}
+}
