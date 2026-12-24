@@ -25,7 +25,13 @@ export type Period = { y: number; m: number; h: number };
  */
 export type WinEdge = { m: -1 | 0; d: number };
 export type WinPair = { a: WinEdge; b: WinEdge };
-export type ShiftWin = { unit: ShiftUnit; e: WinPair[]; wd: number; wk: { a: number; b: number } };
+export type ShiftWin = {
+  unit: ShiftUnit; e: WinPair[]; wd: number; wk: { a: number; b: number };
+  /** 提出期限の延長（期間のキー → 延ばした日数の合計）。店長・本部がシフト表から延ばす。設定とは別に保存し、読むときに付ける */
+  x?: Record<string, number>;
+  /** 延長の途中で締め切った日時（期間のキー → 日本時間の "YYYY-MM-DDTHH:mm:ss"）。あればその時点で受付を終える */
+  xc?: Record<string, string>;
+};
 const E = (am: -1 | 0, ad: number, bm: -1 | 0, bd: number): WinPair => ({ a: { m: am, d: ad }, b: { m: bm, d: bd } });
 /** 期間の日数を変えたときの初めの受付期間 */
 export const DEFAULT_EDGES: Record<Exclude<ShiftUnit, "week">, WinPair[]> = {
@@ -78,8 +84,8 @@ const edgeDate = (y: number, m: number, e: WinEdge, end: boolean) => {
   const d = Math.min(e.d, new Date(y, m + e.m + 1, 0).getDate());
   return end ? new Date(y, m + e.m, d, 23, 59, 59) : new Date(y, m + e.m, d);
 };
-/** その期間の提出の受付期間 [始まり, 提出期限（その日の23:59:59）] */
-export const win = (y: number, m: number, h: number, cfg: ShiftWin = DEFAULT_WIN): [Date, Date] => {
+/** その期間の、延長する前の受付期間 [始まり, 提出期限（その日の23:59:59）] */
+export const baseWin = (y: number, m: number, h: number, cfg: ShiftWin = DEFAULT_WIN): [Date, Date] => {
   if (cfg.unit === "week") {
     const s = starts(y, m, cfg)[h] ?? 1;
     return [new Date(y, m, s - cfg.wk.a), new Date(y, m, s - cfg.wk.b, 23, 59, 59)];
@@ -87,6 +93,53 @@ export const win = (y: number, m: number, h: number, cfg: ShiftWin = DEFAULT_WIN
   const w = cfg.e[h] ?? cfg.e[cfg.e.length - 1];
   return [edgeDate(y, m, w.a, false), edgeDate(y, m, w.b, true)];
 };
+/** その期間の提出期限を延ばした日数（延ばしていなければ 0） */
+export const extOf = (p: Period, cfg: ShiftWin = DEFAULT_WIN) => cfg.x?.[pkey(p.y, p.m, p.h, cfg)] ?? 0;
+/** d の n 日後の 23:59:59 */
+export const dayEnd = (d: Date, n = 0) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 23, 59, 59);
+/** 日本時間の日時（jstNow の形の Date）を "YYYY-MM-DDTHH:mm:ss" にする／戻す（サーバーと画面で同じ日時になる） */
+const z2 = (n: number) => String(n).padStart(2, "0");
+export const wallStr = (d: Date) => `${d.getFullYear()}-${z2(d.getMonth() + 1)}-${z2(d.getDate())}T${z2(d.getHours())}:${z2(d.getMinutes())}:${z2(d.getSeconds())}`;
+export const WALL_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/;
+export const wallParse = (s: string): Date | null => { const r = WALL_RE.exec(s); return r ? new Date(+r[1], +r[2] - 1, +r[3], +r[4], +r[5], +r[6]) : null; };
+/** 延長の途中で締め切った日時（締め切っていなければ null） */
+export const closedAt = (p: Period, cfg: ShiftWin = DEFAULT_WIN): Date | null => { const c = cfg.xc?.[pkey(p.y, p.m, p.h, cfg)]; return c ? wallParse(c) : null; };
+/** その期間の提出の受付期間 [始まり, 提出期限（その日の23:59:59。延長していれば延ばした後。延長の途中で締め切っていれば、その日時）] */
+export const win = (y: number, m: number, h: number, cfg: ShiftWin = DEFAULT_WIN): [Date, Date] => {
+  const [a, b] = baseWin(y, m, h, cfg), n = extOf({ y, m, h }, cfg), c = n ? closedAt({ y, m, h }, cfg) : null;
+  const e = n ? dayEnd(b, n) : b;
+  return [a, c && c < e ? c : e];
+};
+/** 日にちの差（a から b まで何日。時刻は見ない） */
+export const dayDiff = (a: Date, b: Date) => Math.round((new Date(b.getFullYear(), b.getMonth(), b.getDate()).getTime() - new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime()) / 864e5);
+/**
+ * 延長の状態：cur＝延ばした日数の合計、closed＝途中で締め切った日時、
+ * inExt＝いま延長した分の受付中（元の期限を過ぎ、延長後の期限より前で、締め切っていない）＝締め切れる
+ */
+export function extState(p: Period, cfg: ShiftWin = DEFAULT_WIN, now = jstNow()) {
+  const b0 = baseWin(p.y, p.m, p.h, cfg)[1], cur = extOf(p, cfg), closed = cur ? closedAt(p, cfg) : null, end = cur ? dayEnd(b0, cur) : b0;
+  return { b0, cur, closed, end, inExt: cur > 0 && !closed && now > b0 && now <= end };
+}
+/** 延ばした後の日数の合計（締め切った後に延ばし直すときは、締め切った日から数える） */
+export const extTotal = (p: Period, cfg: ShiftWin, add: number) => {
+  const { b0, cur, closed } = extState(p, cfg);
+  return closed ? Math.max(0, dayDiff(b0, closed)) + add : cur + add;
+};
+/** 延ばせる日数の合計の上限（延長後の期限は、その期間の最終日まで。31日まで） */
+export const EXT_MAX = 31;
+export const extMax = (p: Period, cfg: ShiftWin = DEFAULT_WIN) => {
+  const b = baseWin(p.y, p.m, p.h, cfg)[1], ds = range(p.y, p.m, p.h, cfg), last = ds[ds.length - 1];
+  const n = Math.round((new Date(last.getFullYear(), last.getMonth(), last.getDate()).getTime() - new Date(b.getFullYear(), b.getMonth(), b.getDate()).getTime()) / 864e5);
+  return Math.max(0, Math.min(EXT_MAX, n));
+};
+/** 期間のキーから期間を戻す（いまの設定の日数で作ったキーでなければ null） */
+export function periodFromKey(key: string, cfg: ShiftWin = DEFAULT_WIN): Period | null {
+  const r = /^(\d{4})-(\d{1,2})-/.exec(key);
+  if (!r || !PKEY_RE.test(key)) return null;
+  const y = +r[1], m = +r[2] - 1;
+  for (let h = 0; h < periodCount(y, m, cfg); h++) if (pkey(y, m, h, cfg) === key) return { y, m, h };
+  return null;
+}
 /** 設定の説明（「前月8日」など） */
 export const edgeLabel = (e: WinEdge) => `${e.m ? "前月" : "当月"}${e.d}日`;
 /** 期間ごとの受付期間の短い説明（「前月8日〜前月23日」「開始日の13日前〜7日前」） */

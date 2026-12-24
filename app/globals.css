@@ -2573,3 +2573,73 @@ input.hhmm[aria-invalid="true"]{border-color:var(--ng,#c0392b);background:color-
   .psd-ex{white-space:normal!important;min-width:5.5em;font-size:11.5px}
   .psd-table th,.psd-table td{padding:6px 5px}
 }
+
+/* シフト提出期間の延長（ダイアログと、重要な確認） */
+.sx .stb-btn .stb-badge{margin-left:2px;padding:1px 7px;border-radius:99px;background:var(--warn);color:#fff;font-size:11.5px;font-weight:700}
+.sx .stb-btn.stb-ext{border-color:var(--warn);color:var(--warn)}
+.sx-ext{display:inline-block;margin:0 6px;padding:1px 8px;border-radius:99px;background:var(--warn-soft);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);font-size:11.5px;font-weight:700;white-space:nowrap}
+.emp-modal.sxd{width:min(540px,96vw);max-width:none;text-align:left}
+.sxd h2{display:flex;align-items:center;gap:8px}
+.sxd-now{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--acc-soft);font-size:13.5px}
+.sxd-now dt{color:var(--mute);font-weight:600}
+.sxd-now dd{margin:0;display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.sxd-tag{padding:1px 8px;border-radius:99px;background:var(--warn-soft);color:var(--warn);font-size:11.5px;font-weight:700;white-space:nowrap}
+.sxd-tag.ng{background:var(--ng-soft);color:var(--ng)}
+.sxd-row{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-top:12px}
+.sxd-f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;margin:0}
+.sxd-in{display:inline-flex;align-items:center;gap:6px;font-size:14px}
+.sxd-in input{width:84px;height:38px;font-size:16px;text-align:right}
+.sxd-q{display:flex;gap:6px;flex-wrap:wrap}
+.sxd-q button{height:38px;min-width:54px;padding:0 10px;border-radius:8px;font-weight:600}
+.sxd-q button.on{border-color:var(--acc);background:var(--acc-soft);color:var(--acc)}
+.sxd-sum{margin:12px 0 0;font-size:14px;line-height:1.7}
+.sxd-sum s{color:var(--mute)}
+.sxd-hint{display:flex;align-items:center;gap:5px;margin-top:4px;color:var(--ng);font-weight:700;font-size:13px}
+.sxd .tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sxd-sp{flex:1}
+.sxd-undo{color:var(--ng);border-color:color-mix(in srgb,var(--ng) 45%,var(--line))}
+.sxd .tools .primary{display:inline-flex;align-items:center;gap:6px}
+/* 重要な確認：赤い帯・警告アイコン・「重要」の札で、ふだんのダイアログと見分けられるようにする */
+.emp-modal.sxd-c{width:min(560px,96vw);padding:0;overflow:hidden;border:2px solid var(--ng);box-shadow:0 0 0 4px color-mix(in srgb,var(--ng) 18%,transparent),var(--sh-3)}
+.emp-modal.sxd-c > *{margin-left:20px;margin-right:20px}
+.xa-head{display:flex;align-items:center;gap:14px;margin:0 !important;padding:16px 20px;background:#c62828;color:#fff}
+.xa-head h2{margin:2px 0 0;color:#fff;font-size:18px;line-height:1.4}
+.xa-icon{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.18);animation:xa-pulse 1.6s ease-in-out 2}
+.xa-badge{display:inline-block;padding:1px 10px;border-radius:4px;background:#fff;color:#c62828;font-size:12px;font-weight:800;letter-spacing:.1em}
+@keyframes xa-pulse{50%{box-shadow:0 0 0 8px rgba(255,255,255,.25)}}
+@media (prefers-reduced-motion:reduce){.xa-icon{animation:none}}
+.xa-main{margin-top:16px !important}
+.xa-period{font-weight:700;font-size:15px}
+.xa-dates{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0;padding:10px 12px;border-radius:var(--r-m);background:var(--ng-soft)}
+.xa-dates span{display:flex;flex-direction:column;font-size:15px;font-weight:700}
+.xa-dates small{font-size:11.5px;font-weight:600;color:var(--mute)}
+.xa-dates .to{color:var(--ng);font-size:17px}
+.xa-dates .ico{color:var(--ng);flex:none}
+.xa-lead{margin:6px 0 0;font-size:13.5px;line-height:1.7}
+.xa-list{list-style:none;padding:0;margin-top:12px !important;display:flex;flex-direction:column;gap:8px}
+.xa-list li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid color-mix(in srgb,var(--ng) 40%,var(--line));border-left:5px solid var(--ng);border-radius:var(--r-s);background:color-mix(in srgb,var(--ng) 6%,var(--card))}
+.xa-list li .ico{flex:none;color:var(--ng);margin-top:1px}
+.xa-list li div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.xa-list li b{color:var(--ng);font-size:14px}
+.xa-list li span{font-size:13px;line-height:1.6}
+.xa-ack{display:flex;align-items:center;gap:8px;margin-top:12px !important;padding:10px 12px;border-radius:var(--r-s);background:var(--warn-soft);font-weight:700;font-size:13.5px;cursor:pointer}
+.xa-ack input{width:18px;height:18px;margin:0;flex:none}
+.sxd-c .warn{margin-top:10px}
+.sxd-c .tools{display:flex;justify-content:flex-end;gap:8px;margin-top:16px !important;margin-bottom:18px !important;flex-wrap:wrap}
+.xa-go{background:#c62828;border-color:#c62828;color:#fff;font-weight:700;min-width:140px}
+.xa-go:hover:not(:disabled){filter:brightness(1.08)}
+.xa-go:disabled{opacity:.45}
+@media (max-width:560px){.xa-head{padding:14px 16px}.emp-modal.sxd-c > *{margin-left:14px;margin-right:14px}.sxd-c .tools button{flex:1}.sxd .tools .sxd-sp{display:none}}
+/* 延長を途中で締め切る */
+.sx .stb-btn.stb-close{border-color:#c62828;color:#c62828;background:color-mix(in srgb,#c62828 7%,var(--card))}
+.sx .stb-btn.stb-close:hover:not(:disabled){background:#c62828;color:#fff}
+.sx-ext.ng{background:var(--ng-soft);color:var(--ng);border-color:color-mix(in srgb,var(--ng) 45%,transparent)}
+.linkbtn.sx-closebtn{border-color:#c62828;color:#c62828;font-weight:700}
+.sxd-close{display:flex;align-items:center;gap:12px;margin-top:14px;padding:10px 12px;border:1px solid color-mix(in srgb,#c62828 45%,var(--line));border-left:5px solid #c62828;border-radius:var(--r-s);background:color-mix(in srgb,#c62828 6%,var(--card))}
+.sxd-close>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:1.6}
+.sxd-close b{color:#c62828;font-size:14px}
+.sxd-close .xa-go{min-width:96px;flex:none}
+.sxd-close.off{border-color:var(--line);border-left-color:var(--line);background:var(--bg)}
+.sxd-close.off b{color:var(--mute)}
+.xa-dates s{color:var(--mute);font-weight:600}
+@media (max-width:560px){.sxd-close{flex-direction:column;align-items:stretch}}

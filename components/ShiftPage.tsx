@@ -5,10 +5,10 @@ import { State, calc, ensureMonth, ptStepOf, setMonthTarget, setWageFrom, target
 import { notify } from "@/lib/notify";
 import {
   CN, JC, PAL, Period, WD, cost, hhmmText, hrs, iso, isHoliday, members, nameFs, nh, nowPeriod, parseHHMM, pkey, shiftText, toHHMM,
-  range, removeMember, shiftCost, shiftPeriod, win, yearPay, yenS, ymOf, type Member, DEFAULT_WIN, periodLabel as pLabel,
+  range, removeMember, shiftCost, shiftPeriod, win, extState, yearPay, yenS, ymOf, type Member, DEFAULT_WIN, periodLabel as pLabel,
 } from "@/lib/shift";
 import { useStore } from "@/lib/useStore";
-import { useShiftWin } from "@/lib/useShiftWin";
+import { useShiftWinState } from "@/lib/useShiftWin";
 import SyncBadge from "./SyncBadge";
 import { AlertBar } from "./NumInput";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
@@ -16,6 +16,7 @@ import TimeField from "./TimeField";
 import HHMMInput from "./HHMMInput";
 import Icon from "./Icon";
 import ShiftJpgDialog from "./ShiftJpgDialog";
+import ShiftExtDialog from "./ShiftExtDialog";
 
 /** 開始・終了の入力（文字）を確かめる。ok なら数値の a・b、だめなら msg */
 function span(sa: string, sb: string): { ok: true; a: number; b: number } | { ok: false; msg: string } {
@@ -43,7 +44,7 @@ const nameBg = (p: { bg?: number }) => (p.bg != null ? { background: pal(p.bg)[0
 const rt = (c: number, sl: number) => (sl > 0 ? ((c / sl) * 100).toFixed(1) + "%" : "—");
 
 export default function ShiftPage({ id }: { id: string }) {
-  return <StoreShell id={id} title="シフト表">{({ name, role }) => <Shift id={id} name={name} role={role} />}</StoreShell>;
+  return <StoreShell id={id} prefetch title="シフト表">{({ name, role }) => <Shift id={id} name={name} role={role} />}</StoreShell>;
 }
 
 /** 色を選ぶボタンの列 */
@@ -58,7 +59,8 @@ function ColorPick({ value, onPick, allowNone }: { value: number | null; onPick:
 
 function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
   const { S: raw, update, status, ext } = useStore(id, role);
-  const shiftWin = useShiftWin(id);
+  const [shiftWin, setShiftWin] = useShiftWinState(id);
+  const [extOpen, setExtOpen] = useState<false | "set" | "close">(false); // 提出期間の延長のダイアログ（close＝延長を途中で締め切る確認から開く）
   // 表示と計算には、会社設定と社員給与ページの給与を当てはめた状態を使う（元に戻す・保存は raw に対して行う）
   const S = useMemo(() => applyExt(raw, ext), [raw, ext]);
   const full = canManage(role);
@@ -142,7 +144,9 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
     );
   }
 
-  const [wa, wb] = win(P.y, P.m, P.h, cfg); // 提出期間（本部の全店舗設定で店舗ごとに決める）
+  const [wa, wb] = win(P.y, P.m, P.h, cfg); // 提出期間（本部の全店舗設定で店舗ごとに決める。延長していれば延ばした後）
+  const xs = extState(P, cfg), extN = xs.cur; // 表示中の期間の延長（延ばした日数・途中で締め切ったか・いま延長分の受付中か）
+  const hmS = (d: Date) => `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
   const tStep = ptStepOf(S); // 時給を加算する単位（本部の「アルバイト給与」で店舗ごと）。区切りでない時刻は、この単位に繰り上げて入れる
   const md = (d: Date) => `${d.getMonth() + 1}月${d.getDate()}日`;
   const cell = (p: Member, d: Date) => S.data[ym]?.shifts?.[d.getDate()]?.[p.key] || "";
@@ -497,6 +501,8 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
             <div className="stb-grp">
               <span className="stb-lb">全員</span>
               <button className={"stb-btn stb-main" + (grid ? " on" : "")} disabled={!!grid || !M.length} onClick={startGrid} title="表のマスに開始・終了の時間を直接入力して、まとめて登録します"><Icon name="grid" size={17} />{grid ? "一括設定中…" : "全シフト一括設定"}</button>
+              <button className={"stb-btn" + (extN ? " stb-ext" : "")} disabled={!!grid || !shiftWin} onClick={() => setExtOpen("set")} title="表示中の期間の、シフト希望の提出期限を延ばします"><Icon name="extend" size={17} />提出期間を延長{extN > 0 && <span className="stb-badge">{xs.closed ? "締切済" : `+${extN}日`}</span>}</button>
+              {xs.inExt && <button className="stb-btn stb-close" disabled={!!grid} onClick={() => setExtOpen("close")} title="延長中の受付を、延長後の期限を待たずにいま締め切ります"><Icon name="alert" size={17} />延長を締め切る</button>}
               <button className="stb-btn stb-danger" disabled={!!grid || !M.length} onClick={() => resetFor(M, "全スタッフ")} title="表示中の期間の、全員のシフト（時間とポジション）を消します"><Icon name="reset" size={17} />表示中を一括リセット</button>
             </div>
             <div className={"stb-grp stb-sel" + (selected.length ? " has" : "")}>
@@ -603,7 +609,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
 
       {full && <section className="fin">
         <h2>{periodLabel}のシフト希望</h2>
-        <div className="sub">提出期間：{md(wa)}〜{md(wb)}　提出済み {M.filter((p) => req[p.key]).length}/{M.length}人　（スタッフはシフト希望の提出ページ（/stores/{id}/submit）から出します）</div>
+        <div className="sub">提出期間：{md(wa)}〜{md(wb)}{xs.closed ? <span className="sx-ext ng">延長を {hmS(xs.closed)} に締め切り</span> : extN > 0 && <span className="sx-ext">{xs.inExt ? "延長中" : "延長"} +{extN}日</span>} <button type="button" className="linkbtn" onClick={() => setExtOpen("set")} disabled={!shiftWin}>提出期間を延長</button>{xs.inExt && <button type="button" className="linkbtn sx-closebtn" onClick={() => setExtOpen("close")}>延長を締め切る</button>}　提出済み {M.filter((p) => req[p.key]).length}/{M.length}人　（スタッフはシフト希望の提出ページ（/stores/{id}/submit）から出します）</div>
         <div className="wrapx"><table className="req">
           <thead><tr><th>スタッフ</th>{ds.map((d) => <th key={+d}>{d.getDate()}</th>)}</tr></thead>
           <tbody>{M.map((p) => (
@@ -693,6 +699,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
         </div>
       </div></div>}
 
+      {extOpen && shiftWin && <ShiftExtDialog storeId={id} p={P} cfg={shiftWin} initial={extOpen} unsub={M.filter((p) => !req[p.key]).length} onClose={() => setExtOpen(false)} onDone={(w, msg) => { setShiftWin(w); if (msg) notify(msg, "ok"); }} />}
       {jpgOpen && <ShiftJpgDialog days={ds} staff={M.length} perInit={per} title={periodLabel} onClose={() => setJpgOpen(false)} onExport={exportJpg} />}
       {ask && <div className="back" onClick={() => setAsk(null)}><div className="modal" onClick={(e) => e.stopPropagation()}>
         <b>確認</b>

@@ -1,4 +1,5 @@
 import { auditView } from "@/lib/server/audit";
+import { later } from "@/lib/server/later";
 import { configError } from "@/lib/server/guard";
 import { json } from "@/lib/server/http";
 import { readAnnual } from "@/lib/server/annual";
@@ -38,7 +39,7 @@ export async function GET(req: Request) {
     const none = m.get(NO_COMPANY);
     const stores = !company ? all : all.filter((s) => (company === NO_COMPANY ? !s.company : s.company === company));
     const r = await readAnnual(stores, start);
-    await auditView(req, company ? `年間一覧（${company === NO_COMPANY ? "運営会社未設定" : company}）` : "年間一覧（全店舗）", start);
+    later(() => auditView(req, company ? `年間一覧（${company === NO_COMPANY ? "運営会社未設定" : company}）` : "年間一覧（全店舗）", start));
     return json({ start, company, companies, noCompany: none ? { n: none.n, fiscalEnd: none.fiscal.size === 1 ? [...none.fiscal][0] : null } : null, ...r });
   } catch {
     return json({ error: "redis_error" }, 502);

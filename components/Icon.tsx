@@ -7,7 +7,7 @@ export type IconName =
   | "accounting" | "tax" | "ingredients" | "vendors" | "employees" | "audit" | "logout" | "user"
   | "daily" | "shift" | "inventory" | "haccp" | "fl" | "home" | "phone"
   | "key" | "eye" | "eyeOff" | "arrow" | "userOff"
-  | "chevL" | "chevR" | "today" | "undo" | "redo" | "image" | "grid" | "reset" | "yen" | "inbox" | "check";
+  | "chevL" | "chevR" | "today" | "undo" | "redo" | "image" | "grid" | "reset" | "yen" | "inbox" | "check" | "extend" | "alert";
 
 const P: Record<IconName, ReactNode> = {
   logo: <><path d="M3 10l1.5-5h15L21 10" /><path d="M3 10c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3" /><path d="M5 13v7h14v-7" /><path d="M10 20v-4h4v4" /></>,
@@ -48,6 +48,8 @@ const P: Record<IconName, ReactNode> = {
   yen: <><path d="M6 3l6 8 6-8" /><path d="M12 11v10" /><path d="M7.5 13h9" /><path d="M7.5 17h9" /></>,
   inbox: <><path d="M12 3v10" /><path d="M8 9l4 4 4-4" /><path d="M3 14h5l1.5 3h5l1.5-3h5v5a2 2 0 01-2 2H5a2 2 0 01-2-2z" /></>,
   check: <><path d="M5 12.5l4.5 4.5L19 7.5" /></>,
+  extend: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18" /><path d="M8 3v4" /><path d="M16 3v4" /><path d="M8 15.5h7" /><path d="M12.5 13l2.5 2.5-2.5 2.5" /></>,
+  alert: <><path d="M12 3.5L2.5 20h19z" /><path d="M12 10v4.5" /><path d="M12 17.3v.2" /></>,
   userOff: <><circle cx="10" cy="8" r="3.5" /><path d="M3 20c0-3.9 3.1-7 7-7 1.4 0 2.7.4 3.8 1.1" /><path d="M16 16l5 5" /><path d="M21 16l-5 5" /></>,
 };
 

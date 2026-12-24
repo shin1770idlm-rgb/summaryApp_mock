@@ -28,9 +28,11 @@ export async function GET(req: Request, ctx: Ctx) {
   const role = await storeRole(req, id);
   if (!role) return json({ error: "unauthorized" }, 401);
   try {
-    if (!(await getStore(id))) return json({ error: "unauthorized" }, 401);
+    // 店舗があるかの確認と、シフトの期間の設定は同時に読む（通信の往復を減らす）
+    const [st, shiftWin] = await Promise.all([getStore(id), readShiftWin(id)]);
+    if (!st) return json({ error: "unauthorized" }, 401);
     const P = dataBase(id), today = jstToday(), months = todoMonths(today), mgr = canManage(role);
-    const shiftWin = await readShiftWin(id), ops = openPeriods(jstNow(), shiftWin), opKeys = mgr ? ops.map((q) => pkey(q.y, q.m, q.h, shiftWin)) : [];
+    const ops = openPeriods(jstNow(), shiftWin), opKeys = mgr ? ops.map((q) => pkey(q.y, q.m, q.h, shiftWin)) : [];
     const cmds: (string | number)[][] = [
       ...months.map((m) => ["GET", P + "d:month:" + m]),
       ["GET", P + "haccp:cfg"],

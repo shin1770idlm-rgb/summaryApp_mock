@@ -25,11 +25,32 @@ export async function getStore(id: string): Promise<StoreRec | null> {
   return r ? (JSON.parse(r) as StoreRec) : null;
 }
 
+/** 店舗の一覧を1回の通信で読む（店舗IDの集合と、各店舗の記録をまとめて） */
+const LIST_LUA = `
+local ids = redis.call('SMEMBERS', KEYS[1])
+local out = {}
+for i, id in ipairs(ids) do out[i] = redis.call('GET', ARGV[1] .. id) or false end
+return out
+`;
+/**
+ * 店舗の一覧は、同じサーバーの中で短い間（数秒）だけ覚えておく（1回の画面の読み込みで何度も読むことがあるため）。
+ * 店舗を追加・変更・削除したときは、すぐに捨てる
+ */
+const LIST_TTL = 5000;
+let listCache: { at: number; p: Promise<StorePublic[]> } | null = null;
+export const clearStoreCache = () => { listCache = null; };
+async function loadStores(): Promise<StorePublic[]> {
+  const res = (await redis(["EVAL", LIST_LUA, 1, P + "stores", P + "store:"])) as (string | null)[] | null;
+  return (res ?? []).filter(Boolean).map((r) => toPublic(JSON.parse(r as string) as StoreRec)).sort((a, b) => a.createdAt - b.createdAt);
+}
 export async function listStores(): Promise<StorePublic[]> {
-  const ids = (await redis(["SMEMBERS", P + "stores"])) as string[];
-  if (!ids.length) return [];
-  const res = await pipeline(ids.map((id) => ["GET", storeKey(id)]));
-  return res.filter(Boolean).map((r) => toPublic(JSON.parse(r as string) as StoreRec)).sort((a, b) => a.createdAt - b.createdAt);
+  const now = Date.now();
+  if (!listCache || now - listCache.at > LIST_TTL) {
+    const p = loadStores();
+    listCache = { at: now, p };
+    p.catch(() => { if (listCache?.p === p) listCache = null; }); // 失敗した結果は覚えない
+  }
+  return listCache.p;
 }
 
 /** 同じIDがなければ作る（NX）。作れたら true */
@@ -37,6 +58,7 @@ export async function createStore(rec: StoreRec): Promise<boolean> {
   const ok = await redis(["SET", storeKey(rec.id), JSON.stringify(rec), "NX"]);
   if (ok !== "OK") return false;
   await redis(["SADD", P + "stores", rec.id]);
+  clearStoreCache();
   return true;
 }
 
@@ -50,6 +72,7 @@ export async function updateStore(id: string, patch: StorePatch): Promise<boolea
   if (patch.hidden === false) delete next.hidden;    // 表示に戻す
   if (patch.company === "") delete next.company;     // 運営会社を未設定に戻す
   await redis(["SET", storeKey(id), JSON.stringify(next), "XX"]);
+  clearStoreCache();
   return true;
 }
 
@@ -62,10 +85,11 @@ export async function deleteStore(id: string) {
   const months = (await redis(["SMEMBERS", base + "months"])) as string[];
   const units = ["settings", ...months.map((m) => "month:" + m)];
   const reqKeys = (await redis(["SMEMBERS", base + "reqkeys"])) as string[]; // シフト希望
-  const cmds: (string | number)[][] = [["DEL", storeKey(id)], ["SREM", P + "stores", id], ["DEL", base + "months"], ["DEL", base + "reqkeys"], ["DEL", base + "vault"], ["DEL", base + "vault:seq"], ["DEL", base + "shiftwin"], ["HDEL", P + "hq:storecred", id]]; // パスワード管理・ログイン情報の控えも消す
+  const cmds: (string | number)[][] = [["DEL", storeKey(id)], ["SREM", P + "stores", id], ["DEL", base + "months"], ["DEL", base + "reqkeys"], ["DEL", base + "vault"], ["DEL", base + "vault:seq"], ["DEL", base + "shiftwin"], ["DEL", base + "shiftext"], ["HDEL", P + "hq:storecred", id]]; // パスワード管理・ログイン情報の控えも消す
   reqKeys.forEach((k) => cmds.push(["DEL", base + "req:" + k]));
   units.forEach((u) => { cmds.push(["DEL", base + "d:" + u]); cmds.push(["DEL", base + "r:" + u]); });
   await pipeline(cmds);
+  clearStoreCache();
 }
 
 /** スタッフに見せない設定（給与・時給、詳細表示の簡易パスワード）を取り除く */

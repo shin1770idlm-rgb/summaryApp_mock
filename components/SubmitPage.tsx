@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useShiftWin } from "@/lib/useShiftWin";
 import { toast } from "@/lib/toast";
 import { useStore } from "@/lib/useStore";
-import { TIMES, WD, clock, iso, isHoliday, lab, members, openPeriods, periodLabel, pkey, range } from "@/lib/shift";
+import { TIMES, WD, clock, extOf, iso, isHoliday, lab, members, openPeriods, periodLabel, pkey, range } from "@/lib/shift";
 import StoreShell, { ROLE_LABEL, Role, canManage } from "./StoreShell";
 import Icon from "./Icon";
 import { clearCache } from "./StorePage";
@@ -16,7 +16,7 @@ const ERR: Record<string, string> = {
 
 /** スタッフのシフト希望の提出（shift-next の提出画面と同じ流れ） */
 export default function SubmitPage({ id }: { id: string }) {
-  return <StoreShell id={id} title="シフト希望の提出">{({ name, role }) => <Submit id={id} name={name} role={role} />}</StoreShell>;
+  return <StoreShell id={id} prefetch title="シフト希望の提出">{({ name, role }) => <Submit id={id} name={name} role={role} />}</StoreShell>;
 }
 
 function Submit({ id, name, role }: { id: string; name: string; role: Role }) {
@@ -117,7 +117,7 @@ function Submit({ id, name, role }: { id: string; name: string; role: Role }) {
           </div>
         )}
         <h2>{plabel}</h2>
-        <div className="sub">提出期限：{cur.b.getMonth() + 1}月{cur.b.getDate()}日（{WD[cur.b.getDay()]}）まで。期限内なら何度でも出し直せます（最後に提出した内容が有効です）。</div>
+        <div className="sub">提出期限：{cur.b.getMonth() + 1}月{cur.b.getDate()}日（{WD[cur.b.getDay()]}）まで{sw && extOf(cur, sw) > 0 && <span className="sx-ext">期限が延長されました</span>}。期限内なら何度でも出し直せます（最後に提出した内容が有効です）。</div>
         <label className="r">名前
           <select value={sid} onChange={(e) => { setSid(e.target.value); setV({}); setMsg(null); }}>
             <option value="">選択してください</option>

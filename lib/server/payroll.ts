@@ -26,7 +26,9 @@ export async function writeExtras(month: string, eid: string, items: PayExtra[])
 /** その月の手当・備考の変更（社員IDごと。暗号化して保存） nikkei:v1:payedit:<YYYY-MM> */
 export const editKey = (month: string) => `${P}payedit:${month}`;
 export async function readEdits(month: string): Promise<Record<string, PayEdit>> {
-  const raw = await redis(["HGETALL", editKey(month)]);
+  return editsFrom(await redis(["HGETALL", editKey(month)]));
+}
+export function editsFrom(raw: unknown): Record<string, PayEdit> {
   const pairs: [string, string][] = Array.isArray(raw)
     ? raw.flatMap((x, i) => (i % 2 === 0 ? [[String(x), String(raw[i + 1])] as [string, string]] : []))
     : Object.entries((raw ?? {}) as Record<string, string>);

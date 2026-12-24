@@ -19,7 +19,7 @@ const fmtQty = (v: number) => String(Math.round(v * 100) / 100);
 
 /** 棚卸（URLは /stores/<店舗ID>/inventory） */
 export default function InventoryPage({ id }: { id: string }) {
-  return <StoreShell id={id} title="棚卸">{({ name, role }) => <Stocktake id={id} name={name} role={role} />}</StoreShell>;
+  return <StoreShell id={id} prefetch title="棚卸">{({ name, role }) => <Stocktake id={id} name={name} role={role} />}</StoreShell>;
 }
 
 function Stocktake({ id, name, role }: { id: string; name: string; role: Role }) {

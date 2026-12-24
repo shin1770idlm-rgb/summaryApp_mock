@@ -21,6 +21,21 @@ const addM = (ym: string, k: number) => { const [y, m] = ym.split("-").map(Numbe
 const BACK = 13;
 
 /**
+ * 先読み：店舗の画面を開いたとき、ログインの確認と同時に日計表のデータを読み始める（確認が終わるのを待ってから読むより速い）。
+ * useStore の最初の読み込みで、同じ URL の先読みがあればそれを使う（10秒より古いものは使わない）
+ */
+const pre = new Map<string, { at: number; p: Promise<Response> }>();
+const firstUrl = (storeId: string) => `/api/stores/${storeId}/state?from=${addM(thisMonth(), -BACK)}`;
+export function prefetchStore(storeId: string) {
+  const u = firstUrl(storeId);
+  if (pre.has(u)) return;
+  const p = fetch(u, { cache: "no-store", credentials: "same-origin", headers: { "Content-Type": "application/json" } });
+  p.catch(() => pre.delete(u));
+  pre.set(u, { at: Date.now(), p });
+}
+const takePre = (u: string) => { const x = pre.get(u); pre.delete(u); return x && Date.now() - x.at < 10000 ? x.p : null; };
+
+/**
  * 状態の保存：サーバー（Redis）に共有して保存する。サーバーが使えないときは、この端末のlocalStorageだけで動く。
  * - 設定と、1か月分ごとに保存し、版（rev）が合うときだけ書き込む（他の人の更新を黙って上書きしない）
  * - 一定時間ごと・画面に戻ったときに、他の人の更新を取り込む
@@ -89,7 +104,7 @@ export function useStore(storeId?: string, role?: string) {
   const pull = useCallback(async (initial: boolean): Promise<"ok" | "locked" | "local"> => {
     const c = ctx.current;
     let r: Response;
-    try { r = await api(url()); } catch { c.mode = "local"; setNote("サーバーに接続できません"); if (initial) setStatus("local"); return "local"; }
+    try { const u = url(), hit = initial ? takePre(u) : null; r = hit ? await hit : await api(u); } catch { c.mode = "local"; setNote("サーバーに接続できません"); if (initial) setStatus("local"); return "local"; }
     if (r.status === 401) { setStatus("locked"); return "locked"; }
     if (!r.ok) {
       c.mode = "local";

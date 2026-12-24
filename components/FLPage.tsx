@@ -12,7 +12,7 @@ import Note from "./ui/Note";
 
 /** FL確認（店長・本部のみ）：日計表のコストと請求金額のそれぞれで、FL比率を出して比べる */
 export default function FLPage({ id }: { id: string }) {
-  return <StoreShell id={id} title="FL確認">{({ name, role }) => <FLView id={id} name={name} role={role} />}</StoreShell>;
+  return <StoreShell id={id} prefetch title="FL確認">{({ name, role }) => <FLView id={id} name={name} role={role} />}</StoreShell>;
 }
 
 /** 比率と目標の比較（目標以下なら○、超えたら▲。色だけに頼らない） */

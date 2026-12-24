@@ -1,8 +1,8 @@
-import { AnnualStore, annualCell } from "@/lib/annual";
+import { AnnualStore, annualCellOf } from "@/lib/annual";
 import { yearMonths } from "@/lib/accounting";
 import { applyExt } from "@/lib/company";
 import { applyIngredients } from "@/lib/ingredients";
-import { State, ensureMonth, initialState } from "@/lib/logic";
+import { State, calc, ensureMonth, initialState } from "@/lib/logic";
 import { readExt } from "./company";
 import { readIngredientRefs } from "./ingredients";
 import { pipeline } from "./redis";
@@ -26,18 +26,19 @@ export async function readAnnual(stores: { id: string; name: string }[], start: 
       const set = get(0);
       const cur = months.map((_, k) => get(1 + k)), prv = pmonths.map((_, k) => get(13 + k));
       // 会社設定・社員給与ページの給与・食材管理の単価で計算。昨年同月のデータも入れて、日計表と同じ「昨年同日」を出す
-      const one = (mo: string, d: unknown, ly: unknown, pk: string) => {
-        if (!d) return null;
+      const prep = (mo: string, d: unknown, ly: unknown, pk: string) => {
         const S = { ...initialState(), ...(set ?? {}), month: mo, data: { [mo]: d, ...(ly ? { [pk]: ly } : {}) } } as State;
         ensureMonth(S, mo);
         if (ly) ensureMonth(S, pk);
         S.month = mo;
-        return annualCell(applyIngredients(applyExt(S, ext), ings));
+        return applyIngredients(applyExt(S, ext), ings);
       };
+      // 先に1年前の月を計算し、その日ごとの計算を今年の月の「昨年同日」に使う（同じ月を2回計算しない）
+      const pc = pmonths.map((mo, k) => (prv[k] ? calc(prep(mo, prv[k], null, "")) : null));
       return {
         id: s.id, name: s.name,
-        cells: months.map((mo, k) => one(mo, cur[k], prv[k], pmonths[k])),
-        prev: pmonths.map((mo) => one(mo, prv[pmonths.indexOf(mo)], null, "")),
+        cells: months.map((mo, k) => (cur[k] ? annualCellOf(calc(prep(mo, cur[k], prv[k], pmonths[k]), pc[k]?.rows ?? null)) : null)),
+        prev: pc.map((c) => (c ? annualCellOf(c) : null)),
       };
     }),
   };

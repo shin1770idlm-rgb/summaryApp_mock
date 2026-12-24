@@ -1,6 +1,7 @@
 import { ACC_CATS, CASH_CATS, CREDIT_CATS, MONTH_RE, TrendRow, YearCell, monthsBetween, trendCell, vendorKey, vendorMonthTotal } from "@/lib/accounting";
 import type { MonthData } from "@/lib/logic";
 import { auditReq } from "@/lib/server/audit";
+import { later } from "@/lib/server/later";
 import { configError } from "@/lib/server/guard";
 import { json } from "@/lib/server/http";
 import { pipeline } from "@/lib/server/redis";
@@ -57,7 +58,7 @@ export async function GET(req: Request) {
       });
       map.forEach(({ raw, ...r }) => rows.push({ ...r, key: vendorKey(r.name), cells: raw.map((c) => trendCell(r.kind, c)) }));
     });
-    await auditReq(req, "取引先別推移を閲覧", `${from}〜${to}`);
+    later(() => auditReq(req, "取引先別推移を閲覧", `${from}〜${to}`)); // 記録は返したあとで（待たせない）
     return json({ from, to, months, stores: stores.map((s) => ({ id: s.id, name: s.name })), rows });
   } catch { return json({ error: "redis_error" }, 502); }
 }

@@ -1,5 +1,6 @@
 import { VAULT_MAX, VaultEntry, checkEntry, toPublic } from "@/lib/vault";
 import { auditReq, auditView } from "@/lib/server/audit";
+import { later } from "@/lib/server/later";
 import { dataKeyFromEnv } from "@/lib/server/crypto";
 import { json, readJson } from "@/lib/server/http";
 import { redis } from "@/lib/server/redis";
@@ -23,7 +24,7 @@ export async function GET(req: Request) {
   try {
     const stores = await listStores();
     const [creds, hq, ...per] = await Promise.all([readCreds(), readEntries(HQ), ...stores.map((s) => readEntries(s.id))]);
-    await auditView(req, "パスワード管理（本部・全店舗の一覧）"); // 同じ人は30分に1回だけ記録
+    later(() => auditView(req, "パスワード管理（本部・全店舗の一覧）")); // 記録は返したあとで（待たせない）。同じ人は30分に1回だけ記録
     return json({
       entries: hq.map(toPublic),
       stores: stores.map((s, i) => ({ id: s.id, name: s.name, entries: per[i].map(toPublic) })),

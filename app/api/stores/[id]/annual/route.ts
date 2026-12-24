@@ -1,4 +1,5 @@
 import { auditView } from "@/lib/server/audit";
+import { later } from "@/lib/server/later";
 import { configError } from "@/lib/server/guard";
 import { json } from "@/lib/server/http";
 import { readAnnual } from "@/lib/server/annual";
@@ -31,7 +32,7 @@ export async function GET(req: Request, ctx: Ctx) {
     const fiscalEnd = st.fiscalEnd ?? DEFAULT_FISCAL_END;
     const start = q || fiscalStart(fiscalEnd);
     const r = await readAnnual([{ id: st.id, name: st.name }], start);
-    await auditView(req, "年間一覧（店舗）", `${st.name} ${start}`, id);
+    later(() => auditView(req, "年間一覧（店舗）", `${st.name} ${start}`, id)); // 記録は返したあとで（待たせない）
     return json({ start, fiscalEnd, fiscalSet: !!st.fiscalEnd, ...r });
   } catch {
     return json({ error: "redis_error" }, 502);

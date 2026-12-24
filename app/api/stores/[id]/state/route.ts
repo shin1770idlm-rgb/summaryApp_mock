@@ -2,7 +2,7 @@ import { configError } from "@/lib/server/guard";
 import { json } from "@/lib/server/http";
 import { pipeline, redis } from "@/lib/server/redis";
 import { Role, canManage, storeRole } from "@/lib/server/session";
-import { readExt } from "@/lib/server/company";
+import { extCmds, extFrom } from "@/lib/server/company";
 import { dataBase, getStore, stripForStaff } from "@/lib/server/stores";
 import { staffMonth } from "@/lib/server/staffMonth";
 
@@ -38,20 +38,28 @@ const view = (role: Role, unit: string, v: unknown) => (unit === "settings" && !
 
 /** 設定と月のデータ（または版だけ）を返す。?from・?to で月の範囲を絞れる */
 export async function GET(req: Request, ctx: Ctx) {
-  const g = await guard(req, ctx);
-  if (g instanceof Response) return g;
-  const { P, role } = g;
+  const e = configError();
+  if (e) return e;
+  const { id } = await ctx.params;
+  const role = await storeRole(req, id);
+  if (!role) return json({ error: "unauthorized" }, 401);
+  const P = dataBase(id);
   try {
     const sp = new URL(req.url).searchParams;
     const revsOnly = sp.get("revs") === "1";
     // 読む月の範囲（?from=YYYY-MM&to=YYYY-MM）。指定がなければ全部の月。データが増えても速く読めるように、画面は必要な月だけを読む
     const ym = (v: string | null) => (v && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : "");
     const from = ym(sp.get("from")), to = ym(sp.get("to"));
-    const months = ((await redis(["SMEMBERS", P + "months"])) as string[]).filter((m) => (!from || m >= from) && (!to || m <= to)).sort();
+    // 店舗があるかの確認と、月の一覧は同時に読む（通信の往復を減らす）
+    const [st, mAll] = await Promise.all([getStore(id), redis(["SMEMBERS", P + "months"]) as Promise<string[]>]);
+    if (!st) return json({ error: "unauthorized" }, 401);
+    const months = (mAll ?? []).filter((m) => (!from || m >= from) && (!to || m <= to)).sort();
     const units = ["settings", ...months.map((m) => "month:" + m)];
     const cmds: (string | number)[][] = units.map((u) => ["GET", P + "r:" + u]);
     if (!revsOnly) units.forEach((u) => cmds.push(["GET", P + "d:" + u]));
-    const res = await pipeline(cmds);
+    // 会社設定と社員の一覧も同じ通信で読む（全体のときだけ。版の確認では読まない）
+    const xc = revsOnly ? [] : extCmds(canManage(role), months), n0 = cmds.length;
+    const res = await pipeline([...cmds, ...xc]);
     const revs: Record<string, number> = {};
     const data: Record<string, unknown> = {};
     units.forEach((u, i) => {
@@ -59,8 +67,7 @@ export async function GET(req: Request, ctx: Ctx) {
       const raw = revsOnly ? null : (res[units.length + i] as string | null);
       if (raw) data[u] = view(role, u, JSON.parse(raw));
     });
-    // 会社設定と社員の一覧（全体のときだけ。版の確認では読まない）
-    const ext = revsOnly ? undefined : await readExt(canManage(role), months); // 読んだ月の、その月だけの手当の変更も
+    const ext = revsOnly ? undefined : extFrom(canManage(role), months, res.slice(n0)); // 読んだ月の、その月だけの手当の変更も
     return json({ revs, data, role, ext });
   } catch {
     return json({ error: "redis_error" }, 502);

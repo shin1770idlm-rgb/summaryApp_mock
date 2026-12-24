@@ -2,6 +2,7 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import Icon, { type IconName } from "./Icon";
 import Loading from "./ui/Loading";
+import { prefetchStore } from "@/lib/useStore";
 
 export type Role = "admin" | "manager" | "staff";
 export const ROLE_LABEL: Record<Role, string> = { admin: "本部", manager: "店長", staff: "スタッフ" };
@@ -18,9 +19,10 @@ const curPage = () => { try { const p = location.pathname.split("/")[3] ?? ""; r
  * 店舗の中のページ（日計表・シフト・棚卸）の共通の枠：店舗名とログイン中の役割を確かめてから中身を出す。
  * ログインしていなければ、店舗ページのログインへ移り、ログインのあとこのページへ戻す（?next=）
  */
-export default function StoreShell({ id, title, children }: { id: string; title: string; children: (info: Info) => ReactNode }) {
+export default function StoreShell({ id, title, children, prefetch }: { id: string; title: string; children: (info: Info) => ReactNode; prefetch?: boolean }) {
   const [info, setInfo] = useState<Info | null | undefined>(undefined);
   useEffect(() => {
+    if (prefetch) prefetchStore(id); // 日計表のデータは、ログインの確認と同時に読み始める（確認を待たない）
     fetch(`/api/stores/${id}/session`, { cache: "no-store", credentials: "same-origin" })
       .then((r) => (r.ok ? r.json() : null))
       .then((j: { ok?: boolean; name?: string; role?: Role } | null) => {

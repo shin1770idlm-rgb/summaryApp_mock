@@ -3,6 +3,7 @@ import { State, calc, ensureMonth, initialState, ptStepOf, wageAt } from "@/lib/
 import { yearMonths } from "@/lib/accounting";
 import { PT_CHK_KEY, type PtChk, type PtData, type PtRow, type PtStore } from "@/lib/parttime";
 import { auditReq } from "@/lib/server/audit";
+import { later } from "@/lib/server/later";
 import { readExt } from "@/lib/server/company";
 import { configError } from "@/lib/server/guard";
 import { json } from "@/lib/server/http";
@@ -68,7 +69,7 @@ export async function GET(req: Request) {
       const monthTotal = months.map((_, mi) => rows.reduce((q, r) => q + (r.cells[mi]?.pay ?? 0), 0));
       return { id: s.id, name: s.name, hidden: !!s.hidden, rows, monthTotal, total: monthTotal.reduce((a, b) => a + b, 0), months: has, step: ptStepOf(base) };
     });
-    await auditReq(req, "アルバイト給与（年間）を閲覧", `${months[0]}〜${months[11]}`);
+    later(() => auditReq(req, "アルバイト給与（年間）を閲覧", `${months[0]}〜${months[11]}`)); // 記録は返したあとで（待たせない）
     const data: PtData = { start, months, stores: out, total: out.reduce((q, s) => q + s.total, 0) };
     return json(data);
   } catch { return json({ error: "redis_error" }, 502); }

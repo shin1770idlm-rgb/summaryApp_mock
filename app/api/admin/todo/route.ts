@@ -36,19 +36,21 @@ export async function GET(req: Request) {
     const today = jstToday(), months = monthsBack(today, n), [pm, cm, nm] = todoMonths(today);
     // 食材管理で使っているのに、業者一覧（取引先一覧）にない業者（会社全体。期間に関係なく出す）
     // 日計表に入力がある取引先は、取引先一覧に自動で追加し、経理担当者が情報を入れるまで「入力待ち」として出す
-    await syncDailyVendors().catch(() => 0);
-    const [allStores, ings, vlist] = await Promise.all([listStores(), readIngredients().catch(() => []), readVendors().catch(() => [])]);
+    // （何度も開く画面なので、自動の追加の確認は1分に1回まで。取引先一覧の画面では毎回確認する）
+    await syncDailyVendors(undefined, { every: 60 }).catch(() => 0);
+    // ここからの読み込みは、互いに関係しないので同時に読む（通信の往復を減らす）
+    const [allStores, ings, vlist, usage0] = await Promise.all([listStores(), readIngredients().catch(() => []), readVendors().catch(() => []),
+      dailyVendorUsage().catch(() => ({ months: [], byKey: {} as Record<string, { cat: string }[]> }))]);
     const vendors = unregisteredVendors(ings, vlist);
     // 取引先一覧で、情報が入っていない取引先（本部が入力する対象）：自動追加して入力待ちのもの＋必要な情報が足りないもの。
     // 日計表で現金経費にだけ登録のある取引先（直近3か月）は、入力待ちでなければ出さない（担当者・振込先などがいらないことが多いため）
-    const usage = await dailyVendorUsage().catch(() => ({ months: [], byKey: {} as Record<string, { cat: string }[]> }));
+    const usage = usage0;
     const cashKeys = new Set(CASH_CATS.map((c) => c.key));
     const cashOnly = (name: string) => { const u = usage.byKey[vendorKey(name)] ?? []; return u.length > 0 && u.every((x) => cashKeys.has(x.cat)); };
     const vendorInfo = vlist.filter((v) => vendorPending(v) || (vendorMissing(v).length > 0 && !cashOnly(v.name)))
       .map((v) => ({ id: v.id, name: v.name, src: v.auto?.src ?? "", pending: vendorPending(v), missing: vendorMissing(v) }))
       .sort((a, b) => Number(b.pending) - Number(a.pending) || a.name.localeCompare(b.name, "ja"));
     const stores = allStores.filter((s) => !s.hidden);
-    const shiftWins = await readShiftWins(stores.map((s) => s.id)); // シフト希望の提出期間（店舗ごと。本部の全店舗設定）
     if (!stores.length) return json({ today, months, stores: [], vendors, vendorInfo });
     const dm = [...months, nm]; // 日計表は期間の月と翌月（次の半月のシフト）
     const per = (id: string) => {
@@ -57,7 +59,8 @@ export async function GET(req: Request) {
         ...dm.map((m) => ["GET", P + "d:month:" + m]), ...months.map((m) => ["HGETALL", P + "haccp:" + m]), ...months.map((m) => ["HGETALL", P + "dep:" + m])];
     };
     const N = per("x").length;
-    const [res, ext] = await Promise.all([pipeline(stores.flatMap((s) => per(s.id))), readExt(true, [pm])]);
+    // シフト希望の提出期間（店舗ごと。本部の全店舗設定）も同時に読む
+    const [res, ext, shiftWins] = await Promise.all([pipeline(stores.flatMap((s) => per(s.id))), readExt(true, [pm]), readShiftWins(stores.map((s) => s.id))]);
     const out = stores.map((s, i) => {
       const r = res.slice(i * N, (i + 1) * N);
       const set = parse<Partial<State>>(r[0]);

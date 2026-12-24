@@ -63,7 +63,9 @@ export async function dailyVendorUsage(months: string[] = recentMonths(Date.now(
  * 対象は全店舗の、渡した月（ふつうは今月と前月）。追加した取引先は「情報の入力待ち」になり、経理担当者が担当者・電話番号などを入れて保存すると済みになる。
  * 経理担当者が削除した名前は、もう自動では追加しない。同時に何度も走らないように、短いロックをかける
  */
-export async function syncDailyVendors(months: string[] = recentMonths()): Promise<number> {
+export async function syncDailyVendors(months: string[] = recentMonths(), opt: { every?: number } = {}): Promise<number> {
+  // every（秒）：前の確認からこの秒数がたっていなければ、確認しない（本部のトップなど、何度も開く画面を速くする）
+  if (opt.every && (await redis(["SET", VEND + ":synced", "1", "NX", "EX", opt.every])) === null) return 0;
   const lock = VEND + ":synclock";
   if ((await redis(["SET", lock, "1", "NX", "EX", "20"])) === null) return 0;
   try {
@@ -88,8 +90,9 @@ export async function syncDailyVendors(months: string[] = recentMonths()): Promi
     const todo = [...found.entries()].filter(([k]) => !have.has(k) && !skip.has(k)).slice(0, Math.max(0, VENDOR_MAX - list.length));
     if (!todo.length) return 0;
     const now = Date.now(), cmds: string[][] = [];
-    for (const [, f] of todo) {
-      const n = (await redis(["INCR", VEND + ":seq"])) as number;
+    const last = (await redis(["INCRBY", VEND + ":seq", todo.length])) as number; // 番号はまとめて取る（1回の通信）
+    for (const [i, [, f]] of todo.entries()) {
+      const n = last - todo.length + 1 + i;
       const v: VendorRec = { ...EMPTY_VENDOR, id: "v" + n, name: f.name.slice(0, 60), createdAt: now, updatedAt: now, auto: { src: f.src, at: now } };
       cmds.push(["HSET", VEND, v.id, JSON.stringify(v)]);
     }

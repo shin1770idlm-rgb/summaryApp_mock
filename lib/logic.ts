@@ -462,11 +462,12 @@ function core(S: State, ly: Ly | null) {
   return { rows, t, n, N, odd, last, st, pt, totSal, tx, hasLy: !!ly };
 }
 
-export function calc(S: State) {
+/** lyRows：昨年同月の日ごとの計算（すでに計算してあれば渡すと、もう一度計算しない。年間一覧など、たくさんの月を計算するときに速くする） */
+export function calc(S: State, lyRows?: Ly["rows"] | null) {
   const [y, mm] = S.month.split("-");
   const pk = `${+y - 1}-${mm}`;
   const pm = S.data[pk];
-  const ly = pm ? { rows: core({ ...S, month: pk }, null).rows, monthly: monthlyTotal(pm) } : null;
+  const ly = pm ? { rows: lyRows ?? core({ ...S, month: pk }, null).rows, monthly: monthlyTotal(pm) } : null;
   return core(forMonth(S), ly); // 目標はその月の目標（月ごとの目標があればそれ）
 }
 export type Calc = ReturnType<typeof calc>;

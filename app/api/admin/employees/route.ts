@@ -5,6 +5,7 @@ import { redis } from "@/lib/server/redis";
 import { isAdmin } from "@/lib/server/session";
 import { EMP, readAllowanceTypes, readEmployees, writeEmployee } from "@/lib/server/employees";
 import { auditReq } from "@/lib/server/audit";
+import { later } from "@/lib/server/later";
 import { getStore } from "@/lib/server/stores";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +18,7 @@ export async function GET(req: Request) {
   if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
   try {
     const [employees, allowTypes] = await Promise.all([readEmployees(), readAllowanceTypes()]);
-    await auditReq(req, "社員給与を閲覧", `${employees.length}人`);
+    later(() => auditReq(req, "社員給与を閲覧", `${employees.length}人`)); // 記録は返したあとで（待たせない）
     return json({ employees, allowTypes });
   } catch { return json({ error: "redis_error" }, 502); }
 }

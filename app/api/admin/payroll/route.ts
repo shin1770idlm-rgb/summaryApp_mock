@@ -1,5 +1,6 @@
 import { checkPayEdit, checkPayExtras } from "@/lib/employees";
 import { auditReq } from "@/lib/server/audit";
+import { later } from "@/lib/server/later";
 import { readEmployee } from "@/lib/server/employees";
 import { configError } from "@/lib/server/guard";
 import { json, readJson } from "@/lib/server/http";
@@ -25,7 +26,7 @@ export async function GET(req: Request) {
   if (!MONTH.test(month)) return json({ error: "bad_month" }, 400);
   try {
     const d = await computePayroll(month);
-    await auditReq(req, "給与計算を閲覧", month);
+    later(() => auditReq(req, "給与計算を閲覧", month)); // 記録は返したあとで（待たせない）
     return json(d);
   } catch {
     return json({ error: "redis_error" }, 502);
