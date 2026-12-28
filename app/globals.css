@@ -2643,3 +2643,15 @@ input.hhmm[aria-invalid="true"]{border-color:var(--ng,#c0392b);background:color-
 .sxd-close.off b{color:var(--mute)}
 .xa-dates s{color:var(--mute);font-weight:600}
 @media (max-width:560px){.sxd-close{flex-direction:column;align-items:stretch}}
+
+/* シフト表だけの拡大・縮小（スマホ：表の上で2本指。ページ全体は拡大しない） */
+.sx .wrapx.scroll{touch-action:pan-x pan-y}
+.sx-zoom{display:none;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0 -2px;font-size:13px}
+.sx-zoom.on{display:flex}
+.sx-zoom-l{color:var(--mute);font-weight:600}
+.sx-zoom button{min-width:40px;height:36px;padding:0 10px;border-radius:8px;font-size:16px;font-weight:700;line-height:1}
+.sx-zoom .sx-zoom-v{min-width:64px;font-size:14px;font-variant-numeric:tabular-nums}
+.sx-zoom .sx-zoom-fit{font-size:13px}
+.sx-zoom-h{color:var(--mute);font-size:11.5px}
+@media (max-width:900px),(pointer:coarse){.sx-zoom{display:flex}}
+@media (max-width:420px){.sx-zoom-h{flex-basis:100%}}

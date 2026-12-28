@@ -9,6 +9,7 @@ import {
 } from "@/lib/shift";
 import { useStore } from "@/lib/useStore";
 import { useShiftWinState } from "@/lib/useShiftWin";
+import { ZOOM_MAX, ZOOM_MIN, useTableZoom } from "@/lib/useTableZoom";
 import SyncBadge from "./SyncBadge";
 import { AlertBar } from "./NumInput";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
@@ -77,6 +78,8 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
   useEffect(() => { if (ready && S.month !== ym) update((d) => { d.month = ym; }); }, [ready, ym, S.month, update]);
 
   /* ----- 元に戻す・やり直し（最大50件。同じ入力欄への続けての入力は1回にまとめる） ----- */
+  const wrapRef = useRef<HTMLDivElement>(null), tblRef = useRef<HTMLTableElement>(null);
+  const zm = useTableZoom(wrapRef, tblRef, "nk:shiftZoom"); // シフト表だけの拡大・縮小（スマホは2本指で広げる／つまむ）
   const hist = useRef<State[]>([]), fut = useRef<State[]>([]), lastTag = useRef({ t: "", at: 0 });
   const [hN, setHN] = useState(0), [fN, setFN] = useState(0);
   const sRef = useRef(raw); sRef.current = raw;
@@ -522,7 +525,15 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
           <div className="gacts"><button className="primary gsave" onClick={saveGrid}>登録</button><button onClick={cancelGrid}>キャンセル</button></div>
         </div>
       )}
-      <div className={"wrapx scroll" + (grid ? " gmode" : "")}><table className={"shift" + (full ? " mg" : "")}>
+      <div className={"sx-zoom" + (zm.z !== 1 ? " on" : "")} role="group" aria-label="シフト表の大きさ">
+        <span className="sx-zoom-l">表の大きさ</span>
+        <button type="button" onClick={() => zm.zoomBy(1 / 1.25)} disabled={zm.z <= ZOOM_MIN} aria-label="縮小">−</button>
+        <button type="button" className="sx-zoom-v" onClick={() => zm.set(1)} title="元の大きさ（100%）に戻す">{Math.round(zm.z * 100)}%</button>
+        <button type="button" onClick={() => zm.zoomBy(1.25)} disabled={zm.z >= ZOOM_MAX} aria-label="拡大">＋</button>
+        <button type="button" className="sx-zoom-fit" onClick={zm.fit} title="表の横幅を画面に合わせる（期間の全日を1画面に）">全体</button>
+        <span className="sx-zoom-h">表の上で2本指を広げる／つまむと拡大・縮小</span>
+      </div>
+      <div ref={wrapRef} className={"wrapx scroll" + (grid ? " gmode" : "")}><table ref={tblRef} style={zm.z !== 1 ? { zoom: zm.z } : undefined} className={"shift" + (full ? " mg" : "")}>
         <colgroup><col style={{ width: full ? 250 : 124 }} /><col style={{ width: 72 }} />{ds.map((d) => <col key={+d} />)}{half && <col style={{ width: 50 }} />}<col style={{ width: 50 }} /><col style={{ width: 56 }} />{full && <><col style={{ width: 78 }} /><col style={{ width: 98 }} /></>}</colgroup>
         <thead>
           <tr>
