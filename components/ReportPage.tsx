@@ -5,7 +5,7 @@ import { CATS, breakSplit, breakTotal, calc, ensureMonth, hn, parseBreaks, pct, 
 import { useStore } from "@/lib/useStore";
 import { applyDayShift, dayShiftPlan, parseShift } from "@/lib/ops";
 import { clock, iso } from "@/lib/shift";
-import { hasSales, hasShift, hasWork } from "@/lib/todo";
+import { hasSales, hasShift, hasWork, isClosed } from "@/lib/todo";
 import { notify } from "@/lib/notify";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
 import SyncBadge, { syncLabel } from "./SyncBadge";
@@ -27,6 +27,10 @@ const bizToday = () => { const n = new Date(); return atNoon(new Date(n.getFullY
 const addDay = (d: Date, k: number) => atNoon(new Date(d.getFullYear(), d.getMonth(), d.getDate() + k));
 const parseD = (s: string | null) => { const m = s && /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); return m ? atNoon(new Date(+m[1], +m[2] - 1, +m[3])) : null; };
 const filled = (v: unknown) => v !== undefined && v !== null && v !== "" && +v !== 0;
+/** 入力されているか（0 も入力として数える） */
+const entered = (v: unknown) => v !== undefined && v !== null && v !== "";
+/** 入力漏れを探す日数（今日の営業日の前の日から） */
+const LOOKBACK = 7;
 
 /** 営業実績入力：店舗ページの一番大きいボタンから開く、1日分（その日の営業）の入力画面。日計表と同じデータに書き込む */
 export default function ReportPage({ id }: { id: string }) {
@@ -48,8 +52,8 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
   const S = useMemo(() => applyExt(raw, ext), [raw, ext]);
   const c = useMemo(() => calc(S), [S]);
   const [vendor, setVendor] = useState<{ cat: string; id: number | null } | null>(null);
+  const [allMiss, setAllMiss] = useState(false); // 入力漏れの日を全部出すか（初めは新しい3日だけ）
   const [brk, setBrk] = useState<{ kind: "st" | "pt"; id: number } | null>(null);
-  const [showEx, setShowEx] = useState(false);
 
   if (!ready || S.month !== ym) {
     return (
@@ -105,17 +109,51 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
     notify(`${md} のシフトを、${plan.set.length}人の勤務時間に反映しました。`);
   };
 
+  /* ----- 税率別の売上：8%・10% それぞれ税込・税抜を必ず入れる（売上がない税率は 0）。税額＝税込−税抜 ----- */
+  const taxRows = ([["8", "t8", "e8", 8], ["10", "t10", "e10", 10]] as const).map(([nm, ik, ek, rate]) => {
+    const hasI = entered(a[ik]), hasE = entered(a[ek]), inc = x(ik), ex = x(ek), tax = inc - ex;
+    const err = hasI && hasE ? (ex > inc ? "税抜が税込より大きくなっています" : ex > 0 && Math.abs(tax - ex * rate / 100) > Math.max(2, ex * 0.005) ? `税額が税抜の${rate}%（${yen(Math.floor(ex * rate / 100))}円）と合いません。金額を見直してください` : inc > 0 && ex === 0 ? "税抜が 0円 になっています" : "") : "";
+    return { nm, ik, ek, rate, hasI, hasE, inc, ex, tax, done: hasI && hasE, err };
+  });
+  const taxDone = taxRows.every((t) => t.done);
+
   /* ----- 入力の状況（上の目次） ----- */
-  const salesDone = hasSales(month, day);
+  const salesDone = hasSales(month, day) && taxDone;
   const expN = [...CASH_CATS, ...CREDIT_CATS].reduce((n, cat) => n + (month?.vends[cat] ?? []).filter((vd) => filled(a[cat + "_" + vd.id])).length, 0);
   const workDone = hasWork(month, day);
   const allDone = closed || (salesDone && (workDone || !shiftOn));
+  // salesWarn は下で（照合の結果が要るので）
   const goto = (sid: string) => document.getElementById(sid)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   const isToday = ds === iso(today), isYest = ds === iso(addDay(today, -1));
+  const mdw = (d: Date) => `${d.getMonth() + 1}月${d.getDate()}日（${WD[d.getDay()]}）`;
+
+  /* ----- 直近の入力漏れ（今日の営業日の前の日から7日。使い始める前の日・店休日は数えない） ----- */
+  const firstUse = (() => {
+    let f = "";
+    Object.entries(S.data).forEach(([k, m]) => Object.keys(m?.days ?? {}).forEach((dd) => { if (hasSales(m, +dd)) { const s2 = `${k}-${String(+dd).padStart(2, "0")}`; if (!f || s2 < f) f = s2; } }));
+    return f;
+  })();
+  const missing: { d: Date; what: string }[] = [];
+  for (let i = LOOKBACK; i >= 1; i--) {
+    const d = addDay(today, -i), s2 = iso(d), m = S.data[s2.slice(0, 7)], dd = d.getDate();
+    if (!firstUse || s2 < firstUse || !m || isClosed(m, dd)) continue;
+    const ad = m.days?.[dd] ?? {};
+    const taxOk = ["t8", "e8", "t10", "e10"].every((k) => entered(ad[k]));
+    if (!hasSales(m, dd)) missing.push({ d, what: "売上・来客" });
+    else if (hasShift(m, dd) && !hasWork(m, dd)) missing.push({ d, what: "勤怠" });
+    else if (!taxOk) missing.push({ d, what: "税率別の売上" });
+  }
+  const markClosed = (d: Date) => {
+    if (!window.confirm(`${mdw(d)} を店休日にします。よろしいですか？\n（あとから営業実績入力の「営業日」で戻せます）`)) return;
+    const k = iso(d).slice(0, 7), dd = d.getDate();
+    update((s3) => { if (!s3.data[k]) ensureMonth(s3, k); s3.data[k].closed[dd] = true; });
+    notify(`${mdw(d)} を店休日にしました。`);
+  };
   const tgt = targetsOf(S);
   const unit = r && r.ac ? r.as / r.ac : NaN;
   const check = r && r.hasN && r.sum > 0; // 税率別の売上と、現計＋信計＋外売り の照合
+  const salesWarn = salesDone && (taxRows.some((t) => t.err) || (check && Math.abs(r.tdiff) >= 1)); // 入っているが、金額が合わない
 
   /* ----- 勤怠：シフトか入力がある人を先に、ほかの人は折りたたむ ----- */
   const people = [
@@ -156,27 +194,50 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
         <div className="rp-title"><h1>営業実績入力</h1><span className="rp-store">{storeName}</span><SyncBadge status={status} note={note} /></div>
         <div className="rp-date" role="group" aria-label="入力する日">
           <button type="button" onClick={() => setDate(addDay(date, -1))} aria-label="前の日"><Icon name="chevL" size={22} /></button>
-          <label className="rp-dl">
+          <label className={"rp-dl" + (isToday ? "" : " past")}>
             <b>{date.getMonth() + 1}月{day}日（{WD[date.getDay()]}）</b>
-            {isToday ? <span className="rp-chip">今日</span> : isYest ? <span className="rp-chip y">昨日</span> : <span className="rp-chip o">過去の日</span>}
+            {isToday ? <span className="rp-chip">今日</span> : <span className="rp-chip ng">{isYest ? "昨日" : "過去の日"}</span>}
             <input type="date" value={ds} max={iso(today)} onChange={(e) => { const d = parseD(e.target.value); if (d && d <= today) setDate(d); }} aria-label="日付を選ぶ" />
           </label>
           <button type="button" onClick={() => setDate(addDay(date, 1))} disabled={date >= today} aria-label="次の日"><Icon name="chevR" size={22} /></button>
         </div>
+        {!isToday && <p className="rp-past-mini">⚠ 今日ではありません（今日は {mdw(today)}）</p>}
         {!closed && <nav className="rp-steps" aria-label="入力の状況">
-          <button type="button" className={salesDone ? "done" : ""} onClick={() => goto("rp-sales")}><i>{salesDone ? "✓" : "1"}</i>売上・来客</button>
+          <button type="button" className={salesWarn ? "warn" : salesDone ? "done" : ""} onClick={() => goto("rp-sales")}><i>{salesWarn ? "!" : salesDone ? "✓" : "1"}</i>{salesWarn ? "売上 要確認" : "売上・来客"}</button>
           <button type="button" className={expN ? "done" : ""} onClick={() => goto("rp-exp")}><i>{expN ? "✓" : "2"}</i>経費{expN ? ` ${expN}件` : ""}</button>
           <button type="button" className={workDone ? "done" : ""} onClick={() => goto("rp-work")}><i>{workDone ? "✓" : "3"}</i>勤怠</button>
         </nav>}
       </div>
 
+      {!isToday && <div className="rp-past" role="alert">
+        <b>⚠ 今日ではありません。{mdw(date)}の入力です</b>
+        <span>今日の営業日は {mdw(today)} です。入力漏れを直すときだけ、この日に入力してください。</span>
+        <button type="button" onClick={() => setDate(today)}>今日の入力に戻る</button>
+      </div>}
+
+      {/* ----- 入力漏れ（直近7日） ----- */}
+      {missing.length > 0 && <section className="rp-miss" aria-label="入力が漏れている日">
+        <h2>⚠ 入力が漏れている日があります（{missing.length}日）</h2>
+        <p>日付を押すと、その日の入力に移ります（今日の入力ではありません）。休みだった日は「店休日にする」を押してください。</p>
+        <ul>{[...missing].reverse().filter((mm, i) => allMiss || i < 3 || iso(mm.d) === ds).map((mm) => {
+          const cur = iso(mm.d) === ds;
+          return (
+            <li key={iso(mm.d)} className={cur ? "cur" : ""}>
+              <button type="button" className="rp-miss-go" onClick={() => setDate(mm.d)} disabled={cur}><b>{mdw(mm.d)}</b><small>{mm.what}が未入力</small>{cur ? <em>入力中</em> : <i aria-hidden="true">›</i>}</button>
+              <button type="button" className="rp-miss-cl" onClick={() => markClosed(mm.d)}>店休日にする</button>
+            </li>
+          );
+        })}</ul>
+        {missing.length > 3 && <button type="button" className="rp-miss-all" onClick={() => setAllMiss((v0) => !v0)}>{allMiss ? "新しい3日だけ表示 ▴" : `ほか ${missing.length - 3}日も表示 ▾`}</button>}
+      </section>}
+
       {/* ----- 営業（店休日・天候） ----- */}
       <section className="rp-card">
         <h2>営業</h2>
-        <label className={"rp-switch" + (closed ? " on" : "")}>
-          <input type="checkbox" checked={closed} onChange={(e) => setClosed(e.target.checked)} />
-          <span className="rp-sw" aria-hidden="true" />この日は店休日
-        </label>
+        <div className="rp-open" role="radiogroup" aria-label="営業日か店休日か">
+          <button type="button" role="radio" aria-checked={!closed} className={!closed ? "on" : ""} onClick={() => closed && setClosed(false)}>営業日</button>
+          <button type="button" role="radio" aria-checked={closed} className={closed ? "on cl" : ""} onClick={() => !closed && setClosed(true)}>店休日</button>
+        </div>
         {!closed && <div className="rp-weather" role="radiogroup" aria-label="天候">
           <span className="rp-lbl">天候</span>
           {WEATHER.map((w) => <button key={w} type="button" role="radio" aria-checked={a.w === w} className={a.w === w ? "on" : ""} onClick={() => set("w", a.w === w ? "" : w)}>{w}</button>)}
@@ -206,22 +267,31 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
             {halfRow("x1", "x2", "信計（カードなど・税込）", "円")}
           </div>}
           <div className="rp-grid"><NumField label="外売り（税込）" unit="円" value={v("o")} onChange={(val) => set("o", val)} hint="店の外での売上があれば" /></div>
-          <h3>税率別の売上</h3>
-          <div className="rp-grid">
-            <NumField label="8%対象（税込）" unit="円" value={v("t8")} onChange={(val) => set("t8", val)} />
-            <NumField label="10%対象（税込）" unit="円" value={v("t10")} onChange={(val) => set("t10", val)} />
-            {(showEx || filled(a.e8) || filled(a.e10)) && <>
-              <NumField label="8%対象（税抜）" unit="円" value={v("e8")} placeholder={x("t8") ? yen(Math.trunc(x("t8") * 100 / 108 + 1e-7)) : undefined} onChange={(val) => set("e8", val)} hint="空なら税込から計算" />
-              <NumField label="10%対象（税抜）" unit="円" value={v("e10")} placeholder={x("t10") ? yen(Math.trunc(x("t10") * 100 / 110 + 1e-7)) : undefined} onChange={(val) => set("e10", val)} hint="空なら税込から計算" />
-            </>}
+          <h3>税率別の売上<span className="rp-req">必須</span></h3>
+          <p className="rp-note">8%・10% それぞれ、レシートの税込と税抜を入力してください（その税率の売上がない日は 0）。税額は自動で計算します。</p>
+          <div className="rp-taxes">
+            {taxRows.map((t) => (
+              <div key={t.nm} className={"rp-tax" + (t.err ? " ng" : t.done ? " ok" : "")}>
+                <div className="rp-tax-h"><b>{t.nm}%対象</b>{t.done ? (t.err ? <span className="ng">要確認</span> : <span className="ok">✓</span>) : <span className="ng">未入力</span>}</div>
+                <div className="rp-grid">
+                  <NumField label={`${t.nm}%対象（税込）`} cap="税込" unit="円" value={v(t.ik)} onChange={(val) => set(t.ik, val)} miss={!t.hasI} />
+                  <NumField label={`${t.nm}%対象（税抜）`} cap="税抜" unit="円" value={v(t.ek)} onChange={(val) => set(t.ek, val)} miss={!t.hasE} />
+                </div>
+                <div className="rp-taxv">
+                  <span>{t.nm}%の税額</span>
+                  <b>{t.done ? `${yen(t.tax)}円` : "–"}</b>
+                  {t.done && t.ex > 0 && <small>（税抜の {(t.tax / t.ex * 100).toFixed(1)}%）</small>}
+                </div>
+                {t.err && <p className="rp-taxerr">⚠ {t.err}</p>}
+              </div>
+            ))}
           </div>
-          {!(showEx || filled(a.e8) || filled(a.e10)) && <button type="button" className="rp-more" onClick={() => setShowEx(true)}>レシートに税抜の金額があるときは、税抜も入力する ▾</button>}
           {check ? (Math.abs(r.tdiff) < 1
             ? <p className="rp-match ok">✓ 税率別の合計（{yen(r.inc)}円）と、現計＋信計＋外売り（{yen(r.sum)}円）が一致しています</p>
             : <p className="rp-match ng"><b>⚠ 合計が {yen(Math.abs(r.tdiff))}円 違います</b>税率別の合計 {yen(r.inc)}円 ／ 現計＋信計＋外売り {yen(r.sum)}円。レシートの数字を見直してください。</p>)
             : null}
           <dl className="rp-sum">
-            <div><dt>消費税額</dt><dd>{r.hasN || r.hasE ? yen(r.ct) : "–"}円</dd></div>
+            <div><dt>消費税額（8%＋10%）</dt><dd>{taxDone ? `${yen(taxRows[0].tax + taxRows[1].tax)}円` : "–"}</dd></div>
             <div><dt>実績売上(税込)</dt><dd>{yen(r.inc)}円</dd></div>
             <div><dt>実績売上(税抜)</dt><dd><b>{yen(r.as)}円</b></dd></div>
           </dl>
@@ -256,9 +326,9 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
         </section>
       </>}
 
-      <div className={"rp-end" + (allDone ? " done" : "")}>
-        {allDone ? <b>✓ {date.getMonth() + 1}月{day}日の入力はそろっています。おつかれさまでした。</b>
-          : <b>{[!salesDone && "売上・来客", shiftOn && !workDone && "勤怠"].filter(Boolean).join("・")}が、まだ入っていません。</b>}
+      <div className={"rp-end" + (allDone && !salesWarn ? " done" : "")}>
+        {allDone && !salesWarn ? <b>✓ {date.getMonth() + 1}月{day}日の入力はそろっています。おつかれさまでした。</b>
+          : <b className="ng">{[!hasSales(month, day) && "売上・来客", salesWarn && "売上の金額の確認（合計か税額が合っていません）", hasSales(month, day) && !taxDone && "税率別の売上（税込・税抜）", shiftOn && !workDone && "勤怠"].filter(Boolean).join("・")}が、まだ入っていません。</b>}
         <span>入力した内容は自動で保存され、日計表にそのまま入ります。</span>
         <a className="btnlink" href={`/stores/${storeId}/daily`}>日計表で確認する</a>
       </div>
@@ -270,11 +340,11 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
 }
 
 /** 大きめの数字の入力欄（足し算もできる。金額は欄を離れるとカンマ付きで表示） */
-function NumField({ label, cap, unit, value, onChange, hint, placeholder }: {
-  label: string; cap?: string; unit: string; value: number | string | undefined; onChange: (v: string) => void; hint?: string; placeholder?: string;
+function NumField({ label, cap, unit, value, onChange, hint, placeholder, miss }: {
+  label: string; cap?: string; unit: string; value: number | string | undefined; onChange: (v: string) => void; hint?: string; placeholder?: string; miss?: boolean;
 }) {
   return (
-    <label className="rp-num">
+    <label className={"rp-num" + (miss ? " miss" : "")}>
       <span className="rp-nl">{cap ?? label}</span>
       <span className="rp-nin"><NumInput mode="sum" label={label} value={value} onChange={onChange} placeholder={placeholder} enterKeyHint="next" /><i>{unit}</i></span>
       {hint && <small>{hint}</small>}
