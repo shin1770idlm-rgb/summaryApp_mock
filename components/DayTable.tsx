@@ -178,7 +178,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
           },
         ];
       }),
-      ...(showPay ? [{ label: null, l2: kind === "pt" ? <>{nm}<small className="dt-step">時給は{stepTxt}ごと</small></> : nm, cell: (r: any) => yen(r[key]), tot: yen(t[key]) } as Row] : []), // eslint-disable-line @typescript-eslint/no-explicit-any
+      ...(showPay ? [{ label: null, l2: kind === "pt" ? <>{nm}<small className="dt-unit">時給は{stepTxt}ごと</small></> : nm, cell: (r: any) => yen(r[key]), tot: yen(t[key]) } as Row] : []), // eslint-disable-line @typescript-eslint/no-explicit-any
       // その日の全員の、前半（22時まで）と後半（22時以降）の合計勤務時間
       {
         label: null, l2: <div className="vn-txt"><FitText text={(kind === "st" ? "社員" : "アルバイト") + " 前半・後半の合計"} max={10} min={7} /></div>,
@@ -190,7 +190,7 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
       },
       // その日の全員の合計勤務時間（人件費率の行の上）
       // 合計勤務時間は、勤務中の休憩を除いた時間。その下に、休憩の合計を出す
-      { label: null, l2: kind === "pt" ? <>アルバイト合計勤務時間<small className="dt-step">時給は{stepTxt}ごとに計算</small></> : "社員合計勤務時間", cell: (r) => `${hn(r[hk])}h`, tot: `${hn(t[hk])}h` },
+      { label: null, l2: kind === "pt" ? <>アルバイト合計勤務時間<small className="dt-unit">時給は{stepTxt}ごとに計算</small></> : "社員合計勤務時間", cell: (r) => `${hn(r[hk])}h`, tot: `${hn(t[hk])}h` },
       { label: null, l2: (kind === "st" ? "社員" : "アルバイト") + "合計休憩時間", cell: (r) => `${hn(r[hr])}h`, tot: `${hn(t[hr])}h` },
       { label: null, l2: nm + "率", cell: (r) => pct(r.as ? r[key] / r.as : NaN), tot: pct(t.as ? t[key] / t.as : NaN) },
     ];

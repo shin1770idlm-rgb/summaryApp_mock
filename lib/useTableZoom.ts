@@ -1,15 +1,22 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export const ZOOM_MIN = 0.25, ZOOM_MAX = 2;
+/**
+ * 拡大・縮小の範囲（見やすさで決めた固定の値）。
+ * 最小 45%＝全体を見渡す表示（半月分が1画面に入る。これより小さくしても文字は小さくならないので、ここで止める）。
+ * 最大 150%＝文字が約15px、マスが指で押しやすい大きさ（200% ではスマホに2〜3日分しか入らない）
+ */
+export const ZOOM_MIN = 0.45, ZOOM_MAX = 1.5;
+/** ＋／− のボタンで切り替える大きさ（全体 → コンパクト → ふだん → 拡大）。指の操作はこの間を自由に動かせる */
+export const ZOOM_STEPS = [0.45, 0.65, 1, 1.25, 1.5] as const;
 const clampZ = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * 100) / 100));
 
 /**
  * 表示の段階。縮小しても文字を小さくしすぎない代わりに、表に出す中身を減らす（文字が欄からはみ出して見切れないように）。
- * n＝ふだん（75%以上）、c＝コンパクト（50〜75%）、o＝全体を見渡す（50%未満）
+ * n＝ふだん（90%以上。文字は画面の上で9px以上）、c＝コンパクト（50〜90%）、o＝全体を見渡す（50%未満＝最小の45%）
  */
 export type ZoomLevel = "n" | "c" | "o";
-export const zoomLevel = (z: number): ZoomLevel => (z >= 0.75 ? "n" : z >= 0.5 ? "c" : "o");
+export const zoomLevel = (z: number): ZoomLevel => (z >= 0.9 ? "n" : z >= 0.5 ? "c" : "o");
 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 
@@ -17,7 +24,7 @@ const frame = () => new Promise<void>((r) => requestAnimationFrame(() => request
  * 表だけの拡大・縮小（ページ全体は拡大しない）。
  * - スマホ：表の上で2本指を広げる／つまむ（指の間の位置を中心に拡大・縮小）
  * - パソコン：表の上で Ctrl（Mac は ⌘ でも可）＋ホイール、トラックパッドのピンチ
- * - ボタン：zoomBy（＋／−）、fit（表の横幅を画面に合わせる）、set(1)（元の大きさ）
+ * - ボタン：step（＋／−。ZOOM_STEPS の段階を順に）、fit（表の横幅を画面に合わせる）、set(1)（元の大きさ）
  * 返す ref を表の枠（スクロールする要素）に付ける。表は枠の中の selector の要素。
  * 枠は読み込みの後に初めて表示されることがあるので、枠が表示された時点で指の操作をつなぐ（callback ref）。
  * 大きさは CSS の zoom で変え、枠には --zi（1÷倍率。文字の大きさの下限に使う）を付ける。端末ごとに覚える（key）
@@ -28,7 +35,8 @@ export function useTableZoom(key: string, selector = "table") {
   const [z, setZ] = useState(1);
   const zr = useRef(1);
   useEffect(() => {
-    try { const v = Number(localStorage.getItem(key)); if (v >= ZOOM_MIN && v <= ZOOM_MAX) { zr.current = v; setZ(v); } } catch { /* 覚えられない端末では毎回 100% */ }
+    // 以前の範囲で覚えた大きさは、いまの範囲に収める
+    try { const v = Number(localStorage.getItem(key)); if (v > 0) { const c = clampZ(v); zr.current = c; setZ(c); } } catch { /* 覚えられない端末では毎回 100% */ }
   }, [key]);
   const save = useCallback((v: number) => { try { localStorage.setItem(key, String(v)); } catch { /* なし */ } }, [key]);
 
@@ -107,5 +115,10 @@ export function useTableZoom(key: string, selector = "table") {
     }
   }, [el, selector, apply]);
 
-  return { ref, z, level: zoomLevel(z), set: (v: number) => apply(v), zoomBy: (k: number) => apply(zr.current * k), fit: () => void fit() };
+  /** ＋（dir＝1）／−（dir＝−1）：いまの大きさの次の段階へ */
+  const step = (dir: 1 | -1) => {
+    const c = zr.current, next = dir > 0 ? ZOOM_STEPS.find((v) => v > c + 0.005) : [...ZOOM_STEPS].reverse().find((v) => v < c - 0.005);
+    apply(next ?? (dir > 0 ? ZOOM_MAX : ZOOM_MIN));
+  };
+  return { ref, z, level: zoomLevel(z), set: (v: number) => apply(v), step, fit: () => void fit() };
 }

@@ -533,14 +533,14 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
       )}
       <div className={"sx-zoom" + (zm.z !== 1 ? " on" : "")} role="group" aria-label="シフト表の大きさ">
         <span className="sx-zoom-l">表の大きさ</span>
-        <button type="button" onClick={() => zm.zoomBy(1 / 1.25)} disabled={zm.z <= ZOOM_MIN} aria-label="縮小">−</button>
+        <button type="button" onClick={() => zm.step(-1)} disabled={zm.z <= ZOOM_MIN} aria-label="縮小">−</button>
         <button type="button" className="sx-zoom-v" onClick={() => zm.set(1)} title="元の大きさ（100%）に戻す">{Math.round(zm.z * 100)}%</button>
-        <button type="button" onClick={() => zm.zoomBy(1.25)} disabled={zm.z >= ZOOM_MAX} aria-label="拡大">＋</button>
+        <button type="button" onClick={() => zm.step(1)} disabled={zm.z >= ZOOM_MAX} aria-label="拡大">＋</button>
         <button type="button" className="sx-zoom-fit" onClick={zm.fit} title="表の横幅を画面に合わせる（期間の全日を1画面に）">全体</button>
-        <span className="sx-zoom-h">表の上で2本指を広げる／つまむと拡大・縮小</span>
+        <span className="sx-zoom-h">{full && zm.z > 1.001 && !grid ? "拡大中は氏名の横のボタンを隠しています（並べ替え・編集は100%で）" : full && zm.z < 0.9 ? "縮小中は氏名の横のボタンを隠しています（並べ替え・編集は100%で）" : "表の上で2本指を広げる／つまむと拡大・縮小"}</span>
       </div>
-      <div ref={zm.ref} className={"wrapx scroll zl-" + zl + (grid ? " gmode" : "")} style={{ "--zi": 1 / zm.z } as Record<string, number>}><table style={zm.z !== 1 ? { zoom: zm.z } : undefined} className={"shift" + (full ? " mg" : "")}>
-        {zl === "n" && <colgroup><col style={{ width: full ? 250 : 124 }} /><col style={{ width: 72 }} />{ds.map((d) => <col key={+d} />)}{half && <col style={{ width: 50 }} />}<col style={{ width: 50 }} /><col style={{ width: 56 }} />{full && <><col style={{ width: 78 }} /><col style={{ width: 98 }} /></>}</colgroup>}
+      <div ref={zm.ref} className={"wrapx scroll zl-" + zl + (zl === "n" && zm.z > 1.001 ? " zin" : "") + (grid ? " gmode" : "")} style={{ "--zi": 1 / zm.z } as Record<string, number>}><table style={zm.z !== 1 ? { zoom: zm.z } : undefined} className={"shift" + (full ? " mg" : "")}>
+        {zl === "n" && <colgroup><col className="c-name" style={{ width: full ? 250 : 124 }} /><col style={{ width: 72 }} />{ds.map((d) => <col key={+d} />)}{half && <col style={{ width: 50 }} />}<col style={{ width: 50 }} /><col style={{ width: 56 }} />{full && <><col style={{ width: 78 }} /><col style={{ width: 98 }} /></>}</colgroup>}
         <thead>
           <tr>
             <th>{full ? <label className="nm"><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? [] : M.map((p) => p.key))} aria-label="全員を選択" />スタッフ</label> : "スタッフ"}</th>
