@@ -5,7 +5,7 @@ import { State, calc, ensureMonth, ptStepOf, setMonthTarget, setWageFrom, target
 import { notify } from "@/lib/notify";
 import {
   CN, JC, PAL, Period, WD, cost, hhmmText, hrs, iso, isHoliday, members, nameFs, nh, nowPeriod, parseHHMM, pkey, shiftText, toHHMM,
-  range, removeMember, shiftCost, shiftPeriod, win, extState, yearPay, yenS, ymOf, type Member, DEFAULT_WIN, periodLabel as pLabel,
+  range, removeMember, shiftCost, shiftPeriod, win, extState, yearPay, yenS, yenK, ymOf, type Member, DEFAULT_WIN, periodLabel as pLabel,
 } from "@/lib/shift";
 import { useStore } from "@/lib/useStore";
 import { useShiftWinState } from "@/lib/useShiftWin";
@@ -43,6 +43,10 @@ type Req = Record<string, { at: string; days: Record<string, string> }>;
 const pal = (c: number) => JC[((c % PAL) + PAL) % PAL];
 const nameBg = (p: { bg?: number }) => (p.bg != null ? { background: pal(p.bg)[0], color: pal(p.bg)[1] } : undefined);
 const rt = (c: number, sl: number) => (sl > 0 ? ((c / sl) * 100).toFixed(1) + "%" : "—");
+const rt0 = (c: number, sl: number) => (sl > 0 ? Math.round((c / sl) * 100) + "%" : "—"); // 表を縮小したとき用（小数なし）
+
+/** 縮小（全体を見渡す段階）のときのマスの文字：始まりの時刻だけ。ちょうどの時は「13」、それ以外は「17:30」 */
+const shortStart = (t: string) => { const [hh, mm] = (t.split("-")[0] || "").split(":"); return mm && mm !== "00" ? <>{hh}<sup>{mm}</sup></> : hh; };
 
 export default function ShiftPage({ id }: { id: string }) {
   return <StoreShell id={id} prefetch title="シフト表">{({ name, role }) => <Shift id={id} name={name} role={role} />}</StoreShell>;
@@ -78,8 +82,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
   useEffect(() => { if (ready && S.month !== ym) update((d) => { d.month = ym; }); }, [ready, ym, S.month, update]);
 
   /* ----- 元に戻す・やり直し（最大50件。同じ入力欄への続けての入力は1回にまとめる） ----- */
-  const wrapRef = useRef<HTMLDivElement>(null), tblRef = useRef<HTMLTableElement>(null);
-  const zm = useTableZoom(wrapRef, tblRef, "nk:shiftZoom"); // シフト表だけの拡大・縮小（スマホは2本指で広げる／つまむ）
+  const zm = useTableZoom("nk:shiftZoom", "table.shift"); // シフト表だけの拡大・縮小（スマホは2本指で広げる／つまむ）
   const hist = useRef<State[]>([]), fut = useRef<State[]>([]), lastTag = useRef({ t: "", at: 0 });
   const [hN, setHN] = useState(0), [fN, setFN] = useState(0);
   const sRef = useRef(raw); sRef.current = raw;
@@ -118,6 +121,9 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
   const [req, setReq] = useState<Req>({});
   // 全シフト一括設定：表のマスに直接入力する（g：入力中の文字 キー→日→[開始, 終了]、orig：始めたときの値、err：誤りのあるマス）
   const [grid, setGrid] = useState<{ g: Record<string, Record<number, [string, string]>>; orig: Record<string, Record<number, string>>; err: string[] } | null>(null);
+  // 表示の段階（縮小しても文字は小さくしすぎず、中身を減らして見切れないようにする）。一括設定中はいつもふだんの表示
+  const zl = grid ? "n" : zm.level;
+  const yc = zl === "n" ? yenS : yenK; // 縮小中の金額は「16.4万」のように短く
   // 全シフト一括設定の途中で、ページを閉じる・移動しようとしたら確認する
   useEffect(() => {
     if (!grid) return;
@@ -533,21 +539,21 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
         <button type="button" className="sx-zoom-fit" onClick={zm.fit} title="表の横幅を画面に合わせる（期間の全日を1画面に）">全体</button>
         <span className="sx-zoom-h">表の上で2本指を広げる／つまむと拡大・縮小</span>
       </div>
-      <div ref={wrapRef} className={"wrapx scroll" + (grid ? " gmode" : "")}><table ref={tblRef} style={zm.z !== 1 ? { zoom: zm.z } : undefined} className={"shift" + (full ? " mg" : "")}>
-        <colgroup><col style={{ width: full ? 250 : 124 }} /><col style={{ width: 72 }} />{ds.map((d) => <col key={+d} />)}{half && <col style={{ width: 50 }} />}<col style={{ width: 50 }} /><col style={{ width: 56 }} />{full && <><col style={{ width: 78 }} /><col style={{ width: 98 }} /></>}</colgroup>
+      <div ref={zm.ref} className={"wrapx scroll zl-" + zl + (grid ? " gmode" : "")} style={{ "--zi": 1 / zm.z } as Record<string, number>}><table style={zm.z !== 1 ? { zoom: zm.z } : undefined} className={"shift" + (full ? " mg" : "")}>
+        {zl === "n" && <colgroup><col style={{ width: full ? 250 : 124 }} /><col style={{ width: 72 }} />{ds.map((d) => <col key={+d} />)}{half && <col style={{ width: 50 }} />}<col style={{ width: 50 }} /><col style={{ width: 56 }} />{full && <><col style={{ width: 78 }} /><col style={{ width: 98 }} /></>}</colgroup>}
         <thead>
           <tr>
             <th>{full ? <label className="nm"><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? [] : M.map((p) => p.key))} aria-label="全員を選択" />スタッフ</label> : "スタッフ"}</th>
             <th>{full ? "時給(円)" : "区分"}</th>
             {ds.map((d) => <th key={+d} className={d.getDay() === 0 || isHoliday(d) ? "sun" : d.getDay() === 6 ? "sat" : ""}>{WD[d.getDay()]}<b>{d.getDate()}</b></th>)}
             {half ? <>
-              <th className={"hh" + (P.h === 0 ? " curh" : "")}>前半h<br /><span className="tiny">1〜15日</span></th>
-              <th className={"hh" + (P.h === 1 ? " curh" : "")}>後半h<br /><span className="tiny">16日〜</span></th>
-            </> : <th className="hh curh">期間h<br /><span className="tiny">{ds[0].getDate()}〜{ds[ds.length - 1].getDate()}日</span></th>}
-            <th className="hh">月合計h</th>
-            {full && <><th>支給額</th><th>年間給与合計<br /><span className="tiny">{fy}/12〜{fy + 1}/11</span></th></>}
+              <th className={"hh tc" + (P.h === 0 ? " curh" : "")}>前半h<br /><span className="tiny">1〜15日</span></th>
+              <th className={"hh tc" + (P.h === 1 ? " curh" : "")}>後半h<br /><span className="tiny">16日〜</span></th>
+            </> : <th className="hh tc curh">期間h<br /><span className="tiny">{ds[0].getDate()}〜{ds[ds.length - 1].getDate()}日</span></th>}
+            <th className="hh tc">月合計h</th>
+            {full && <><th className="tc">支給額</th><th className="tc">年間給与合計<br /><span className="tiny">{fy}/12〜{fy + 1}/11</span></th></>}
           </tr>
-          {full && <tr className="tgrow"><td className="name">目標売上</td><td />{ds.map((d) => <td key={+d} className="sm">{targetsOf(S, ym).salesT ? yenS(sc.tgt(d)) : "—"}</td>)}<td colSpan={hc + 2} className="sm">{targetsOf(S, ym).salesT ? yenS(pt) : "—"}</td></tr>}
+          {full && <tr className="tgrow zo-x"><td className="name">目標売上</td><td />{ds.map((d) => <td key={+d} className="sm">{targetsOf(S, ym).salesT ? yc(sc.tgt(d)) : "—"}</td>)}<td colSpan={hc + 2} className="sm">{targetsOf(S, ym).salesT ? yc(pt) : "—"}</td></tr>}
         </thead>
         <tbody>
           {M.length === 0 && <tr><td colSpan={cols} className="sub">スタッフがいません。{full ? "上の「スタッフの追加」から追加してください。" : ""}</td></tr>}
@@ -588,7 +594,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
                   return (
                     <td key={+d}><div className="cw">
                       <button className="c" data-k={v ? (v === "休" ? "o" : "w") : ""} style={style} disabled={!full}
-                        title={full && p.kind === "st" && w ? `社員人件費 ${yenS(sc.empOf(p, d))}` : undefined} onClick={() => open(p, d)}>{v.includes("-") ? <>{shiftText(v).split("-").map((x, i) => <span key={i} className="cv">{x}</span>)}</> : v || (full ? "＋" : "")}</button>
+                        title={full && p.kind === "st" && w ? `社員人件費 ${yc(sc.empOf(p, d))}` : undefined} onClick={() => open(p, d)}>{v.includes("-") ? (zl === "o" ? <span className="cv" title={shiftText(v)}>{shortStart(shiftText(v))}</span> : <>{shiftText(v).split("-").map((x, i) => <span key={i} className="cv">{x}</span>)}</>) : v || (full && zl !== "o" ? "＋" : "")}</button>
                       {w && (full
                         ? <select className="du" value={dn} aria-label="ポジション" style={style} onChange={(e) => setDuty(p, d, e.target.value)}>
                             <option value="">ポジション</option>{S.duties.map((x) => <option key={x.name}>{x.name}</option>)}
@@ -598,22 +604,22 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
                   );
                 })}
                 {/* 深夜（22時以降）の時間は、表示中の期間の欄に添える */}
-                <td className={"h" + (!half || P.h === 0 ? " curh" : "")}>{h0}h{(!half || P.h === 0) && n > 0 && <><br /><small>深夜{n}h</small></>}</td>
-                {half && <td className={"h" + (P.h === 1 ? " curh" : "")}>{h1}h{P.h === 1 && n > 0 && <><br /><small>深夜{n}h</small></>}</td>}
-                <td className="h mt">{hm}h</td>
-                {full && <><td className="pay">{p.kind === "st" ? "—" : yenS(pay)}</td><td className="pay">{p.kind === "st" ? "—" : yenS(ya)}</td></>}
+                <td className={"h tc" + (!half || P.h === 0 ? " curh" : "")}>{h0}h{(!half || P.h === 0) && n > 0 && <><br /><small>深夜{n}h</small></>}</td>
+                {half && <td className={"h tc" + (P.h === 1 ? " curh" : "")}>{h1}h{P.h === 1 && n > 0 && <><br /><small>深夜{n}h</small></>}</td>}
+                <td className="h mt tc">{hm}h</td>
+                {full && <><td className="pay tc">{p.kind === "st" ? "—" : yc(pay)}</td><td className="pay tc">{p.kind === "st" ? "—" : yc(ya)}</td></>}
               </tr>
             );
           })}
         </tbody>
         <tfoot>
-          <tr><td className="name">出勤人数</td><td />{ds.map((d) => <td key={+d} className="h">{M.filter((p) => hrs(cell(p, d)) > 0).length}人</td>)}<td colSpan={hc} />{full && <><td /><td /></>}</tr>
+          <tr><td className="name">出勤人数</td><td />{ds.map((d) => <td key={+d} className="h">{M.filter((p) => hrs(cell(p, d)) > 0).length}人</td>)}<td colSpan={hc} className="tc" />{full && <><td className="tc" /><td className="tc" /></>}</tr>
           {full && <>
-            <tr><td className="name">アルバイト合計時間</td><td />{ds.map((d) => <td key={+d} className="sm">{sc.albaH(d)}h</td>)}<td colSpan={hc + 2} className="sm">{ds.reduce((a, d) => a + sc.albaH(d), 0)}h</td></tr>
-            <tr><td className="name">社員人件費</td><td />{ds.map((d) => <td key={+d} className="sm">{sc.empDay(d) ? yenS(sc.empDay(d)) : "—"}</td>)}<td colSpan={hc + 2} className="sm">{yenS(ds.reduce((x, d) => x + sc.empDay(d), 0))}</td></tr>
-            <tr><td className="name">人件費（予定）</td><td />{ds.map((d) => <td key={+d} className="sm">{yenS(sc.dayCost(d))}</td>)}<td colSpan={hc + 2} className="sm">{yenS(pc)}</td></tr>
-            <tr><td className="name">人件費率</td><td />{ds.map((d) => <td key={+d} className="pay">{rt(sc.dayCost(d), sc.tgt(d))}</td>)}<td colSpan={hc + 2} className="pay">{rt(pc, pt)}</td></tr>
-            <tr><td className="name">合計</td><td /><td colSpan={ds.length} /><td className={"h" + (!half || P.h === 0 ? " curh" : "")}>{TH0}h</td>{half && <td className={"h" + (P.h === 1 ? " curh" : "")}>{TH1}h</td>}<td className="h mt">{THM}h</td><td className="pay">{yenS(TP)}</td><td className="pay">{yenS(AT)}</td></tr>
+            <tr className="zo-x"><td className="name">アルバイト合計時間</td><td />{ds.map((d) => <td key={+d} className="sm">{sc.albaH(d)}h</td>)}<td colSpan={hc + 2} className="sm">{ds.reduce((a, d) => a + sc.albaH(d), 0)}h</td></tr>
+            <tr className="zo-x"><td className="name">社員人件費</td><td />{ds.map((d) => <td key={+d} className="sm">{sc.empDay(d) ? yc(sc.empDay(d)) : "—"}</td>)}<td colSpan={hc + 2} className="sm">{yc(ds.reduce((x, d) => x + sc.empDay(d), 0))}</td></tr>
+            <tr className="zo-x"><td className="name">人件費（予定）</td><td />{ds.map((d) => <td key={+d} className="sm">{yc(sc.dayCost(d))}</td>)}<td colSpan={hc + 2} className="sm">{yc(pc)}</td></tr>
+            <tr><td className="name">人件費率</td><td />{ds.map((d) => <td key={+d} className="pay">{zl === "o" ? rt0(sc.dayCost(d), sc.tgt(d)) : rt(sc.dayCost(d), sc.tgt(d))}</td>)}<td colSpan={hc + 2} className="pay tc">{rt(pc, pt)}</td></tr>
+            <tr className="zo-x"><td className="name">合計</td><td /><td colSpan={ds.length} /><td className={"h" + (!half || P.h === 0 ? " curh" : "")}>{TH0}h</td>{half && <td className={"h" + (P.h === 1 ? " curh" : "")}>{TH1}h</td>}<td className="h mt">{THM}h</td><td className="pay">{yc(TP)}</td><td className="pay">{yc(AT)}</td></tr>
           </>}
         </tfoot>
       </table></div>

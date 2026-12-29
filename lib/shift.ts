@@ -334,6 +334,8 @@ export const nh = (v?: string) => { const r = ab(v); return r ? Math.max(0, r[1]
 /** アルバイトの給与（22時以降は1.25倍） */
 export const cost = (v: string | undefined, w: number) => (hrs(v) + nh(v) * 0.25) * w;
 export const yenS = (n: number) => "¥" + Math.round(n).toLocaleString("ja-JP");
+/** 短い金額（1万円以上は「16.4万」「128万」。表を縮小したとき用） */
+export const yenK = (n: number) => { const a = Math.abs(n); return a >= 1e4 ? (n < 0 ? "-" : "") + (a >= 1e6 ? Math.round(a / 1e4) : Math.round(a / 1e3) / 10) + "万" : yenS(n); };
 /** 提出された希望の値が正しいか（13〜29.5、0.5刻み、終了>開始） */
 export function validShift(v: string): boolean {
   const [a, b] = String(v).split("-").map(Number);

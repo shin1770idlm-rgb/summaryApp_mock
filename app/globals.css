@@ -2655,3 +2655,30 @@ input.hhmm[aria-invalid="true"]{border-color:var(--ng,#c0392b);background:color-
 .sx-zoom-h{color:var(--mute);font-size:11.5px}
 @media (max-width:900px),(pointer:coarse){.sx-zoom{display:flex}}
 @media (max-width:420px){.sx-zoom-h{flex-basis:100%}}
+/*
+ * 縮小したときの表示（zl-c＝コンパクト 50〜75%、zl-o＝全体を見渡す 50%未満）。
+ * 文字は画面の上で約9pxより小さくしない（--zi＝1÷倍率を掛ける）。その代わり、ボタン類・ポジション・金額の細かい行を隠し、
+ * 列の幅は中身に合わせる（固定の幅をやめる）ので、文字が欄からはみ出して見切れない
+ */
+.sx .wrapx:is(.zl-c,.zl-o) table.shift{table-layout:auto;min-width:0 !important;width:auto}
+.sx .wrapx:is(.zl-c,.zl-o) .shift th,.sx .wrapx:is(.zl-c,.zl-o) .shift td{white-space:nowrap;font-size:calc(9px * var(--zi)) !important;line-height:1.15;padding:calc(1px * var(--zi)) calc(2px * var(--zi));height:auto}
+.sx .wrapx:is(.zl-c,.zl-o) .shift :is(th,td) *{font-size:inherit !important;line-height:1.15}
+.sx .wrapx:is(.zl-c,.zl-o) .shift thead th b{font-size:calc(10.5px * var(--zi)) !important}
+.sx .wrapx:is(.zl-c,.zl-o) .shift .tiny,.sx .wrapx:is(.zl-c,.zl-o) .shift small{font-size:calc(8px * var(--zi)) !important}
+.sx .wrapx:is(.zl-c,.zl-o) .shift td.name,.sx .wrapx:is(.zl-c,.zl-o) .shift td.name span{font-size:calc(9.5px * var(--zi)) !important}
+.sx .wrapx:is(.zl-c,.zl-o) .shift thead tr:nth-child(2) td{position:static}
+.sx .wrapx:is(.zl-c,.zl-o) .shift .nm span{overflow:visible;text-overflow:clip}
+.sx .wrapx:is(.zl-c,.zl-o) .shift .nb,.sx .wrapx:is(.zl-c,.zl-o) .shift .du{display:none}
+.sx .wrapx:is(.zl-c,.zl-o) .shift input[type=checkbox]{width:calc(12px * var(--zi));height:calc(12px * var(--zi))}
+.sx .wrapx:is(.zl-c,.zl-o) .shift input.w{width:4.2em;height:auto;padding:calc(1px * var(--zi)) calc(2px * var(--zi))}
+.sx .wrapx:is(.zl-c,.zl-o) .shift .cw{gap:0}
+.sx .wrapx:is(.zl-c,.zl-o) .shift .c,.sx .wrapx:is(.zl-c,.zl-o) .shift .c[data-k]{height:auto;min-height:calc(14px * var(--zi));line-height:1.1;padding:calc(1px * var(--zi)) calc(3px * var(--zi));border-radius:calc(3px * var(--zi))}
+.sx .wrapx:is(.zl-c,.zl-o) .shift .cv{display:block;white-space:nowrap}
+/* 全体を見渡す段階：時給の列・右の合計の列・金額の行を隠し、マスは始まりの時刻だけ。文字の下限は約7px（16日分が1画面に入るように） */
+.sx .wrapx.zl-o .shift tr.zo-x,.sx .wrapx.zl-o .shift .tc,.sx .wrapx.zl-o .shift tr > :nth-child(2){display:none}
+.sx .wrapx.zl-o .shift th,.sx .wrapx.zl-o .shift td{font-size:calc(7px * var(--zi)) !important;padding:calc(1px * var(--zi))}
+.sx .wrapx.zl-o .shift thead th b{font-size:calc(8px * var(--zi)) !important}
+.sx .wrapx.zl-o .shift td.name,.sx .wrapx.zl-o .shift td.name span{font-size:calc(7.5px * var(--zi)) !important}
+.sx .wrapx.zl-o .shift input[type=checkbox]{width:calc(9px * var(--zi));height:calc(9px * var(--zi))}
+.sx .wrapx.zl-o .shift .c,.sx .wrapx.zl-o .shift .c[data-k]{min-height:calc(11px * var(--zi));padding:0 calc(1.5px * var(--zi));border-radius:calc(2px * var(--zi))}
+.sx .wrapx.zl-o .shift .c sup{font-size:.62em !important;vertical-align:.45em;line-height:0}
