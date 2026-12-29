@@ -11,7 +11,7 @@ export const canManage = (r: Role) => r === "admin" || r === "manager";
 
 type Info = { name: string; role: Role };
 /** ログインのあとに戻ってよい店舗の中のページ（これ以外には移らない） */
-export const NEXT_PAGES = ["daily", "shift", "inventory", "haccp", "vendors", "fl", "annual", "submit"] as const;
+export const NEXT_PAGES = ["daily", "report", "shift", "inventory", "haccp", "vendors", "fl", "annual", "submit"] as const;
 /** 今のページ（/stores/<id>/<page>）。ログインのあとここへ戻す */
 const curPage = () => { try { const p = location.pathname.split("/")[3] ?? ""; return (NEXT_PAGES as readonly string[]).includes(p) ? p : ""; } catch { return ""; } };
 
@@ -58,7 +58,7 @@ export const STORE_PAGES: { k: "daily" | "shift" | "inventory" | "haccp" | "vend
 ];
 
 /** 店舗の中のページの上に出す、ページの切り替え（アイコンつきのタブ） */
-export function StoreNav({ id, role, current }: { id: string; role: Role; current: "daily" | "shift" | "inventory" | "haccp" | "vendors" | "fl" | "annual" }) {
+export function StoreNav({ id, role, current }: { id: string; role: Role; current: "daily" | "report" | "shift" | "inventory" | "haccp" | "vendors" | "fl" | "annual" }) {
   const L = STORE_PAGES.filter((p) => !p.mgr || canManage(role));
   // スマートフォンでは画面の下に固定したメニューになる（globals.css）。今のページが見えるところまで横にずらす
   const nav = useRef<HTMLElement>(null);

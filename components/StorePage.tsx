@@ -111,6 +111,7 @@ export default function StorePage({ id }: { id: string }) {
           <button className="hq-logout" onClick={logout}><Icon name="logout" size={16} />ログアウト</button>
         </div>
       </header>
+      <ReportButton id={id} />
       <TodoPanel id={id} />
       <nav className="st-menu" aria-label="店舗のページ">
         {STORE_PAGES.filter((p) => !p.mgr || canManage(role)).map((p) => (
@@ -123,6 +124,22 @@ export default function StorePage({ id }: { id: string }) {
       <InstallTip />
       {canManage(role) && <PasswordPanel id={id} hasStaff={hasStaff} onChanged={() => void session()} />}
     </main>
+  );
+}
+
+/** 営業実績入力：店舗ページで一番大きいボタン。今日の営業日（5時より前は前の日）の入力画面へ */
+function ReportButton({ id }: { id: string }) {
+  const [label, setLabel] = useState("");
+  useEffect(() => {
+    const n = new Date(), d = new Date(n.getFullYear(), n.getMonth(), n.getDate() - (n.getHours() < 5 ? 1 : 0));
+    setLabel(`${d.getMonth() + 1}月${d.getDate()}日（${"日月火水木金土"[d.getDay()]}）`);
+  }, []);
+  return (
+    <a className="st-report" href={`/stores/${id}/report`}>
+      <span className="st-report-ic"><Icon name="daily" size={34} /></span>
+      <span className="st-report-tx"><b>営業実績入力</b><small>{label ? `${label}の` : "今日の"}売上・来客・経費・勤務時間を入力</small></span>
+      <span className="st-report-go" aria-hidden="true">›</span>
+    </a>
   );
 }
 
@@ -205,7 +222,7 @@ function TodoPanel({ id }: { id: string }) {
         : items.length === 0 ? <p className="todo-done">✓ いまやることはありません。おつかれさまです。</p>
         : <ul className="todo-list">{items.map((t) => (
           <li key={t.key}>
-            <a className={"todo-it lv-" + t.level} href={`/stores/${id}/${t.page}`}>
+            <a className={"todo-it lv-" + t.level} href={t.key === "daily-today" ? `/stores/${id}/report` : `/stores/${id}/${t.page}`}>
               <span className="todo-ic"><Icon name={TODO_ICON[t.page]} size={20} /></span>
               <span className="todo-tx"><b>{t.title}</b>{t.detail && <small>{t.detail}</small>}</span>
               <span className={"todo-lv lv-" + t.level}>{LEVEL_LABEL[t.level]}</span>
