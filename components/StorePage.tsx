@@ -35,6 +35,7 @@ export default function StorePage({ id }: { id: string }) {
   const [loginId, setLoginId] = useState(id);
   const [pw, setPw] = useState("");
   const [warn, setWarn] = useState("");
+  const [biz, setBiz] = useState(""); // 今日の営業日（店舗の「営業日の切り替え時刻」で決まる。今日やることと一緒に届く）
 
   /** ログイン済みなら店舗名と役割を受け取る（店舗名は、ログインしてから表示する。店舗IDがあるかどうかを外から分からないように） */
   async function session() {
@@ -111,8 +112,8 @@ export default function StorePage({ id }: { id: string }) {
           <button className="hq-logout" onClick={logout}><Icon name="logout" size={16} />ログアウト</button>
         </div>
       </header>
-      <ReportButton id={id} />
-      <TodoPanel id={id} />
+      <ReportButton id={id} biz={biz} />
+      <TodoPanel id={id} onBiz={setBiz} />
       <nav className="st-menu" aria-label="店舗のページ">
         {STORE_PAGES.filter((p) => !p.mgr || canManage(role)).map((p) => (
           <a key={p.k} className={"st-tile " + p.c} href={`/stores/${id}/${p.k}`}>
@@ -127,13 +128,10 @@ export default function StorePage({ id }: { id: string }) {
   );
 }
 
-/** 営業実績入力：店舗ページで一番大きいボタン。今日の営業日（5時より前は前の日）の入力画面へ */
-function ReportButton({ id }: { id: string }) {
-  const [label, setLabel] = useState("");
-  useEffect(() => {
-    const n = new Date(), d = new Date(n.getFullYear(), n.getMonth(), n.getDate() - (n.getHours() < 5 ? 1 : 0));
-    setLabel(`${d.getMonth() + 1}月${d.getDate()}日（${"日月火水木金土"[d.getDay()]}）`);
-  }, []);
+/** 営業実績入力：店舗ページで一番大きいボタン。今日の営業日（店舗の切り替え時刻より前は前の日）の入力画面へ */
+function ReportButton({ id, biz }: { id: string; biz: string }) {
+  const d = biz ? new Date(+biz.slice(0, 4), +biz.slice(5, 7) - 1, +biz.slice(8, 10)) : null;
+  const label = d ? `${d.getMonth() + 1}月${d.getDate()}日（${"日月火水木金土"[d.getDay()]}）` : "";
   return (
     <a className="st-report" href={`/stores/${id}/report`}>
       <span className="st-report-ic"><Icon name="daily" size={34} /></span>
@@ -182,7 +180,7 @@ const TODO_ICON: Record<TodoPage, IconName> = { daily: "daily", shift: "shift", 
 const LEVEL_LABEL = { late: "遅れ", today: "今日", info: "お知らせ" } as const;
 
 /** 今日やること：日計表・HACCP・棚卸・シフトの、やり残しの作業。押すとその画面へ移る */
-function TodoPanel({ id }: { id: string }) {
+function TodoPanel({ id, onBiz }: { id: string; onBiz?: (biz: string) => void }) {
   const [items, setItems] = useState<TodoItem[] | null>(null);
   const [today, setToday] = useState("");
   const [err, setErr] = useState(false);
@@ -191,11 +189,11 @@ function TodoPanel({ id }: { id: string }) {
   useEffect(() => {
     let alive = true;
     const ck = `${id}:todo`; // 店舗のログアウトで消える控え
-    const c = readCache<{ today: string; items: TodoItem[] }>(ck);
-    if (c) { setItems(c.items); setToday(c.today); }
+    const c = readCache<{ today: string; bizToday?: string; items: TodoItem[] }>(ck);
+    if (c) { setItems(c.items); setToday(c.today); if (c.bizToday) onBiz?.(c.bizToday); }
     const load = () => fetch(`/api/stores/${id}/todo`, { cache: "no-store", credentials: "same-origin" })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((j: { today: string; items: TodoItem[] }) => { if (alive) { setItems(j.items); setToday(j.today); setErr(false); writeCache(ck, j); } })
+      .then((j: { today: string; bizToday?: string; items: TodoItem[] }) => { if (alive) { setItems(j.items); setToday(j.today); if (j.bizToday) onBiz?.(j.bizToday); setErr(false); writeCache(ck, j); } })
       .catch(() => { if (alive) setErr(true); });
     void load();
     const on = () => { if (!document.hidden) void load(); }; // 画面に戻ったとき（ほかの画面で入力したあと）に最新にする

@@ -50,7 +50,10 @@ export type MonthData = {
   cashAcc?: Record<string, number>;                // 経理管理：現金経費の取引先の、経理が算出した支払い金額（"cf_1" のように 項目_取引先ID）。日計表の合計と照合する
   noBill?: Record<string, boolean>;                 // 経理管理：「請求なし」にした取引先（"fx_1" "rf_1" など）                                // シフト表の社員人件費（月間）。未入力なら日計表の社員給与の合計を使う
   stock?: Stock;                                    // 棚卸
+  fin?: Record<number, DayFin>;                     // 営業実績入力の「完了」：日 → 完了した時刻と、その時の入力内容の目印
 };
+/** 営業実績入力で、確認して「完了」を押した記録。sig はその時の入力内容の目印（あとで内容が変わると合わなくなる） */
+export type DayFin = { at: string; sig: string; by?: string };
 /** 棚卸の品目（店舗共通の設定）。price は1単位あたりの仕入れ単価（税抜） */
 /**
  * ing: 食材管理の食材ID（つながっている品目は、名前・取引先・単位・単価を食材管理から取る）
@@ -67,6 +70,7 @@ export type State = {
   staffs: Person[]; parts: Person[]; pw: string;
   items: Item[];
   ptStep?: number;                       // アルバイトの時給を何分ごとに加算するか（1・5・10・15・30・60。なし＝30分。本部の「アルバイト給与」で店舗ごとに決める）
+  dayStart?: number;                     // 営業日の切り替え時刻（0〜11時。この時刻より前は前の日の営業。なし＝5時。店舗ごと・本部の「全店舗設定」で決める）
   salesInput?: "day";                    // 日計表の売上（現計・信計）の入力：day＝1日合計で入力、なし＝前半・後半に分けて入力（店舗ごと・全期間）
   stockOrder?: "custom" | "keys";        // 棚卸表の並び：custom＝自由な順番（items の並びのまま。店舗の全員で共通）、keys＝条件で並べる（自由な順番を一度使ったことがある）、なし＝条件で並べる
   duties: { name: string; c: number }[]; // シフトのポジション（c は色の番号 0〜9）
@@ -299,6 +303,12 @@ export function breakSplit(L: Brk[], ws: number, we: number) {
 /** アルバイトの時給を加算する単位（分）。店舗ごと（本部の「アルバイト給与」で決める） */
 export const PT_STEPS = [1, 5, 10, 15, 30, 60] as const;
 export const PT_STEP_DEFAULT = 30;
+/** 営業日の切り替え時刻（時）。0＝日付どおり。日をまたいで営業する店舗は、閉店後の時刻にする */
+export const DAY_STARTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
+export const DAY_START_DEFAULT = 5;
+export const dayStartOf = (S: { dayStart?: number }) => ((DAY_STARTS as readonly number[]).includes(S.dayStart as number) ? (S.dayStart as number) : DAY_START_DEFAULT);
+/** now の営業日（切り替え時刻より前なら前の日）。日付だけを使うので正午の Date で返す。now は日本時間の時計（jstNow や端末の時計） */
+export const bizDateOf = (now: Date, startHour: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getHours() < startHour ? 1 : 0), 12);
 export const ptStepOf = (S: { ptStep?: number }) => ((PT_STEPS as readonly number[]).includes(S.ptStep as number) ? (S.ptStep as number) : PT_STEP_DEFAULT);
 /** 時間（h）を、min 分刻みにする（min 分に満たない端数は切り捨て） */
 export const stepMin = (h: number, min: number) => (Math.floor(Math.round(h * 60) / min) * min) / 60; // 時刻は分単位で入るので、まず分に丸める（小数の誤差で1分減らないように）

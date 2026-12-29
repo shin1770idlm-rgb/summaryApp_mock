@@ -94,6 +94,7 @@ export async function PUT(req: Request, ctx: Ctx) {
       const v = { ...(b.value as Record<string, unknown>) };
       if (cur && "salesInput" in cur) v.salesInput = cur.salesInput; else delete v.salesInput;
       if (cur && "ptStep" in cur) v.ptStep = cur.ptStep; else delete v.ptStep; // アルバイトの時給の加算単位も本部だけが決める
+      if (cur && "dayStart" in cur) v.dayStart = cur.dayStart; else delete v.dayStart; // 営業日の切り替え時刻も本部だけが決める
       value = v;
     } catch { return json({ error: "redis_error" }, 502); }
   }

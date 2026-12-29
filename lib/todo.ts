@@ -20,6 +20,24 @@ export const hasWork = (m: MonthData | null | undefined, d: number) => { const a
 /** その日にシフト（休み以外）が入っている人がいるか */
 export const hasShift = (m: MonthData | null | undefined, d: number) => Object.values(m?.shifts?.[d] ?? {}).some((v) => v !== "休" && validShift(v));
 export const isClosed = (m: MonthData | null | undefined, d: number) => !!m?.closed?.[d];
+/**
+ * 営業実績入力の「完了」の目印：その日の入力（空でない欄）と店休日かどうかから作る短い文字列。
+ * 完了のあとに日計表や営業実績入力で内容が変わると合わなくなり、「完了後に変更あり」になる
+ */
+export function daySig(m: MonthData | null | undefined, d: number): string {
+  const a = m?.days?.[d] ?? {};
+  const s = Object.keys(a).filter((k) => filled(a[k])).sort().map((k) => `${k}=${a[k]}`).join("&") + (m?.closed?.[d] ? "#closed" : "");
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) >>> 0;
+  return h.toString(36) + "." + s.length.toString(36);
+}
+/** 完了の状態：none＝まだ、done＝完了済み、changed＝完了したあとに内容が変わった */
+export const finState = (m: MonthData | null | undefined, d: number): "none" | "done" | "changed" => {
+  const f = m?.fin?.[d];
+  return !f ? "none" : f.sig === daySig(m, d) ? "done" : "changed";
+};
+/** 店舗が「完了」を使っているか（1日でも完了した日がある） */
+export const usesFin = (months: Record<string, MonthData | null | undefined>) => Object.values(months).some((m) => !!m?.fin && Object.keys(m.fin).length > 0);
 /** 棚卸を入れた日（数量が1つでもある日） */
 export const countDays = (m: MonthData | null | undefined) => Object.entries(m?.stock?.counts ?? {}).filter(([, v]) => v && Object.keys(v).length > 0).map(([d]) => +d).sort((a, b) => a - b);
 
@@ -49,6 +67,7 @@ const between = (a: Date, b: Date) => Math.round((b.getTime() - a.getTime()) / 8
 
 export type StoreTodoInput = {
   today: string;                                    // 今日（日本時間の "YYYY-MM-DD"）
+  bizToday?: string;                                // 今日の営業日（日付が変わる時刻より前なら前の日。日計表の入力漏れ・今日の締めに使う）。なければ today
   manager: boolean;                                 // 店長・本部（シフト作成・責任者の確認なども出す）
   months: Record<string, MonthData | null>;         // 日計表の月（前月・今月・翌月。なければ null）
   haccpCfg: HaccpCfg;
@@ -75,16 +94,19 @@ export function storeTodos(o: StoreTodoInput): TodoItem[] {
   /* ----- 日計表：直近7日（昨日まで）の未入力。使い始める前の日は数えない（最初に入力した日より後だけ） ----- */
   const first = firstDate(Object.entries(o.months).flatMap(([k, m]) => Object.keys(m?.days ?? {}).filter((d) => hasSales(m, +d)).map((d) => `${k}-${String(+d).padStart(2, "0")}`)));
   const noSales: string[] = [], noWork: string[] = [];
+  const bt = o.bizToday ?? today; // 日計表は営業日で数える（日をまたいで営業する店舗）
   for (let i = 7; i >= 1; i--) {
-    const s = addDays(today, -i), m = mOf(s), d = dayOf(s);
+    const s = addDays(bt, -i), m = mOf(s), d = dayOf(s);
     if (!first || s <= first || !m || isClosed(m, d)) continue;
     if (!hasSales(m, d)) noSales.push(s);
     else if (hasShift(m, d) && !hasWork(m, d)) noWork.push(s);
   }
   if (noSales.length) out.push({ key: "daily-sales", level: "late", page: "daily", title: `売上・来客が未入力の日があります（${noSales.length}日）`, detail: noSales.map(mdw).join("・") });
   if (noWork.length) out.push({ key: "daily-work", level: "late", page: "daily", title: `勤務時間が未入力の日があります（${noWork.length}日）`, detail: `${noWork.map(mdw).join("・")}。日計表の「シフト反映」で入れられます` });
-  const mt = mOf(today);
-  if (!isClosed(mt, dd) && !hasSales(mt, dd)) out.push({ key: "daily-today", level: "today", page: "daily", title: "今日の日計表（営業後に入力）", detail: "売上・来客・経費・勤務時間と休憩" });
+  const mt = mOf(bt), bd = dayOf(bt);
+  // 完了を使っている店舗は「完了」を押すまで出す（使っていない店舗は、売上・来客が入るまで）。店休日は出さない
+  if (!isClosed(mt, bd) && (usesFin(o.months) ? finState(mt, bd) !== "done" : !hasSales(mt, bd)))
+    out.push({ key: "daily-today", level: "today", page: "daily", title: "今日の日計表（営業後に入力）", detail: finState(mt, bd) === "changed" ? "完了したあとに内容が変わりました。確認して、もう一度「完了」を押してください" : "売上・来客・経費・勤務時間と休憩。最後に確認して「完了」を押します" });
 
   /* ----- HACCP：月末にまとめて入力する運用に合わせ、月の途中は抜けを出さない -----
    * 今月：月末の3日前から「今月の記録（月末）」として、まだ記録がない日・途中の日を出す（今日まで）。

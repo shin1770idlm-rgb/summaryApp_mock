@@ -1,6 +1,6 @@
 import { DEFAULT_CFG, HaccpCfg, HaccpDay } from "@/lib/haccp";
-import type { MonthData } from "@/lib/logic";
-import { jstNow, openPeriods, pkey } from "@/lib/shift";
+import { type MonthData, bizDateOf, dayStartOf } from "@/lib/logic";
+import { iso, jstNow, openPeriods, pkey } from "@/lib/shift";
 import { readShiftWin } from "@/lib/server/shiftwin";
 import { jstToday, storeTodos, todoMonths } from "@/lib/todo";
 import { configError } from "@/lib/server/guard";
@@ -50,13 +50,14 @@ export async function GET(req: Request, ctx: Ctx) {
       pairsOf(res[4 + i]).forEach(([k, v]) => { if (k === "sign") signed[m] = !!parse(v); else { const d = parse<HaccpDay>(v); if (d) days[Number(k)] = d; } });
       haccp[m] = days;
     });
-    const set = parse<{ staffs?: unknown[]; parts?: unknown[] }>(res[6]);
+    const set = parse<{ staffs?: unknown[]; parts?: unknown[]; dayStart?: number }>(res[6]);
+    const dayStart = dayStartOf(set ?? {}), bizToday = iso(bizDateOf(jstNow(), dayStart)); // 今日の営業日（日付が変わる時刻より前は前の日）
     const items = storeTodos({
       shiftWin,
-      today, manager: mgr, months: md, haccpCfg: cfg, haccp, haccpSigned: signed,
+      today, bizToday, manager: mgr, months: md, haccpCfg: cfg, haccp, haccpSigned: signed,
       reqCounts: mgr ? Object.fromEntries(opKeys.map((k, i) => [k, Number(res[7 + i] ?? 0)])) : undefined,
       members: mgr ? (set?.staffs?.length ?? 0) + (set?.parts?.length ?? 0) : undefined,
     });
-    return json({ today, items });
+    return json({ today, bizToday, dayStart, items });
   } catch { return json({ error: "redis_error" }, 502); }
 }

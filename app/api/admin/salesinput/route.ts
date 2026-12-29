@@ -4,6 +4,7 @@ import { json, readJson } from "@/lib/server/http";
 import { pipeline, redis } from "@/lib/server/redis";
 import { isAdmin } from "@/lib/server/session";
 import { dataBase, listStores } from "@/lib/server/stores";
+import { DAY_STARTS, DAY_START_DEFAULT, dayStartOf } from "@/lib/logic";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,7 +25,10 @@ const salesInputOf = (raw: string | null): SalesInput => {
   try { return JSON.parse(raw)?.salesInput === "day" ? "day" : "half"; } catch { return "none"; }
 };
 
-/** 全店舗の売上の入力タイプ（本部のみ）：{ stores: { 店舗ID: "half" | "day" | "none" } } */
+/** 営業日の切り替え時刻（0〜11時）。設定がまだない店舗は null */
+const dayStartRaw = (raw: string | null): number | null => { if (!raw) return null; try { return dayStartOf(JSON.parse(raw) ?? {}); } catch { return null; } };
+
+/** 全店舗の売上の入力タイプと営業日の切り替え時刻（本部のみ）：{ stores: { 店舗ID: "half" | "day" | "none" }, dayStart: { 店舗ID: 時 | null } } */
 export async function GET(req: Request) {
   const e = configError();
   if (e) return e;
@@ -32,7 +36,7 @@ export async function GET(req: Request) {
   try {
     const stores = await listStores();
     const raws = stores.length ? ((await pipeline(stores.map((s) => ["GET", dataBase(s.id) + "d:settings"]))) as (string | null)[]) : [];
-    return json({ stores: Object.fromEntries(stores.map((s, i) => [s.id, salesInputOf(raws[i])])) });
+    return json({ stores: Object.fromEntries(stores.map((s, i) => [s.id, salesInputOf(raws[i])])), dayStart: Object.fromEntries(stores.map((s, i) => [s.id, dayStartRaw(raws[i])])) });
   } catch {
     return json({ error: "redis_error" }, 502);
   }
@@ -40,15 +44,16 @@ export async function GET(req: Request) {
 
 /**
  * 売上の入力タイプの変更（本部のみ）：{ store, mode: "half" | "day" }
- * 店舗の設定（日計表と同じ保存場所）の salesInput だけを書き換える。その店舗の全部の月に効く
+ * 営業日の切り替え時刻の変更（本部のみ）：{ store, dayStart: 0〜11 }（営業実績入力の「今日」と、今日やることの日計表の数え方に効く）
+ * 店舗の設定（日計表と同じ保存場所）の salesInput・dayStart だけを書き換える。その店舗の全部の月に効く
  */
 export async function PUT(req: Request) {
   const e = configError();
   if (e) return e;
   if (!(await isAdmin(req))) return json({ error: "unauthorized" }, 401);
   const b = await readJson(req);
-  const store = typeof b?.store === "string" ? b.store : "", mode = b?.mode;
-  if (mode !== "half" && mode !== "day") return json({ error: "bad_mode" }, 400);
+  const store = typeof b?.store === "string" ? b.store : "", mode = b?.mode, hasDs = b?.dayStart !== undefined, ds = Number(b?.dayStart);
+  if (hasDs ? !(DAY_STARTS as readonly number[]).includes(ds) : mode !== "half" && mode !== "day") return json({ error: hasDs ? "bad_day_start" : "bad_mode" }, 400);
   try {
     const st = (await listStores()).find((s) => s.id === store);
     if (!st) return json({ error: "not_found" }, 404);
@@ -57,10 +62,20 @@ export async function PUT(req: Request) {
       const [raw, rv] = (await pipeline([["GET", dk], ["GET", rk]])) as [string | null, string | null];
       if (!raw) return json({ error: "no_settings" }, 409); // 店舗の設定がまだない（日計表を一度も開いていない）
       const set = JSON.parse(raw);
-      if ((set.salesInput === "day" ? "day" : "half") === mode) return json({ ok: true, mode });
-      if (mode === "day") set.salesInput = "day"; else delete set.salesInput;
+      const before = dayStartOf(set);
+      if (hasDs) {
+        if (before === ds && (set.dayStart !== undefined || ds === DAY_START_DEFAULT)) return json({ ok: true, dayStart: ds });
+        if (ds === DAY_START_DEFAULT) delete set.dayStart; else set.dayStart = ds;
+      } else {
+        if ((set.salesInput === "day" ? "day" : "half") === mode) return json({ ok: true, mode });
+        if (mode === "day") set.salesInput = "day"; else delete set.salesInput;
+      }
       const [r] = (await redis(["EVAL", CAS, 2, dk, rk, Number(rv ?? 0), JSON.stringify(set)])) as [number, number];
       if (r !== 1) continue; // ほかの保存と重なったら、読み直してもう一度
+      if (hasDs) {
+        await auditReq(req, "営業日の切り替え時刻を変更", `${st.name}：${before}時 → ${ds}時`, store);
+        return json({ ok: true, dayStart: ds });
+      }
       await auditReq(req, "売上の入力タイプを変更", `${st.name}：${mode === "day" ? "1日合計" : "前半・後半"}`, store);
       return json({ ok: true, mode });
     }

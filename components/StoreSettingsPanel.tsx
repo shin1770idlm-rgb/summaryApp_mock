@@ -1,4 +1,5 @@
 "use client";
+import { DAY_STARTS } from "@/lib/logic";
 import { useEffect, useMemo, useState } from "react";
 import { COMPANY_MAX, DEFAULT_FISCAL_END, NO_COMPANY, fiscalLabel, normCompany } from "@/lib/fiscal";
 import Note from "./ui/Note";
@@ -63,6 +64,8 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
   const [sales, setSales] = useState<Record<string, SalesInput>>({});                         // 売上の入力タイプ
   const [sSaving, setSSaving] = useState<Record<string, "saving" | "saved" | "error" | "none">>({}); // 売上の入力タイプの保存状態
   const [salesErr, setSalesErr] = useState(false);
+  const [dayStart, setDayStart] = useState<Record<string, number | null>>({});                   // 営業日の切り替え時刻（null＝設定がまだない）
+  const [dsSaving, setDsSaving] = useState<Record<string, "saving" | "saved" | "error">>({});
   const [coFilter, setCoFilter] = useState(""); // 運営会社で絞り込む（"" はすべて、NO_COMPANY は未設定）
   const [coEdit, setCoEdit] = useState<{ s: SettingsStore; company: string; fiscalEnd: number } | null>(null); // 運営会社・決算月の編集ダイアログ
   const [coBusy, setCoBusy] = useState(false);
@@ -94,8 +97,8 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
         const r = await fetch("/api/admin/salesinput", { credentials: "same-origin" });
         if (r.status === 401) { onUnauthorized(); return; }
         if (!r.ok) throw new Error();
-        const j = (await r.json()) as { stores: Record<string, SalesInput> };
-        if (live) { setSales(j.stores ?? {}); setSalesErr(false); }
+        const j = (await r.json()) as { stores: Record<string, SalesInput>; dayStart?: Record<string, number | null> };
+        if (live) { setSales(j.stores ?? {}); setDayStart(j.dayStart ?? {}); setSalesErr(false); }
       } catch { if (live) setSalesErr(true); }
     })();
     return () => { live = false; };
@@ -127,6 +130,23 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
     } catch {
       setSales((x) => ({ ...x, [s.id]: prev }));
       setSSaving((x) => ({ ...x, [s.id]: "error" }));
+    }
+  }
+
+  /** 営業日の切り替え時刻（営業実績入力の「今日」が変わる時刻） */
+  async function saveDayStart(s: SettingsStore, h: number) {
+    const prev = dayStart[s.id];
+    if (prev === h || prev === null || prev === undefined) return;
+    setDayStart((x) => ({ ...x, [s.id]: h }));
+    setDsSaving((x) => ({ ...x, [s.id]: "saving" }));
+    try {
+      const r = await fetch("/api/admin/salesinput", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ store: s.id, dayStart: h }) });
+      if (r.status === 401) { onUnauthorized(); return; }
+      if (!r.ok) throw new Error();
+      setDsSaving((x) => ({ ...x, [s.id]: "saved" }));
+    } catch {
+      setDayStart((x) => ({ ...x, [s.id]: prev }));
+      setDsSaving((x) => ({ ...x, [s.id]: "error" }));
     }
   }
 
@@ -194,7 +214,7 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
         {salesErr && <p className="warn">売上の入力タイプを読み込めませんでした。画面を開き直してください。</p>}
         <div className="wrap">
           <table className="dtable ss-table">
-            <thead><tr><th>店舗名</th><th>運営会社・決算月</th><th>店舗ID</th><th>URL（店舗管理画面・希望シフト提出）</th><th>区分</th><th>売上の入力</th><th>シフトの期間・提出期限</th><th /></tr></thead>
+            <thead><tr><th>店舗名</th><th>運営会社・決算月</th><th>店舗ID</th><th>URL（店舗管理画面・希望シフト提出）</th><th>区分</th><th>売上の入力・営業日の切り替え</th><th>シフトの期間・提出期限</th><th /></tr></thead>
             <tbody>
               {list.map((s) => {
                 const t = typeOf(s), st = saving[s.id];
@@ -235,6 +255,14 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
                         </div>
                       )}
                       <div className={"ss-st " + (sSaving[s.id] ?? "")}>{sSaving[s.id] === "saving" ? "保存中…" : sSaving[s.id] === "saved" ? "保存しました" : sSaving[s.id] === "error" ? "保存できませんでした" : ""}</div>
+                      {sales[s.id] !== "none" && <label className="ss-ds">営業日の切り替え
+                        <select value={dayStart[s.id] ?? ""} disabled={dayStart[s.id] == null || dsSaving[s.id] === "saving"} onChange={(e) => saveDayStart(s, +e.target.value)} aria-label={`${s.name}の営業日の切り替え時刻`}>
+                          {dayStart[s.id] == null && <option value="">–</option>}
+                          {DAY_STARTS.map((h) => <option key={h} value={h}>{`${h}:00`}</option>)}
+                        </select>
+                        {dayStart[s.id] != null && <small className="ss-ds-h">{dayStart[s.id] === 0 ? "日付どおり（0時で次の日）" : `${dayStart[s.id]}時より前は前の日の営業`}</small>}
+                      </label>}
+                      <div className={"ss-st " + (dsSaving[s.id] ?? "")}>{dsSaving[s.id] === "saving" ? "保存中…" : dsSaving[s.id] === "saved" ? "保存しました" : dsSaving[s.id] === "error" ? "保存できませんでした" : ""}</div>
                     </td>
                     <td className="ss-sw">
                       {!wins ? <div className="ss-unset">{winErr ? "読み込めませんでした" : "読み込み中…"}</div> : (() => {
@@ -256,7 +284,7 @@ export default function StoreSettingsPanel({ stores, onUnauthorized, onChanged }
             </tbody>
           </table>
         </div>
-        <Note>運営会社・決算月は「編集」から登録します。運営会社は本部の年間一覧で会社ごとに店舗をまとめて見るのに使い、決算月はその店舗の年間一覧の始まり（決算月の翌月から12か月）になります。区分・売上の入力は押すとすぐに保存されます。売上の入力は、日計表の現計・信計を「前半・後半」に分けて入力するか「1日合計」で入力するかで、その店舗の全部の月に効きます（店舗で開いている日計表にも、次の読み込みで反映されます）。「開く」は新しいタブで店舗の画面を開きます（本部としてログイン中なら、パスワードなしで入れます）。</Note>
+        <Note>運営会社・決算月は「編集」から登録します。運営会社は本部の年間一覧で会社ごとに店舗をまとめて見るのに使い、決算月はその店舗の年間一覧の始まり（決算月の翌月から12か月）になります。区分・売上の入力は押すとすぐに保存されます。売上の入力は、日計表の現計・信計を「前半・後半」に分けて入力するか「1日合計」で入力するかで、その店舗の全部の月に効きます（店舗で開いている日計表にも、次の読み込みで反映されます）。営業日の切り替えは、営業実績入力で「今日」とする日が変わる時刻です（例：5:00 なら、朝5時より前は前の日の営業として入力。日をまたいで営業する店舗は閉店後の時刻にします）。店舗ページの「今日やること」の日計表の数え方にも使います。「開く」は新しいタブで店舗の画面を開きます（本部としてログイン中なら、パスワードなしで入れます）。</Note>
       </>}
       {coEdit && (
         <div className="emp-back" onClick={() => !coBusy && setCoEdit(null)}>

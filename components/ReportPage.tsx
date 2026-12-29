@@ -1,11 +1,11 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { applyExt } from "@/lib/company";
-import { CATS, breakSplit, breakTotal, calc, ensureMonth, hn, parseBreaks, pct, splitHours, targetsOf, yen } from "@/lib/logic";
+import { CATS, bizDateOf, breakSplit, breakTotal, calc, dayStartOf, ensureMonth, hn, parseBreaks, pct, splitHours, targetsOf, yen } from "@/lib/logic";
 import { useStore } from "@/lib/useStore";
 import { applyDayShift, dayShiftPlan, parseShift } from "@/lib/ops";
 import { clock, iso } from "@/lib/shift";
-import { hasSales, hasShift, hasWork, isClosed } from "@/lib/todo";
+import { daySig, finState, hasSales, hasShift, hasWork, isClosed } from "@/lib/todo";
 import { notify } from "@/lib/notify";
 import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
 import SyncBadge, { syncLabel } from "./SyncBadge";
@@ -18,12 +18,9 @@ const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const WEATHER = ["晴れ", "曇り", "雨", "雪"];
 const CASH_CATS = ["cf", "cd", "cs", "ch", "co"];
 const CREDIT_CATS = ["rf", "rd", "ro"];
-/** 営業日の切り替え時刻：この時刻より前（深夜の締め作業）は、前の日の営業として開く */
-const DAY_START_HOUR = 5;
 
 const atNoon = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12);
 /** 今の営業日（5時より前なら前の日） */
-const bizToday = () => { const n = new Date(); return atNoon(new Date(n.getFullYear(), n.getMonth(), n.getDate() - (n.getHours() < DAY_START_HOUR ? 1 : 0))); };
 const addDay = (d: Date, k: number) => atNoon(new Date(d.getFullYear(), d.getMonth(), d.getDate() + k));
 const parseD = (s: string | null) => { const m = s && /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); return m ? atNoon(new Date(+m[1], +m[2] - 1, +m[3])) : null; };
 const filled = (v: unknown) => v !== undefined && v !== null && v !== "" && +v !== 0;
@@ -40,11 +37,16 @@ export default function ReportPage({ id }: { id: string }) {
 function Report({ storeId, storeName, role }: { storeId: string; storeName: string; role: Role }) {
   const { S: raw, update, status, note, ext } = useStore(storeId, role);
   const full = canManage(role);
-  const today = bizToday();
+  // 今日の営業日：店舗の「営業日の切り替え時刻」（本部の全店舗設定。なし＝5時）より前は、前の日の営業
+  const startH = dayStartOf(raw), today = bizDateOf(new Date(), startH);
   // 開く日：URL の ?d=YYYY-MM-DD（今日の営業日より後は開かない）。なければ今日の営業日
-  const [date, setDate] = useState<Date>(() => { try { const d = parseD(new URLSearchParams(location.search).get("d")); return d && d <= today ? d : today; } catch { return today; } });
+  const fromUrl = useRef(false), moved = useRef(false);
+  const [date, setDate0] = useState<Date>(() => { try { const d = parseD(new URLSearchParams(location.search).get("d")); fromUrl.current = !!(d && d <= today); return fromUrl.current && d ? d : today; } catch { return today; } });
+  const setDate = (d: Date) => { moved.current = true; setDate0(d); };
   const ds = iso(date), ym = ds.slice(0, 7), day = date.getDate();
   const ready = status !== "loading" && status !== "locked";
+  // 店舗の設定を読んだら、切り替え時刻に合わせて「今日」を開き直す（日を選んでいない・URLで日を指定していないとき）
+  useEffect(() => { if (ready && !fromUrl.current && !moved.current && iso(date) !== iso(today)) setDate0(today); }, [ready, startH]); // eslint-disable-line react-hooks/exhaustive-deps
   // 日計表の表示する月を、開いた日の月にする（表示の月は保存しない。ほかの人の画面にも影響しない）
   useEffect(() => { if (ready && raw.month !== ym) update((d) => { d.month = ym; }); }, [ready, ym, raw.month, update]);
   useEffect(() => { try { const u = new URL(location.href); if (iso(date) === iso(today)) u.searchParams.delete("d"); else u.searchParams.set("d", iso(date)); history.replaceState(null, "", u); } catch { /* 変えられなくても入力はできる */ } }, [ds]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -54,6 +56,7 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
   const [vendor, setVendor] = useState<{ cat: string; id: number | null } | null>(null);
   const [allMiss, setAllMiss] = useState(false); // 入力漏れの日を全部出すか（初めは新しい3日だけ）
   const [brk, setBrk] = useState<{ kind: "st" | "pt"; id: number } | null>(null);
+  const [confirm, setConfirm] = useState<true | null>(null); // 入力内容の確認ダイアログ（完了の前に）
 
   if (!ready || S.month !== ym) {
     return (
@@ -87,13 +90,13 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
   /** 1日合計の入力：前半の欄に入れ、後半の欄は空にする（日計表の1日合計と同じ） */
   const dayIn = (k1: string, k2: string, label: string, unit: string) => {
     const hasB = filled(a[k2]);
-    return <NumField label={label} unit={unit} value={hasB ? x(k1) + x(k2) : v(k1)} onChange={(val) => setMany(hasB ? { [k1]: val, [k2]: "" } : { [k1]: val })} />;
+    return <NumField label={label} unit={unit} value={hasB ? x(k1) + x(k2) : v(k1)} miss={!entered(a[k1]) && !entered(a[k2])} onChange={(val) => setMany(hasB ? { [k1]: val, [k2]: "" } : { [k1]: val })} />;
   };
   const halfRow = (k1: string, k2: string, label: string, unit: string) => (
     <div className="rp-half">
       <span className="rp-hl">{label}<small>{unit}</small></span>
-      <NumField label={`${label}（前半）`} cap="前半" unit={unit} value={v(k1)} onChange={(val) => set(k1, val)} />
-      <NumField label={`${label}（後半）`} cap="後半" unit={unit} value={v(k2)} onChange={(val) => set(k2, val)} />
+      <NumField label={`${label}（前半）`} cap="前半" unit={unit} value={v(k1)} miss={!entered(a[k1])} onChange={(val) => set(k1, val)} />
+      <NumField label={`${label}（後半）`} cap="後半" unit={unit} value={v(k2)} miss={!entered(a[k2])} onChange={(val) => set(k2, val)} />
     </div>
   );
 
@@ -117,8 +120,14 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
   });
   const taxDone = taxRows.every((t) => t.done);
 
+  /* ----- 来客・現金売上・信計売上は必須（売上がなければ 0）。前半・後半の店舗は両方 ----- */
+  const reqOk = (ad: Record<string, unknown>) => (dayMode
+    ? [["c1", "c2"], ["g1", "g2"], ["x1", "x2"]].every(([k1, k2]) => entered(ad[k1]) || entered(ad[k2]))
+    : ["c1", "c2", "g1", "g2", "x1", "x2"].every((k) => entered(ad[k])));
+  const reqDone = reqOk(a);
+
   /* ----- 入力の状況（上の目次） ----- */
-  const salesDone = hasSales(month, day) && taxDone;
+  const salesDone = hasSales(month, day) && reqDone && taxDone;
   const expN = [...CASH_CATS, ...CREDIT_CATS].reduce((n, cat) => n + (month?.vends[cat] ?? []).filter((vd) => filled(a[cat + "_" + vd.id])).length, 0);
   const workDone = hasWork(month, day);
   const allDone = closed || (salesDone && (workDone || !shiftOn));
@@ -134,6 +143,12 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
     Object.entries(S.data).forEach(([k, m]) => Object.keys(m?.days ?? {}).forEach((dd) => { if (hasSales(m, +dd)) { const s2 = `${k}-${String(+dd).padStart(2, "0")}`; if (!f || s2 < f) f = s2; } }));
     return f;
   })();
+  // 「完了」を使い始めた日（それより前の日は、完了していなくても漏れにしない）
+  const firstFin = (() => {
+    let f = "";
+    Object.entries(S.data).forEach(([k, m]) => Object.keys(m?.fin ?? {}).forEach((dd) => { const s2 = `${k}-${String(+dd).padStart(2, "0")}`; if (!f || s2 < f) f = s2; }));
+    return f;
+  })();
   const missing: { d: Date; what: string }[] = [];
   for (let i = LOOKBACK; i >= 1; i--) {
     const d = addDay(today, -i), s2 = iso(d), m = S.data[s2.slice(0, 7)], dd = d.getDate();
@@ -141,8 +156,10 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
     const ad = m.days?.[dd] ?? {};
     const taxOk = ["t8", "e8", "t10", "e10"].every((k) => entered(ad[k]));
     if (!hasSales(m, dd)) missing.push({ d, what: "売上・来客" });
+    else if (!reqOk(ad)) missing.push({ d, what: "来客・現金売上・信計売上の一部" });
     else if (hasShift(m, dd) && !hasWork(m, dd)) missing.push({ d, what: "勤怠" });
     else if (!taxOk) missing.push({ d, what: "税率別の売上" });
+    else if (firstFin && s2 >= firstFin && finState(m, dd) !== "done") missing.push({ d, what: finState(m, dd) === "changed" ? "完了後に内容が変わったまま（もう一度確認して完了）" : "確認して「完了」" });
   }
   const markClosed = (d: Date) => {
     if (!window.confirm(`${mdw(d)} を店休日にします。よろしいですか？\n（あとから営業実績入力の「営業日」で戻せます）`)) return;
@@ -154,6 +171,29 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
   const unit = r && r.ac ? r.as / r.ac : NaN;
   const check = r && r.hasN && r.sum > 0; // 税率別の売上と、現計＋信計＋外売り の照合
   const salesWarn = salesDone && (taxRows.some((t) => t.err) || (check && Math.abs(r.tdiff) >= 1)); // 入っているが、金額が合わない
+
+  /* ----- 完了：確認ダイアログで内容と送金金額を確かめてから押す。完了のあとに内容が変わると「完了後に変更あり」 ----- */
+  const fin = finState(month, day), finAt = month?.fin?.[day]?.at;
+  const hm = (s2?: string) => { if (!s2) return ""; const t = new Date(s2); return `${t.getMonth() + 1}/${t.getDate()} ${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")}`; };
+  const todo = [!hasSales(month, day) ? "売上・来客" : !reqDone && "来客・現金売上・信計売上（必須）", hasSales(month, day) && !taxDone && "税率別の売上（税込・税抜）", shiftOn && !workDone && "勤怠"].filter(Boolean) as string[];
+  const finish = () => {
+    update((d) => {
+      if (!d.data[ym]) ensureMonth(d, ym);
+      const m = d.data[ym];
+      (m.fin ??= {})[day] = { at: new Date().toISOString(), sig: daySig(m, day), by: role };
+    });
+    setConfirm(null);
+    notify(`${mdw(date)}の入力を完了しました。おつかれさまでした。`);
+  };
+  /** 確認ダイアログの来客・売上の行（前半・後半の店舗は内訳も。入っていない欄は「未入力」） */
+  const pairRow = (k: string, k1: string, k2: string, u: string): SumRow => {
+    const e1 = entered(a[k1]), e2 = entered(a[k2]);
+    if (dayMode) return e1 || e2 ? { k, v: `${yen(x(k1) + x(k2))}${u}` } : { k, v: "未入力", ng: true };
+    if (!e1 && !e2) return { k, v: "未入力", ng: true };
+    return { k, v: `${yen(x(k1) + x(k2))}${u}`, sub: `前半 ${e1 ? yen(x(k1)) + u : "未入力"}・後半 ${e2 ? yen(x(k2)) + u : "未入力"}`, ng: !e1 || !e2 };
+  };
+  /** 確認ダイアログに出す経費（金額が入った取引先） */
+  const expList = (cats: string[]) => cats.flatMap((cat) => (month?.vends[cat] ?? []).filter((vd) => filled(a[cat + "_" + vd.id])).map((vd) => ({ k: cat + "_" + vd.id, cat: CATS[cat as keyof typeof CATS] ?? cat, n: vd.n, v: x(cat + "_" + vd.id) })));
 
   /* ----- 勤怠：シフトか入力がある人を先に、ほかの人は折りたたむ ----- */
   const people = [
@@ -207,6 +247,9 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
           <button type="button" className={expN ? "done" : ""} onClick={() => goto("rp-exp")}><i>{expN ? "✓" : "2"}</i>経費{expN ? ` ${expN}件` : ""}</button>
           <button type="button" className={workDone ? "done" : ""} onClick={() => goto("rp-work")}><i>{workDone ? "✓" : "3"}</i>勤怠</button>
         </nav>}
+        {!closed && fin !== "none" && <button type="button" className={"rp-finline " + fin} onClick={() => setConfirm(true)}>
+          {fin === "done" ? <>✓ 入力を完了しました（{hm(finAt)}）<u>内容を見る</u></> : <>⚠ 完了したあとに内容が変わりました<u>確認して完了</u></>}
+        </button>}
       </div>
 
       {!isToday && <div className="rp-past" role="alert">
@@ -256,16 +299,24 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
 
         {/* ----- 1. 売上・来客 ----- */}
         <section className="rp-card" id="rp-sales">
-          <h2><i className="rp-no">1</i>売上・来客<small>レジ締めの数字を入力</small></h2>
-          {dayMode ? <div className="rp-grid">
-            {dayIn("c1", "c2", "来客", "人")}
-            {dayIn("g1", "g2", "現計（現金・税込）", "円")}
-            {dayIn("x1", "x2", "信計（カードなど・税込）", "円")}
-          </div> : <div className="rp-halves">
+          <h2><i className="rp-no">1</i>売上・来客<span className="rp-req">必須</span><small>レジ締めの数字を入力</small></h2>
+          <p className="rp-note">来客・現金売上・信計売上は必須です（売上がなければ 0）。</p>
+          {dayMode ? <>
+            <div className="rp-grid">
+              {dayIn("c1", "c2", "来客", "人")}
+              <UnitBox v={unit} t={tgt.unitT} />
+            </div>
+            <div className="rp-grid rp-row2">
+              {dayIn("g1", "g2", "現金売上（税込）", "円")}
+              {dayIn("x1", "x2", "信計売上（税込）", "円")}
+            </div>
+          </> : <div className="rp-halves">
             {halfRow("c1", "c2", "来客", "人")}
-            {halfRow("g1", "g2", "現計（現金・税込）", "円")}
-            {halfRow("x1", "x2", "信計（カードなど・税込）", "円")}
+            <div className="rp-unitrow"><UnitBox v={unit} t={tgt.unitT} /></div>
+            {halfRow("g1", "g2", "現金売上（税込）", "円")}
+            {halfRow("x1", "x2", "信計売上（税込）", "円")}
           </div>}
+          <p className="rp-note rp-sm">信計売上：クレジットカード・電子マネー・QRコード決済など、現金以外の売上</p>
           <div className="rp-grid"><NumField label="外売り（税込）" unit="円" value={v("o")} onChange={(val) => set("o", val)} hint="店の外での売上があれば" /></div>
           <h3>税率別の売上<span className="rp-req">必須</span></h3>
           <p className="rp-note">8%・10% それぞれ、レシートの税込と税抜を入力してください（その税率の売上がない日は 0）。税額は自動で計算します。</p>
@@ -304,7 +355,7 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
           <ExpGroup title="掛け払いの仕入れ（納品書）" cats={CREDIT_CATS} S={S} ym={ym} a={a} set={set} onAdd={(cat) => setVendor({ cat, id: null })} />
           <dl className="rp-sum">
             <div><dt>現金経費計</dt><dd>{yen(r.out)}円</dd></div>
-            <div><dt>現金売上(税込)</dt><dd>{yen(r.cash)}円</dd></div>
+            <div><dt>現金の売上合計（外売り含む）</dt><dd>{yen(r.cash)}円</dd></div>
             <div><dt>送金金額</dt><dd><b>{yen(r.remit)}円</b></dd></div>
             <div><dt>飲食原価</dt><dd>{yen(r.food)}円</dd></div>
           </dl>
@@ -326,16 +377,110 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
         </section>
       </>}
 
-      <div className={"rp-end" + (allDone && !salesWarn ? " done" : "")}>
-        {allDone && !salesWarn ? <b>✓ {date.getMonth() + 1}月{day}日の入力はそろっています。おつかれさまでした。</b>
-          : <b className="ng">{[!hasSales(month, day) && "売上・来客", salesWarn && "売上の金額の確認（合計か税額が合っていません）", hasSales(month, day) && !taxDone && "税率別の売上（税込・税抜）", shiftOn && !workDone && "勤怠"].filter(Boolean).join("・")}が、まだ入っていません。</b>}
+      {closed ? <div className="rp-end done">
+        <b>✓ {date.getMonth() + 1}月{day}日は店休日です。</b>
         <span>入力した内容は自動で保存され、日計表にそのまま入ります。</span>
         <a className="btnlink" href={`/stores/${storeId}/daily`}>日計表で確認する</a>
-      </div>
+      </div> : <div className={"rp-end" + (fin === "done" ? " done" : fin === "changed" ? " chg" : "")}>
+        {fin === "done" ? <b>✓ {date.getMonth() + 1}月{day}日の入力は完了しています（{hm(finAt)}）。おつかれさまでした。</b>
+          : fin === "changed" ? <b className="ng">⚠ 完了したあとに内容が変わりました。もう一度確認して「完了」を押してください。</b>
+          : allDone && !salesWarn ? <b>入力がそろいました。最後に内容と送金金額を確認して「完了」を押してください。</b>
+          : <b className="ng">{[...todo, salesWarn && "売上の金額の確認（合計か税額が合っていません）"].filter(Boolean).join("・")}が、まだです。</b>}
+        <button type="button" className={"rp-fin-go" + (fin === "done" ? " sub2" : "")} onClick={() => setConfirm(true)}>
+          <Icon name="check" size={20} />{fin === "done" ? "完了した内容を見る" : "入力内容を確認して完了する"}
+        </button>
+        <span>入力した内容は自動で保存され、日計表にそのまま入ります。「完了」は、内容を確かめたという印です。</span>
+        <a className="btnlink" href={`/stores/${storeId}/daily`}>日計表で確認する</a>
+      </div>}
+
+      {confirm && !closed && <ConfirmDialog
+        title={`${mdw(date)}の入力内容`} past={!isToday} done={fin === "done"} doneAt={hm(finAt)}
+        remit={r.remit} cash={r.cash} out={r.out} gen={x("g1") + x("g2")} ext={x("o")}
+        problems={[...todo, ...(salesWarn ? ["売上の金額（税率別の合計か税額が合っていません）"] : [])]}
+        sales={[
+          { k: "天候", v: a.w ? String(a.w) : "未選択" },
+          pairRow("来客", "c1", "c2", "人"),
+          { k: "客単価（税抜）", v: Number.isFinite(unit) ? `${yen(Math.round(unit))}円` : "–" },
+          pairRow("現金売上（税込）", "g1", "g2", "円"),
+          pairRow("信計売上（税込）", "x1", "x2", "円"),
+          ...(x("o") ? [{ k: "外売り（税込）", v: `${yen(x("o"))}円` }] : []),
+          ...taxRows.map((t) => t.done ? { k: `${t.nm}%の売上`, v: `税込 ${yen(t.inc)}円・税抜 ${yen(t.ex)}円`, sub: `税額 ${yen(t.tax)}円`, ng: !!t.err } : { k: `${t.nm}%の売上`, v: "未入力", ng: true }),
+          { k: "実績売上", v: `税抜 ${yen(r.as)}円`, sub: `税込 ${yen(r.inc)}円` },
+        ]}
+        cashExp={expList(CASH_CATS)} creditExp={expList(CREDIT_CATS)}
+        work={on.concat(off).filter((q) => filled(a[q.key + "st"]) || filled(a[q.key + "en"])).map((q) => {
+          const st = x(q.key + "st"), en = x(q.key + "en"), brs = parseBreaks(a[q.key + "br"]), sh = splitHours(st, en), bs = breakSplit(brs, st, en);
+          const w = st && en ? Math.max(0, sh.f - bs.f) + Math.max(0, sh.b - bs.b) : 0;
+          return { k: q.key, n: q.p.n, t: `${st ? clock(st) : "?"}〜${en ? clock(en) : "?"}`, b: breakTotal(brs), w };
+        })}
+        onClose={() => setConfirm(null)} onFinish={finish} />}
 
       {vendor && <VendorDialog key={`${vendor.cat}-${vendor.id}`} S={S} cat={vendor.cat} id={vendor.id} update={update} onClose={() => setVendor(null)} storeId={storeId} />}
       {brk && <BreakDialog key={`${brk.kind}-${brk.id}-${day}`} S={S} kind={brk.kind} id={brk.id} day={day} update={update} onClose={() => setBrk(null)} />}
     </main>
+  );
+}
+
+type SumRow = { k: string; v: string; sub?: string; ng?: boolean };
+/** 入力内容の確認：いちばん上に送金金額を大きく出し、確かめてから「完了」 */
+function ConfirmDialog({ title, past, done, doneAt, remit, cash, out, gen, ext, problems, sales, cashExp, creditExp, work, onClose, onFinish }: {
+  title: string; past: boolean; done: boolean; doneAt: string;
+  remit: number; cash: number; out: number; gen: number; ext: number;
+  problems: string[]; sales: SumRow[];
+  cashExp: { k: string; cat: string; n: string; v: number }[]; creditExp: { k: string; cat: string; n: string; v: number }[];
+  work: { k: string; n: string; t: string; b: number; w: number }[];
+  onClose: () => void; onFinish: () => void;
+}) {
+  const [ok, setOk] = useState(false); // 送金金額を確かめたか
+  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onClose]);
+  const can = problems.length === 0;
+  const sum = (L: { v: number }[]) => L.reduce((t, e) => t + e.v, 0);
+  const expRows = (L: { k: string; cat: string; n: string; v: number }[]) => L.map((e) => <div key={e.k}><dt>{e.n}<small>{e.cat}</small></dt><dd>{yen(e.v)}円</dd></div>);
+  return (
+    <div className="emp-back" onClick={onClose}>
+      <div className="emp-modal rcf" role="dialog" aria-modal="true" aria-labelledby="rcf-h" onClick={(e) => e.stopPropagation()}>
+        <h2 id="rcf-h">{title}{past && <span className="rp-chip ng">過去の日</span>}</h2>
+
+        <section className={"rcf-remit" + (remit < 0 ? " neg" : "")} aria-label="送金金額">
+          <span className="rcf-rl">送金金額</span>
+          <b className="rcf-rv">{yen(remit)}<small>円</small></b>
+          <span className="rcf-rf">現金の売上合計 {yen(cash)}円{ext ? `（現金売上 ${yen(gen)}円＋外売り ${yen(ext)}円）` : ""} − 現金経費計 {yen(out)}円</span>
+          {remit < 0 && <span className="rcf-rw">⚠ マイナスになっています。現金売上と現金経費を見直してください。</span>}
+          {can && !done && <label className="rcf-ok"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />送金する現金と、この金額が合っていることを確認しました</label>}
+        </section>
+
+        {!can && <div className="rcf-ng" role="alert"><b>まだ完了できません</b>{problems.map((p) => <span key={p}>・{p}</span>)}</div>}
+        {done && <p className="rcf-done">✓ {doneAt} に完了しています</p>}
+
+        <h3>売上・来客</h3>
+        <dl className="rcf-dl">{sales.map((o) => <div key={o.k} className={o.ng ? "ng" : ""}><dt>{o.k}</dt><dd>{o.v}{o.sub && <small>{o.sub}</small>}</dd></div>)}</dl>
+
+        <h3>現金で払った経費<small>計 {yen(sum(cashExp))}円</small></h3>
+        {cashExp.length ? <dl className="rcf-dl">{expRows(cashExp)}</dl> : <p className="rcf-none">なし</p>}
+        <h3>掛け払いの仕入れ<small>計 {yen(sum(creditExp))}円</small></h3>
+        {creditExp.length ? <dl className="rcf-dl">{expRows(creditExp)}</dl> : <p className="rcf-none">なし</p>}
+
+        <h3>勤怠<small>{work.length}人</small></h3>
+        {work.length ? <dl className="rcf-dl">{work.map((p) => <div key={p.k}><dt>{p.n}</dt><dd>{p.t}{p.b ? `・休憩 ${hn(p.b)}h` : ""}{p.w ? `・勤務 ${hn(p.w)}h` : ""}</dd></div>)}</dl> : <p className="rcf-none">なし</p>}
+
+        <div className="rcf-acts">
+          <button type="button" onClick={onClose}>{done ? "閉じる" : "戻って直す"}</button>
+          {!done && <button type="button" className="primary" disabled={!can || !ok} onClick={onFinish}><Icon name="check" size={18} />完了</button>}
+        </div>
+        {!done && can && !ok && <p className="rcf-hint">送金金額を確かめて、上のチェックを入れると「完了」を押せます。</p>}
+      </div>
+    </div>
+  );
+}
+
+/** 客単価（税抜）：入力した来客と売上から自動で出す */
+function UnitBox({ v: u, t }: { v: number; t: number }) {
+  return (
+    <div className="rp-num rp-unit">
+      <span className="rp-nl">客単価（税抜・自動）</span>
+      <span className={"rp-unitv" + (Number.isFinite(u) ? (u >= t ? " ok" : " ng") : "")}>{Number.isFinite(u) ? yen(u) : "–"}<i>円</i></span>
+      <small>目標 {yen(t)}円</small>
+    </div>
   );
 }
 
