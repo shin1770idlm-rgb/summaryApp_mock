@@ -16,7 +16,7 @@ import StoreShell, { Role, StoreNav, canManage } from "./StoreShell";
 import TimeField from "./TimeField";
 import HHMMInput from "./HHMMInput";
 import Icon from "./Icon";
-import ShiftJpgDialog from "./ShiftJpgDialog";
+import ShiftJpgDialog, { JpgCost } from "./ShiftJpgDialog";
 import ShiftExtDialog from "./ShiftExtDialog";
 
 /** 開始・終了の入力（文字）を確かめる。ok なら数値の a・b、だめなら msg */
@@ -118,6 +118,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
   const [nd, setNd] = useState(""), [pick, setPick] = useState<string | null>(null);
   const [sel, setSel] = useState<string[]>([]), [bw, setBw] = useState("");
   const [per, setPer] = useState(10), [jpgOpen, setJpgOpen] = useState(false);
+  const [jpgCost, setJpgCost] = useState<JpgCost>({ cost: false, rate: false }); // JPGに人件費を入れるか（前回の選び方を覚える）
   const [req, setReq] = useState<Req>({});
   // 全シフト一括設定：表のマスに直接入力する（g：入力中の文字 キー→日→[開始, 終了]、orig：始めたときの値、err：誤りのあるマス）
   const [grid, setGrid] = useState<{ g: Record<string, Record<number, [string, string]>>; orig: Record<string, Record<number, string>>; err: string[] } | null>(null);
@@ -131,6 +132,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
     window.addEventListener("beforeunload", h); return () => window.removeEventListener("beforeunload", h);
   }, [grid]);
   useEffect(() => { try { const v = +(localStorage.getItem("jpgPer:" + id) || ""); if (v >= 1) setPer(v); } catch { /* 無視 */ } }, [id]);
+  useEffect(() => { try { const v = JSON.parse(localStorage.getItem("jpgCost:" + id) || "null"); if (v && typeof v === "object") setJpgCost({ cost: v.cost === true, rate: v.rate === true }); } catch { /* 無視 */ } }, [id]);
 
   const key = pkey(P.y, P.m, P.h, cfg);
   const loadReq = useCallback(() => {
@@ -354,9 +356,14 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
     }) });
   };
   /* ----- JPG出力：設定した人数ごとに画像を分ける（日付の見出しは、どの画像にも入れる）。
-   * 共有用の画像なので、勤務時間（人ごとの合計時間）の列は出さない（マスのシフトの時間・ポジション・出勤人数は出す） ----- */
-  const exportJpg = async (ds: Date[], PER: number) => {
+   * 共有用の画像なので、勤務時間（人ごとの合計時間）の列は出さない（マスのシフトの時間・ポジション・出勤人数は出す）。
+   * 人件費（予定）・人件費率は、本部・店長が選んだときだけ、最後の画像の出勤人数の下に入れる ----- */
+  const exportJpg = async (ds: Date[], PER: number, jc: JpgCost = { cost: false, rate: false }) => {
     setPer(PER); try { localStorage.setItem("jpgPer:" + id, String(PER)); } catch { /* 無視 */ }
+    const JC2 = full ? jc : { cost: false, rate: false };
+    if (full) { setJpgCost(JC2); try { localStorage.setItem("jpgCost:" + id, JSON.stringify(JC2)); } catch { /* 無視 */ } }
+    const costRows = (JC2.cost ? 1 : 0) + (JC2.rate ? 1 : 0);
+    const jpc = ds.reduce((a, d) => a + sc.dayCost(d), 0), jpt = ds.reduce((a, d) => a + sc.tgt(d), 0);
     const NW = 116, CW = 76, RH = 46, HH = 44, TT = 56, pad = 16, k = 2;
     const pages = Math.max(1, Math.ceil(M.length / PER));
     const full0 = range(P.y, P.m, P.h, cfg), all = ds.length === full0.length;
@@ -364,7 +371,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
     const F = '"Hiragino Sans","Yu Gothic",Meiryo,sans-serif';
     for (let pg = 0; pg < pages; pg++) {
       const list = M.slice(pg * PER, (pg + 1) * PER), isLast = pg === pages - 1, n = list.length;
-      const W = pad * 2 + NW + CW * ds.length, H = pad * 2 + TT + HH + RH * n + (isLast ? 34 : 0) + 44;
+      const W = pad * 2 + NW + CW * ds.length, H = pad * 2 + TT + HH + RH * n + (isLast ? 34 + costRows * 34 + (costRows ? 30 : 0) : 0) + 44;
       const cv = document.createElement("canvas"); cv.width = W * k; cv.height = H * k;
       const g = cv.getContext("2d"); if (!g) return; g.scale(k, k);
       const tx = (t: string, x: number, y: number, f: string, co: string, al: CanvasTextAlign = "center", mw?: number) => { g.font = f + " " + F; g.fillStyle = co; g.textAlign = al; g.textBaseline = "middle"; g.fillText(t, x, y, mw); };
@@ -394,9 +401,27 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
         tx(pages > 1 ? "出勤人数（全員）" : "出勤人数", pad + NW / 2, y + 17, "500 12px", "#000");
         ds.forEach((d, i) => { const m = M.filter((p) => hrs(cell(p, d)) > 0).length; tx(m + "人", pad + NW + i * CW + CW / 2, y + 17, "500 12px", "#000"); });
         y += 34;
+        if (JC2.cost) { // 人件費（予定）：社員の日割り＋アルバイトの予定の給与
+          ln(y); g.fillStyle = "#f4f6f8"; g.fillRect(pad, y + 1, W - pad * 2, 33);
+          tx("人件費（予定）", pad + NW / 2, y + 17, "500 12px", "#000");
+          ds.forEach((d, i) => tx(yenS(sc.dayCost(d)), pad + NW + i * CW + CW / 2, y + 17, "500 12px", "#000", "center", CW - 6));
+          y += 34;
+        }
+        if (JC2.rate) { // 人件費率：人件費（予定）÷ 目標売上
+          ln(y); g.fillStyle = "#f4f6f8"; g.fillRect(pad, y + 1, W - pad * 2, 33);
+          tx("人件費率", pad + NW / 2, y + 17, "700 12px", "#000");
+          ds.forEach((d, i) => tx(rt(sc.dayCost(d), sc.tgt(d)), pad + NW + i * CW + CW / 2, y + 17, "700 13px", "#000"));
+          y += 34;
+        }
+        if (costRows) ln(y); // 人件費の行を入れたときは、下を線で閉じる
       }
       g.strokeStyle = "#7f93a0"; g.lineWidth = 2;
       for (let i = 0; i <= ds.length; i++) { const lx = pad + NW + i * CW; g.beginPath(); g.moveTo(lx, top); g.lineTo(lx, y); g.stroke(); }
+      if (isLast && costRows) { // 出力する日の合計
+        y += 4;
+        tx(`${ds[0].getDate()}日〜${ds[ds.length - 1].getDate()}日の合計　` + [JC2.cost && `人件費（予定）${yenS(jpc)}`, JC2.rate && `人件費率 ${rt(jpc, jpt)}`].filter(Boolean).join("・"), pad, y + 16, "700 13px", "#000", "left", W - pad * 2);
+        y += 30;
+      }
       let x = pad;
       S.duties.forEach((t) => { const q = pal(t.c); g.font = "700 12px " + F; const w = Math.max(64, g.measureText(t.name).width + 20); box(x, y + 8, w, 22, q[0]); tx(t.name, x + w / 2, y + 19, "700 12px", q[1]); x += w + 8; });
       const blob = await new Promise<Blob | null>((r) => cv.toBlob(r, "image/jpeg", 0.92));
@@ -717,7 +742,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
       </div></div>}
 
       {extOpen && shiftWin && <ShiftExtDialog storeId={id} p={P} cfg={shiftWin} initial={extOpen} unsub={M.filter((p) => !req[p.key]).length} onClose={() => setExtOpen(false)} onDone={(w, msg) => { setShiftWin(w); if (msg) notify(msg, "ok"); }} />}
-      {jpgOpen && <ShiftJpgDialog days={ds} staff={M.length} perInit={per} title={periodLabel} onClose={() => setJpgOpen(false)} onExport={exportJpg} />}
+      {jpgOpen && <ShiftJpgDialog days={ds} staff={M.length} perInit={per} title={periodLabel} canCost={full} costInit={jpgCost} onClose={() => setJpgOpen(false)} onExport={exportJpg} />}
       {ask && <div className="back" onClick={() => setAsk(null)}><div className="modal" onClick={(e) => e.stopPropagation()}>
         <b>確認</b>
         <p>{ask.text}</p>
