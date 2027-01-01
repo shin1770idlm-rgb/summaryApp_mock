@@ -275,5 +275,20 @@ export function useStore(storeId?: string, role?: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flush, loadOlder]);
 
-  return { S, update, status, note, ext };
+  /**
+   * 今の内容をすぐサーバーに送る（営業実績入力の「一時保存」）。
+   * 送れたら true。通信できないときは false（この端末に残し、通信が戻ると自動で送る）
+   */
+  const saveNow = useCallback(async () => {
+    const c = ctx.current;
+    if (c.mode !== "server") return true;
+    clearTimeout(c.timer);
+    await flush();
+    while (c.busy) await new Promise((r) => setTimeout(r, 80)); // 先に始まった保存が終わるまで待つ
+    if (unsaved()) await flush();
+    return !unsaved();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flush]);
+
+  return { S, update, status, note, ext, saveNow };
 }

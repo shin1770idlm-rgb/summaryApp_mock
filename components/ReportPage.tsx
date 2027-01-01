@@ -35,7 +35,7 @@ export default function ReportPage({ id }: { id: string }) {
 }
 
 function Report({ storeId, storeName, role }: { storeId: string; storeName: string; role: Role }) {
-  const { S: raw, update, status, note, ext } = useStore(storeId, role);
+  const { S: raw, update, status, note, ext, saveNow } = useStore(storeId, role);
   const full = canManage(role);
   // 今日の営業日：店舗の「営業日の切り替え時刻」（本部の全店舗設定。なし＝5時）より前は、前の日の営業
   const startH = dayStartOf(raw), today = bizDateOf(new Date(), startH);
@@ -57,6 +57,7 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
   const [allMiss, setAllMiss] = useState(false); // 入力漏れの日を全部出すか（初めは新しい3日だけ）
   const [brk, setBrk] = useState<{ kind: "st" | "pt"; id: number } | null>(null);
   const [confirm, setConfirm] = useState<true | null>(null); // 入力内容の確認ダイアログ（完了の前に）
+  const [saving, setSaving] = useState(false); // 一時保存の送信中
 
   if (!ready || S.month !== ym) {
     return (
@@ -159,7 +160,10 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
     else if (!reqOk(ad)) missing.push({ d, what: "来客・現金売上・信計売上の一部" });
     else if (hasShift(m, dd) && !hasWork(m, dd)) missing.push({ d, what: "勤怠" });
     else if (!taxOk) missing.push({ d, what: "税率別の売上" });
-    else if (firstFin && s2 >= firstFin && finState(m, dd) !== "done") missing.push({ d, what: finState(m, dd) === "changed" ? "完了後に内容が変わったまま（もう一度確認して完了）" : "確認して「完了」" });
+    else if ((m.draft?.[dd] || (firstFin && s2 >= firstFin)) && finState(m, dd) !== "done") missing.push({ d, what: finState(m, dd) === "changed" ? "完了後に内容が変わったまま（もう一度確認して完了）" : "確認して「完了」" });
+    // 一時保存のまま完了していない日は、足りない項目に「一時保存のまま」と付ける
+    const last = missing[missing.length - 1];
+    if (last && last.d === d && m.draft?.[dd] && finState(m, dd) !== "done" && !last.what.includes("完了")) last.what += "（一時保存のまま）";
   }
   const markClosed = (d: Date) => {
     if (!window.confirm(`${mdw(d)} を店休日にします。よろしいですか？\n（あとから営業実績入力の「営業日」で戻せます）`)) return;
@@ -173,7 +177,7 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
   const salesWarn = salesDone && (taxRows.some((t) => t.err) || (check && Math.abs(r.tdiff) >= 1)); // 入っているが、金額が合わない
 
   /* ----- 完了：確認ダイアログで内容と送金金額を確かめてから押す。完了のあとに内容が変わると「完了後に変更あり」 ----- */
-  const fin = finState(month, day), finAt = month?.fin?.[day]?.at;
+  const fin = finState(month, day), finAt = month?.fin?.[day]?.at, draftAt = month?.draft?.[day]?.at;
   const hm = (s2?: string) => { if (!s2) return ""; const t = new Date(s2); return `${t.getMonth() + 1}/${t.getDate()} ${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")}`; };
   const todo = [!hasSales(month, day) ? "売上・来客" : !reqDone && "来客・現金売上・信計売上（必須）", hasSales(month, day) && !taxDone && "税率別の売上（税込・税抜）", shiftOn && !workDone && "勤怠"].filter(Boolean) as string[];
   const finish = () => {
@@ -191,6 +195,26 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
     if (dayMode) return e1 || e2 ? { k, v: `${yen(x(k1) + x(k2))}${u}` } : { k, v: "未入力", ng: true };
     if (!e1 && !e2) return { k, v: "未入力", ng: true };
     return { k, v: `${yen(x(k1) + x(k2))}${u}`, sub: `前半 ${e1 ? yen(x(k1)) + u : "未入力"}・後半 ${e2 ? yen(x(k2)) + u : "未入力"}`, ng: !e1 || !e2 };
+  };
+  /**
+   * 一時保存：営業の途中でも、入力した分をすぐ保存して「一時保存中」にする。
+   * 必須の欄がそろっていなくても押せる。あとで続きを入力・修正して、最後に「完了」
+   */
+  const tempSave = async () => {
+    if (saving) return;
+    (document.activeElement as HTMLElement | null)?.blur?.(); // 入力中の欄の値を確定させる
+    await new Promise((res) => setTimeout(res, 0));
+    const at = new Date().toISOString();
+    update((d) => {
+      if (!d.data[ym]) ensureMonth(d, ym);
+      (d.data[ym].draft ??= {})[day] = { at, by: role };
+    });
+    setSaving(true);
+    try {
+      const ok = saveNow ? await saveNow() : true;
+      notify(ok ? `一時保存しました（${hm(at)}）。あとで続きを入力・修正して、最後に「完了」を押してください。`
+        : "通信できないため、この端末に一時保存しました。通信が戻ると自動で送ります。");
+    } finally { setSaving(false); }
   };
   /** 確認ダイアログに出す経費（金額が入った取引先） */
   const expList = (cats: string[]) => cats.flatMap((cat) => (month?.vends[cat] ?? []).filter((vd) => filled(a[cat + "_" + vd.id])).map((vd) => ({ k: cat + "_" + vd.id, cat: CATS[cat as keyof typeof CATS] ?? cat, n: vd.n, v: x(cat + "_" + vd.id) })));
@@ -250,6 +274,9 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
         {!closed && fin !== "none" && <button type="button" className={"rp-finline " + fin} onClick={() => setConfirm(true)}>
           {fin === "done" ? <>✓ 入力を完了しました（{hm(finAt)}）<u>内容を見る</u></> : <>⚠ 完了したあとに内容が変わりました<u>確認して完了</u></>}
         </button>}
+        {!closed && fin === "none" && draftAt && <p className="rp-finline draft" role="status">
+          一時保存中（{hm(draftAt)}）　続きを入力・修正して、最後に「完了」
+        </p>}
       </div>
 
       {!isToday && <div className="rp-past" role="alert">
@@ -385,12 +412,24 @@ function Report({ storeId, storeName, role }: { storeId: string; storeName: stri
         {fin === "done" ? <b>✓ {date.getMonth() + 1}月{day}日の入力は完了しています（{hm(finAt)}）。おつかれさまでした。</b>
           : fin === "changed" ? <b className="ng">⚠ 完了したあとに内容が変わりました。もう一度確認して「完了」を押してください。</b>
           : allDone && !salesWarn ? <b>入力がそろいました。最後に内容と送金金額を確認して「完了」を押してください。</b>
+          : draftAt ? <b className="ng">一時保存しています（{hm(draftAt)}）。{[...todo, salesWarn && "売上の金額の確認（合計か税額が合っていません）"].filter(Boolean).join("・")}が、まだです。営業が終わったら続きを入力して「完了」を押してください。</b>
           : <b className="ng">{[...todo, salesWarn && "売上の金額の確認（合計か税額が合っていません）"].filter(Boolean).join("・")}が、まだです。</b>}
         <button type="button" className={"rp-fin-go" + (fin === "done" ? " sub2" : "")} onClick={() => setConfirm(true)}>
           <Icon name="check" size={20} />{fin === "done" ? "完了した内容を見る" : "入力内容を確認して完了する"}
         </button>
-        <span>入力した内容は自動で保存され、日計表にそのまま入ります。「完了」は、内容を確かめたという印です。</span>
+        <span>入力した内容は自動でも保存され、日計表にそのまま入ります。営業の途中は、画面の下の「一時保存」を押すとすぐ保存され、あとで続きを入力・修正できます。「完了」は、内容を確かめたという印です。</span>
         <a className="btnlink" href={`/stores/${storeId}/daily`}>日計表で確認する</a>
+      </div>}
+
+      {/* 画面の下に固定：営業の途中でも押せる「一時保存」と「確認して完了」 */}
+      {!closed && fin !== "done" && <div className="rp-savebar" role="region" aria-label="保存と完了">
+        <div className="rp-savebar-in">
+          <button type="button" className="rp-tmp" onClick={tempSave} disabled={saving}>
+            <Icon name="save" size={18} />{saving ? "保存しています…" : "一時保存"}
+            {draftAt && !saving && <small>前回 {hm(draftAt).split(" ")[1]}</small>}
+          </button>
+          <button type="button" className="rp-go" onClick={() => setConfirm(true)}><Icon name="check" size={18} />確認して完了</button>
+        </div>
       </div>}
 
       {confirm && !closed && <ConfirmDialog

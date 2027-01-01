@@ -51,6 +51,7 @@ export type MonthData = {
   noBill?: Record<string, boolean>;                 // 経理管理：「請求なし」にした取引先（"fx_1" "rf_1" など）                                // シフト表の社員人件費（月間）。未入力なら日計表の社員給与の合計を使う
   stock?: Stock;                                    // 棚卸
   fin?: Record<number, DayFin>;                     // 営業実績入力の「完了」：日 → 完了した時刻と、その時の入力内容の目印
+  draft?: Record<number, { at: string; by?: string }>; // 営業実績入力の「一時保存」：日 → 最後に一時保存した時刻（営業の途中の入力）
 };
 /** 営業実績入力で、確認して「完了」を押した記録。sig はその時の入力内容の目印（あとで内容が変わると合わなくなる） */
 export type DayFin = { at: string; sig: string; by?: string };

@@ -7,10 +7,11 @@ export type IconName =
   | "accounting" | "tax" | "ingredients" | "vendors" | "employees" | "audit" | "logout" | "user"
   | "daily" | "shift" | "inventory" | "haccp" | "fl" | "home" | "phone"
   | "key" | "eye" | "eyeOff" | "arrow" | "userOff"
-  | "chevL" | "chevR" | "today" | "undo" | "redo" | "image" | "grid" | "reset" | "yen" | "inbox" | "check" | "extend" | "alert";
+  | "chevL" | "chevR" | "today" | "undo" | "redo" | "image" | "grid" | "reset" | "yen" | "inbox" | "check" | "extend" | "alert" | "save";
 
 const P: Record<IconName, ReactNode> = {
   logo: <><path d="M3 10l1.5-5h15L21 10" /><path d="M3 10c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3" /><path d="M5 13v7h14v-7" /><path d="M10 20v-4h4v4" /></>,
+  save: <><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" /><path d="M8 3v5h7V3" /><rect x="8" y="13" width="8" height="6" rx="1" /></>,
   dash: <><rect x="3" y="3" width="7.5" height="9" rx="1.5" /><rect x="13.5" y="3" width="7.5" height="5" rx="1.5" /><rect x="13.5" y="11" width="7.5" height="10" rx="1.5" /><rect x="3" y="15" width="7.5" height="6" rx="1.5" /></>,
   annual: <><path d="M3 21h18" /><rect x="5" y="12" width="3" height="7" rx=".5" /><rect x="10.5" y="7" width="3" height="12" rx=".5" /><rect x="16" y="3" width="3" height="16" rx=".5" /></>,
   target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.5" /></>,

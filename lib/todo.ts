@@ -106,7 +106,7 @@ export function storeTodos(o: StoreTodoInput): TodoItem[] {
   const mt = mOf(bt), bd = dayOf(bt);
   // 完了を使っている店舗は「完了」を押すまで出す（使っていない店舗は、売上・来客が入るまで）。店休日は出さない
   if (!isClosed(mt, bd) && (usesFin(o.months) ? finState(mt, bd) !== "done" : !hasSales(mt, bd)))
-    out.push({ key: "daily-today", level: "today", page: "daily", title: "今日の日計表（営業後に入力）", detail: finState(mt, bd) === "changed" ? "完了したあとに内容が変わりました。確認して、もう一度「完了」を押してください" : "売上・来客・経費・勤務時間と休憩。最後に確認して「完了」を押します" });
+    out.push({ key: "daily-today", level: "today", page: "daily", title: "今日の日計表（営業後に入力）", detail: finState(mt, bd) === "changed" ? "完了したあとに内容が変わりました。確認して、もう一度「完了」を押してください" : mt?.draft?.[bd] ? "一時保存中です。続きを入力・修正して、最後に確認して「完了」を押します" : "売上・来客・経費・勤務時間と休憩。最後に確認して「完了」を押します" });
 
   /* ----- HACCP：月末にまとめて入力する運用に合わせ、月の途中は抜けを出さない -----
    * 今月：月末の3日前から「今月の記録（月末）」として、まだ記録がない日・途中の日を出す（今日まで）。
