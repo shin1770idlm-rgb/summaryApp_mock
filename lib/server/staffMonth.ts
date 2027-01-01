@@ -69,8 +69,8 @@ export function staffMonth(cur: Obj | null, sent: unknown): Obj | null {
   const days = checkDays(sent.days), closed = checkClosed(sent.closed), vends = checkVends(sent.vends);
   const counts = checkCounts(isObj(sent.stock) ? sent.stock.counts : undefined);
   if (!days || !closed || !vends || !counts) return null;
-  // まだ保存されていない月は、スタッフが変えられない部分を空にして作る（前の月から引き継いだ月額だけは受け取る）
-  const base: Obj = cur ?? { monthly: checkMonthly(sent.monthly) ?? {}, shifts: {}, duty: {} };
+  // まだ保存されていない月は、スタッフが変えられない部分を空にして作る（前の月から引き継いだ月額と、取引先を引き継いだ月の印だけは受け取る）
+  const base: Obj = cur ?? { monthly: checkMonthly(sent.monthly) ?? {}, shifts: {}, duty: {}, ...(typeof sent.vendsFrom === "string" && /^\d{4}-\d{2}$/.test(sent.vendsFrom) ? { vendsFrom: sent.vendsFrom } : {}) };
   const stock = isObj(base.stock) ? base.stock : {};
   return { ...base, days, closed, vends, stock: { ...stock, counts } };
 }

@@ -52,6 +52,7 @@ export type MonthData = {
   stock?: Stock;                                    // 棚卸
   fin?: Record<number, DayFin>;                     // 営業実績入力の「完了」：日 → 完了した時刻と、その時の入力内容の目印
   draft?: Record<number, { at: string; by?: string }>; // 営業実績入力の「一時保存」：日 → 最後に一時保存した時刻（営業の途中の入力）
+  vendsFrom?: string;                               // 取引先の一覧を引き継いだ月（YYYY-MM）。引き継ぎは新しい月で1回だけ
 };
 /** 営業実績入力で、確認して「完了」を押した記録。sig はその時の入力内容の目印（あとで内容が変わると合わなくなる） */
 export type DayFin = { at: string; sig: string; by?: string };
@@ -167,10 +168,32 @@ export function initialState(): State {
   };
 }
 
+/**
+ * 前の月の取引先を引き継ぐ：取引先がまだ1件もない月（経費の金額も入っていない。売上や勤務時間は入っていてよい）に、
+ * 取引先がある、いちばん近い前の月の取引先の一覧（名前・支払い方法・区分。金額は引き継がない）を写す。
+ * 取引先のIDもそのまま使うので、月をまたいでも同じ取引先として扱える。
+ * 引き継いだら vendsFrom に元の月を残し、同じ月ではもう引き継がない（あとで全部消しても戻さない）。
+ * 社員・アルバイトは店舗全体の名簿（S.staffs / S.parts）なので、月が変わってもそのまま残る
+ */
+function carryVends(S: State, month: string, m: MonthData) {
+  if (m.vendsFrom) return;
+  // 取引先がまだ1件もなく、経費の金額も入っていない月だけ（売上・来客・勤務時間などは入っていてよい）
+  const blank = CAT_KEYS.every((c) => !m.vends[c]?.length) && !Object.keys(m.monthly ?? {}).length
+    && !Object.values(m.days ?? {}).some((a) => Object.keys(a).some((k) => /^[a-z]{2,3}_\d+$/.test(k)));
+  if (!blank) return;
+  const from = Object.keys(S.data).filter((k) => /^\d{4}-\d{2}$/.test(k) && k < month).sort().reverse()
+    .find((k) => CAT_KEYS.some((c) => S.data[k]?.vends?.[c]?.length));
+  if (!from) return;
+  const pv = S.data[from].vends;
+  CAT_KEYS.forEach((c) => { m.vends[c] = (pv[c] ?? []).map((v) => ({ ...v })); });
+  m.vendsFrom = from;
+}
+
 /** 月のデータが無ければ作り、足りない項目を補う（日割り入力だった固定費などは月額に直す） */
 export function ensureMonth(S: State, month: string) {
   const m = (S.data[month] ??= emptyMonth());
   CAT_KEYS.forEach((c) => (m.vends[c] ??= []));
+  carryVends(S, month, m);
   m.shifts ??= {};
   m.duty ??= {};
   S.duties ??= [];
