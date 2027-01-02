@@ -17,7 +17,7 @@ import TimeField from "./TimeField";
 import HHMMInput from "./HHMMInput";
 import Icon from "./Icon";
 import ShiftJpgDialog, { JpgCost } from "./ShiftJpgDialog";
-import ShiftDutyBulkDialog, { dutyChanges } from "./ShiftDutyBulkDialog";
+import ShiftDutyBulkDialog, { DUTY_NONE, dutyChanges } from "./ShiftDutyBulkDialog";
 import ShiftExtDialog from "./ShiftExtDialog";
 
 /** 開始・終了の入力（文字）を確かめる。ok なら数値の a・b、だめなら msg */
@@ -112,7 +112,8 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
   const [dlg, setDlg] = useState<{ key: string; d: Date; a: string; b: string; t: string } | null>(null); // a・b：入力中の4桁の数字（1730＝17:30）
   const [last, setLast] = useState({ a: 13, b: 22 });
   // 一括入力（1人のスタッフに、選んだ日へ同じ勤務時間を入れる）
-  const [bulk, setBulk] = useState<{ key: string; n: string; a: string; b: string; days: number[] } | null>(null);
+  // スタッフごとの一括入力。mode＝time：勤務時間（ポジションも一緒に入れられる）、duty：ポジションだけ。pos＝入れるポジション（""＝変えない、DUTY_NONE＝ポジションなし）
+  const [bulk, setBulk] = useState<{ key: string; n: string; a: string; b: string; days: number[]; mode: "time" | "duty"; pos: string } | null>(null);
   const [dutyBulk, setDutyBulk] = useState(false); // ポジションの一括設定
   const [ask, setAsk] = useState<{ text: string; run: () => void } | null>(null); // 確認（ブラウザの confirm は使わない）
   const [ed, setEd] = useState<{ key: string; n: string; kind: "st" | "pt"; bg: number | null; fs: number | ""; linked?: boolean } | null>(null);
@@ -190,18 +191,35 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
     setDlg(null);
   };
   /** 一括入力を開く（最後に使った勤務時間を初期値にする） */
-  const openBulk = (p: Member) => setBulk({ key: p.key, n: p.n, a: toHHMM(last.a), b: toHHMM(last.b), days: [] });
+  const openBulk = (p: Member, mode: "time" | "duty" = "time") => setBulk({ key: p.key, n: p.n, a: toHHMM(last.a), b: toHHMM(last.b), days: [], mode, pos: mode === "duty" ? S.duties[0]?.name ?? "" : "" });
   /** 一括入力を反映する：選んだ日に「開始-終了」を入れる（v が "休" なら休み）。その日の入力は上書き */
   const applyBulk = (v: string) => {
     if (!bulk || !bulk.days.length) return;
-    const { key, days } = bulk;
+    const { key, days, pos } = bulk;
+    const withPos = v.includes("-") && !!pos; // 勤務時間と一緒にポジションも入れる
     edit((x) => {
       const m = x.data[ym];
-      days.forEach((day) => { (m.shifts![day] ??= {})[key] = v; if (v === "休" && m.duty![day]) delete m.duty![day][key]; });
+      days.forEach((day) => {
+        (m.shifts![day] ??= {})[key] = v;
+        if (v === "休" && m.duty![day]) delete m.duty![day][key];
+        if (withPos) { const row = (m.duty![day] ??= {}); if (pos === DUTY_NONE) delete row[key]; else row[key] = pos; }
+      });
     });
     const t = span(bulk.a, bulk.b);
     if (v.includes("-") && t.ok) setLast({ a: t.a, b: t.b });
-    notify(`${bulk.n}さんの${days.length}日分に「${v === "休" ? "休み" : t.ok ? `${hhmmText(t.a)}〜${hhmmText(t.b)}` : v}」を入れました。`);
+    notify(`${bulk.n}さんの${days.length}日分に「${v === "休" ? "休み" : t.ok ? `${hhmmText(t.a)}〜${hhmmText(t.b)}` : v}」${withPos ? (pos === DUTY_NONE ? "（ポジションなし）" : `（${pos}）`) : ""}を入れました。`);
+    setBulk(null);
+  };
+  /** スタッフごとのポジションの一括設定：選んだ日の、勤務時間があるシフトに、選んだポジションを入れる（その日のポジションは置き換え） */
+  const applyBulkDuty = () => {
+    if (!bulk || !bulk.pos) return;
+    const { key, n, pos } = bulk, days = bulk.days.filter((d) => hrs(S.data[ym]?.shifts?.[d]?.[key]) > 0);
+    if (!days.length) return;
+    edit((x) => {
+      const m = x.data[ym];
+      days.forEach((day) => { const row = (m.duty![day] ??= {}); if (pos === DUTY_NONE) delete row[key]; else row[key] = pos; });
+    });
+    notify(`${n}さんの${days.length}日分のポジションを「${pos === DUTY_NONE ? "ポジションなし" : pos}」にしました（「戻る」で取り消せます）。`);
     setBulk(null);
   };
   /** ポジションの一括設定を反映する：選んだ日の、勤務時間があるシフトに、スタッフごとに選んだポジションを入れる（「戻る」で取り消せる） */
@@ -700,20 +718,43 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
         shifts={S.data[ym]?.shifts} duty={S.data[ym]?.duty} duties={S.duties} period={periodLabel}
         onApply={applyDutyBulk} onClose={() => setDutyBulk(false)} />}
       {bulk && (() => {
+        const sh = (d: number) => (S.data[ym]?.shifts?.[d] ?? {})[bulk.key];
+        const work = (d: number) => hrs(sh(d)) > 0; // 勤務時間があるシフト（ポジションを設定できる日）
+        const dm = bulk.mode === "duty";
+        const can = (d: number) => !dm || work(d);
         const has = (d: number) => bulk.days.includes(d);
-        const toggle = (d: number) => setBulk({ ...bulk, days: has(d) ? bulk.days.filter((x) => x !== d) : [...bulk.days, d].sort((a, b) => a - b) });
-        const pick = (f: (d: Date) => boolean) => setBulk({ ...bulk, days: ds.filter(f).map((d) => d.getDate()) });
-        const byW = (w: number) => { const L = ds.filter((d) => d.getDay() === w).map((d) => d.getDate()); const on = L.every(has); setBulk({ ...bulk, days: on ? bulk.days.filter((x) => !L.includes(x)) : [...new Set([...bulk.days, ...L])].sort((a, b) => a - b) }); };
-        const bt = span(bulk.a, bulk.b), ok = bt.ok, over = bulk.days.filter((d) => { const v = (S.data[ym]?.shifts?.[d] ?? {})[bulk.key]; return !!v; }).length;
+        const toggle = (d: number) => { if (!can(d)) return; setBulk({ ...bulk, days: has(d) ? bulk.days.filter((x) => x !== d) : [...bulk.days, d].sort((a, b) => a - b) }); };
+        const pick = (f: (d: Date) => boolean) => setBulk({ ...bulk, days: ds.filter((d) => f(d) && can(d.getDate())).map((d) => d.getDate()) });
+        const byW = (w: number) => { const L = ds.filter((d) => d.getDay() === w && can(d.getDate())).map((d) => d.getDate()); const on = L.length > 0 && L.every(has); setBulk({ ...bulk, days: on ? bulk.days.filter((x) => !L.includes(x)) : [...new Set([...bulk.days, ...L])].sort((a, b) => a - b) }); };
+        const setMode = (mode: "time" | "duty") => setBulk({ ...bulk, mode, pos: mode === "duty" ? (bulk.pos || S.duties[0]?.name || "") : "", days: mode === "duty" ? bulk.days.filter(work) : bulk.days });
+        const bt = span(bulk.a, bulk.b), ok = bt.ok, over = bulk.days.filter((d) => !!sh(d)).length;
+        const dCnt = bulk.days.filter(work).length, dOver = bulk.days.filter((d) => work(d) && !!S.data[ym]?.duty?.[d]?.[bulk.key]).length;
+        const posOpts = <>{S.duties.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}<option value={DUTY_NONE}>ポジションなし</option></>;
         return (
           <div className="back" onClick={() => setBulk(null)}><div className="modal bulk" onClick={(e) => e.stopPropagation()}>
             <b>一括入力　{bulk.n}</b>
             <div className="sub">{periodLabel}</div>
-            <div className="row tf-row">
-              <TimeField label="開始" group="bulk" step={tStep} value={bulk.a} autoFocus onChange={(t) => setBulk((x) => x && { ...x, a: t })} />
-              <TimeField label="終了" group="bulk" step={tStep} value={bulk.b} onChange={(t) => setBulk((x) => x && { ...x, b: t })} />
+            <div className="bk-tabs" role="tablist" aria-label="一括で入れるもの">
+              <button type="button" role="tab" aria-selected={!dm} className={!dm ? "on" : ""} onClick={() => setMode("time")}>勤務時間</button>
+              <button type="button" role="tab" aria-selected={dm} className={dm ? "on" : ""} onClick={() => setMode("duty")}>ポジション</button>
             </div>
-            <div className={ok ? "sub" : "warn"}>{bt.ok ? `${hhmmText(bt.a)}〜${hhmmText(bt.b)}　勤務 ${hrsTxt(bt.b - bt.a)} 時間` : bt.msg}</div>
+            {!dm ? <>
+              <div className="row tf-row">
+                <TimeField label="開始" group="bulk" step={tStep} value={bulk.a} autoFocus onChange={(t) => setBulk((x) => x && { ...x, a: t })} />
+                <TimeField label="終了" group="bulk" step={tStep} value={bulk.b} onChange={(t) => setBulk((x) => x && { ...x, b: t })} />
+              </div>
+              <div className={ok ? "sub" : "warn"}>{bt.ok ? `${hhmmText(bt.a)}〜${hhmmText(bt.b)}　勤務 ${hrsTxt(bt.b - bt.a)} 時間` : bt.msg}</div>
+              {S.duties.length > 0 && <label className="bk-pos">ポジション
+                <select value={bulk.pos} onChange={(e) => setBulk({ ...bulk, pos: e.target.value })} aria-label="一緒に入れるポジション">
+                  <option value="">変えない</option>{posOpts}
+                </select>
+              </label>}
+            </> : !S.duties.length ? <p className="warn">ポジションがまだありません。先に「ポジションの設定」でポジションを追加してください。</p> : <>
+              <label className="bk-pos">ポジション
+                <select value={bulk.pos} autoFocus onChange={(e) => setBulk({ ...bulk, pos: e.target.value })} aria-label="入れるポジション">{posOpts}</select>
+              </label>
+              <div className="sub">勤務時間が入っている日だけ選べます（休み・シフトなしの日は選べません）。</div>
+            </>}
             <div className="bk-quick">
               <button onClick={() => pick(() => true)}>全日</button>
               <button onClick={() => pick((d) => d.getDay() >= 1 && d.getDay() <= 5 && !isHoliday(d))}>平日</button>
@@ -721,19 +762,27 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
               <button onClick={() => setBulk({ ...bulk, days: [] })}>選択を解除</button>
             </div>
             <div className="bk-wd">{[1, 2, 3, 4, 5, 6, 0].map((w) => <button key={w} className={w === 0 ? "sun" : w === 6 ? "sat" : ""} onClick={() => byW(w)}>{WD[w]}曜</button>)}</div>
-            <div className="bk-days">{ds.map((d) => { const n = d.getDate(), w = d.getDay(), cur = (S.data[ym]?.shifts?.[n] ?? {})[bulk.key]; return (
-              <label key={n} className={"bk-d" + (has(n) ? " on" : "") + (w === 0 || isHoliday(d) ? " sun" : w === 6 ? " sat" : "")}>
-                <input type="checkbox" checked={has(n)} onChange={() => toggle(n)} />
+            <div className="bk-days">{ds.map((d) => { const n = d.getDate(), w = d.getDay(), cur = sh(n), du = S.data[ym]?.duty?.[n]?.[bulk.key], off = !can(n); return (
+              <label key={n} className={"bk-d" + (has(n) ? " on" : "") + (off ? " off" : "") + (w === 0 || isHoliday(d) ? " sun" : w === 6 ? " sat" : "")}>
+                <input type="checkbox" checked={has(n)} disabled={off} onChange={() => toggle(n)} />
                 <span className="dn">{n}日（{WD[w]}）</span>
-                <span className="cv">{cur ? shiftText(cur) : "—"}</span>
+                <span className="cv">{cur ? shiftText(cur) : "—"}{work(n) && S.duties.length > 0 && <em className="bk-du">{du || "未選択"}</em>}</span>
               </label>
             ); })}</div>
-            <div className="sub">{bulk.days.length}日を選択中{over ? `（うち${over}日はすでに入力があり、上書きします）` : ""}</div>
-            <div className="acts">
-              <button className="primary" disabled={!ok || !bulk.days.length} onClick={() => bt.ok && applyBulk(`${bt.a}-${bt.b}`)}>選択した日に反映</button>
-              <button disabled={!bulk.days.length} onClick={() => applyBulk("休")}>選択した日を休みにする</button>
-              <button onClick={() => setBulk(null)}>キャンセル</button>
-            </div>
+            {!dm ? <>
+              <div className="sub">{bulk.days.length}日を選択中{over ? `（うち${over}日はすでに入力があり、上書きします）` : ""}</div>
+              <div className="acts">
+                <button className="primary" disabled={!ok || !bulk.days.length} onClick={() => bt.ok && applyBulk(`${bt.a}-${bt.b}`)}>選択した日に反映</button>
+                <button disabled={!bulk.days.length} onClick={() => applyBulk("休")}>選択した日を休みにする</button>
+                <button onClick={() => setBulk(null)}>キャンセル</button>
+              </div>
+            </> : <>
+              <div className="sub">{dCnt}日を選択中{dOver ? `（うち${dOver}日はすでにポジションがあり、置き換えます）` : ""}</div>
+              <div className="acts">
+                <button className="primary" disabled={!dCnt || !bulk.pos} onClick={applyBulkDuty}>選択した日に設定</button>
+                <button onClick={() => setBulk(null)}>キャンセル</button>
+              </div>
+            </>}
           </div></div>
         );
       })()}
