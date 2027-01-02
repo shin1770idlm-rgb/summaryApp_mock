@@ -100,6 +100,7 @@ export function stripForStaff(settings: unknown): unknown {
   s.staffs = clean(s.staffs);
   s.parts = clean(s.parts);
   delete s.pw;
+  delete s.exec; // 役員報酬はスタッフに渡さない
   return s;
 }
 

@@ -72,7 +72,8 @@ export type State = {
   staffs: Person[]; parts: Person[]; pw: string;
   items: Item[];
   ptStep?: number;                       // アルバイトの時給を何分ごとに加算するか（1・5・10・15・30・60。なし＝30分。本部の「アルバイト給与」で店舗ごとに決める）
-  dayStart?: number;                     // 営業日の切り替え時刻（0〜11時。この時刻より前は前の日の営業。なし＝5時。店舗ごと・本部の「全店舗設定」で決める）
+  dayStart?: number;
+  exec?: ExecPay[];            // 役員報酬（月額）の履歴。本部の「全店舗設定」だけが変える                     // 営業日の切り替え時刻（0〜11時。この時刻より前は前の日の営業。なし＝5時。店舗ごと・本部の「全店舗設定」で決める）
   salesInput?: "day";                    // 日計表の売上（現計・信計）の入力：day＝1日合計で入力、なし＝前半・後半に分けて入力（店舗ごと・全期間）
   stockOrder?: "custom" | "keys";        // 棚卸表の並び：custom＝自由な順番（items の並びのまま。店舗の全員で共通）、keys＝条件で並べる（自由な順番を一度使ったことがある）、なし＝条件で並べる
   duties: { name: string; c: number }[]; // シフトのポジション（c は色の番号 0〜9）
@@ -328,6 +329,29 @@ export function breakSplit(L: Brk[], ws: number, we: number) {
 export const PT_STEPS = [1, 5, 10, 15, 30, 60] as const;
 export const PT_STEP_DEFAULT = 30;
 /** 営業日の切り替え時刻（時）。0＝日付どおり。日をまたいで営業する店舗は、閉店後の時刻にする */
+/**
+ * 役員報酬（月額）：本部が「全店舗設定」で店舗ごとに決める。「○月から○円」の履歴で持ち、その月に効くのは from がその月以前で一番新しいもの。
+ * 利益の計算（総経費・営業利益・利益率）だけに入れ、人件費・人件費率・FLには入れない
+ */
+export type ExecPay = { from: string; v: number };
+export const EXEC_MAX = 100_000_000;
+export function execAt(S: { exec?: ExecPay[] }, ym: string): number {
+  let best: ExecPay | null = null;
+  (S.exec ?? []).forEach((e) => { if (e && e.from <= ym && (!best || e.from > best.from)) best = e; });
+  return best ? Math.max(0, Number((best as ExecPay).v) || 0) : 0;
+}
+/** 役員報酬の履歴を確かめてそろえる（月の形・金額・同じ月は後のもの・古い順）。正しくなければ null */
+export function normExec(x: unknown): ExecPay[] | null {
+  if (!Array.isArray(x) || x.length > 120) return null;
+  const m = new Map<string, number>();
+  for (const e of x) {
+    const from = (e as ExecPay)?.from, v = Number((e as ExecPay)?.v);
+    if (typeof from !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(from) || !Number.isInteger(v) || v < 0 || v > EXEC_MAX) return null;
+    m.set(from, v);
+  }
+  return [...m].sort(([a], [b]) => (a < b ? -1 : 1)).map(([from, v]) => ({ from, v }));
+}
+
 export const DAY_STARTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
 export const DAY_START_DEFAULT = 5;
 export const dayStartOf = (S: { dayStart?: number }) => ((DAY_STARTS as readonly number[]).includes(S.dayStart as number) ? (S.dayStart as number) : DAY_START_DEFAULT);
@@ -492,6 +516,9 @@ function core(S: State, ly: Ly | null) {
   const frac = n ? last / n : 0;
   MONTHLY_CATS.forEach((c) => (t[c] = monthlyTotal(D, c) * frac));
   t.cost += MONTHLY_CATS.reduce((q, c) => q + t[c], 0);
+  // 役員報酬（月額）も、月次の経費と同じく入力済みの日数ぶんだけ日割りで総経費に入れる（利益の計算だけ。人件費には入れない）
+  t.exec = execAt(S, S.month) * frac;
+  t.cost += t.exec;
   if (ly) t.doneLyx += ly.monthly * frac;
   return { rows, t, n, N, odd, last, st, pt, totSal, tx, hasLy: !!ly };
 }
@@ -501,7 +528,7 @@ export function calc(S: State, lyRows?: Ly["rows"] | null) {
   const [y, mm] = S.month.split("-");
   const pk = `${+y - 1}-${mm}`;
   const pm = S.data[pk];
-  const ly = pm ? { rows: lyRows ?? core({ ...S, month: pk }, null).rows, monthly: monthlyTotal(pm) } : null;
+  const ly = pm ? { rows: lyRows ?? core({ ...S, month: pk }, null).rows, monthly: monthlyTotal(pm) + execAt(S, pk) } : null;
   return core(forMonth(S), ly); // 目標はその月の目標（月ごとの目標があればそれ）
 }
 export type Calc = ReturnType<typeof calc>;

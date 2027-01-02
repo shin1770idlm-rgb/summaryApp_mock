@@ -98,12 +98,14 @@ export default function Summary({ S, c }: { S: State; c: Calc }) {
         <Line>
           昨年同日 {yen(t.doneLyx || NaN)}円（<span className={xc}>{t.doneLyx > 0 ? `${sign(t.cost - t.doneLyx)}${yen(t.cost - t.doneLyx)}円` : "–"}</span>）
         </Line>
+        {t.exec > 0 && <Line>うち役員報酬 {yen(t.exec)}円</Line>}
       </Card>
 
       <Card title="営業利益" mc={pcl} main={`${yen(pf)}円（${pct(t.as ? pf / t.as : NaN)}）`}>
         <Line>
           昨年同日 {lh ? <>{yen(lp)}円（<span className={pcl}>{sign(pf - lp)}{yen(pf - lp)}円</span>）</> : "–円（–）"}
         </Line>
+        {t.exec > 0 && <Line>役員報酬 {yen(t.exec)}円を差し引いた額</Line>}
       </Card>
     </div>
   );

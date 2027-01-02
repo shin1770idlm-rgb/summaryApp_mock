@@ -74,6 +74,7 @@ function ExpensePie({ c }: { c: Calc }) {
     { k: "店舗衛生", v: t.ch }, { k: "その他", v: t.co + t.ro },
     { k: "社員人件費", v: t.staff }, { k: "アルバイト人件費", v: t.ab },
     { k: "固定費", v: t.fx }, { k: "光熱費", v: t.ut }, { k: "広告費", v: t.ad }, { k: "店舗衛生管理費", v: t.hm },
+    { k: "役員報酬", v: t.exec || 0 },
   ].filter((x) => x.v > 0);
   const profit = t.as - t.cost;
   if (profit > 0) parts.push({ k: "営業利益", v: profit });
