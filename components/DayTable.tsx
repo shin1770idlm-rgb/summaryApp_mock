@@ -234,6 +234,8 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
     const inc = x(r, ik), auto = inc ? Math.trunc((inc * 100) / (100 + rate) + 1e-7) : 0;
     return <NumInput mode="sum" value={r.a[k] as number | string | undefined} placeholder={auto ? yen(auto) : undefined} onChange={(v) => setVal(r.d, k, v)} />;
   };
+  /** 税抜の金額に添える税込（小さく）。0・空のときは出さない */
+  const incOf = (ex: number) => (ex > 0 ? <small className="tinc">税込 {yen(Math.round(ex / c.tx))}</small> : null);
   const sp: Row = { sp: true };
   const joined = (cats: string[]): Row[] => cats.flatMap((cat, i) => (i ? [sp, ...block(cat)] : block(cat)));
   const tu1 = t.c1 ? ((t.g1 + t.x1) * c.tx) / t.c1 : NaN, tu2 = t.c2 ? ((t.g2 + t.x2) * c.tx) / t.c2 : NaN;
@@ -247,7 +249,8 @@ export default function DayTable({ S, c, showPay, hideLabor, setVal, setVals, se
     ...(dayMode ? [] : [lyHalf("昨年来客", "lyc1", "lyc2")]),
     lyTotal("昨年来客計", (r) => r.lyc, t.lyc),
     C("昨年来客対比", (r) => okp(ach(r.ac, r.lyc)), okp(ach(t.ac, t.doneLyc))),
-    C("目標売上(税抜)", (r) => (r.cl ? "休" : yen(r.tS)), yen(t.tS), true),
+    // 目標売上は税抜。下に税込（税抜 × (1＋消費税率)）を小さく添える
+    C("目標売上(税抜)", (r) => (r.cl ? "休" : <>{yen(r.tS)}{incOf(r.tS)}</>), <>{yen(t.tS)}{incOf(t.tS)}</>, true),
     ...(dayMode
       ? [D1("現計(税込)", "g1", "g2"), D1("信計(税込)", "x1", "x2")]
       : [H("現計(税込)", "g1", "g2"), H("信計(税込)", "x1", "x2"),

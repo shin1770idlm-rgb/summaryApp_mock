@@ -66,6 +66,8 @@ export default function Settings({ S, update }: { S: State; update: Update }) {
                 <div key={f.k} className="ms-item">
                   <div className="ms-l"><FitText text={labelOf(f, mo)} max={12} min={8} /></div>
                   <div className="ms-v">{show(v[f.k], f.unit)}</div>
+                  {/* 売上目標・客単価目標は税抜。下に税込（税抜 × (1＋消費税率)）を小さく添える */}
+                  {(f.k === "s" || f.k === "u") && v[f.k] > 0 && <div className="ms-inc">税込 {show(v[f.k] * (1 + v.tax / 100), "円")}</div>}
                 </div>
               ))}
             </div>
