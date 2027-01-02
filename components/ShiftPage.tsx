@@ -17,6 +17,7 @@ import TimeField from "./TimeField";
 import HHMMInput from "./HHMMInput";
 import Icon from "./Icon";
 import ShiftJpgDialog, { JpgCost } from "./ShiftJpgDialog";
+import ShiftDutyBulkDialog, { dutyChanges } from "./ShiftDutyBulkDialog";
 import ShiftExtDialog from "./ShiftExtDialog";
 
 /** 開始・終了の入力（文字）を確かめる。ok なら数値の a・b、だめなら msg */
@@ -112,6 +113,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
   const [last, setLast] = useState({ a: 13, b: 22 });
   // 一括入力（1人のスタッフに、選んだ日へ同じ勤務時間を入れる）
   const [bulk, setBulk] = useState<{ key: string; n: string; a: string; b: string; days: number[] } | null>(null);
+  const [dutyBulk, setDutyBulk] = useState(false); // ポジションの一括設定
   const [ask, setAsk] = useState<{ text: string; run: () => void } | null>(null); // 確認（ブラウザの confirm は使わない）
   const [ed, setEd] = useState<{ key: string; n: string; kind: "st" | "pt"; bg: number | null; fs: number | ""; linked?: boolean } | null>(null);
   const [nn, setNn] = useState(""), [nr, setNr] = useState<"pt" | "st">("pt"), [nw, setNw] = useState("1200"), [nbg, setNbg] = useState<number | null>(null), [nemp, setNemp] = useState("");
@@ -201,6 +203,18 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
     if (v.includes("-") && t.ok) setLast({ a: t.a, b: t.b });
     notify(`${bulk.n}さんの${days.length}日分に「${v === "休" ? "休み" : t.ok ? `${hhmmText(t.a)}〜${hhmmText(t.b)}` : v}」を入れました。`);
     setBulk(null);
+  };
+  /** ポジションの一括設定を反映する：選んだ日の、勤務時間があるシフトに、スタッフごとに選んだポジションを入れる（「戻る」で取り消せる） */
+  const applyDutyBulk = (plan: Record<string, string>, days: number[], over: boolean) => {
+    const m0 = S.data[ym], ch = dutyChanges(m0?.shifts, m0?.duty, plan, days, over);
+    if (!ch.length) { setDutyBulk(false); return; }
+    edit((x) => {
+      const m = x.data[ym];
+      ch.forEach(({ day, key, to }) => { const row = (m.duty![day] ??= {}); if (to) row[key] = to; else delete row[key]; });
+    });
+    const ppl = new Set(ch.map((c) => c.key)).size;
+    notify(`${ppl}人・${ch.length}件のシフトのポジションを設定しました（「戻る」で取り消せます）。`);
+    setDutyBulk(false);
   };
   const setDuty = (p: Member, d: Date, v: string) => edit((x) => {
     const row = (x.data[ym].duty![d.getDate()] ??= {});
@@ -535,6 +549,7 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
             <div className="stb-grp">
               <span className="stb-lb">全員</span>
               <button className={"stb-btn stb-main" + (grid ? " on" : "")} disabled={!!grid || !M.length} onClick={startGrid} title="表のマスに開始・終了の時間を直接入力して、まとめて登録します"><Icon name="grid" size={17} />{grid ? "一括設定中…" : "全シフト一括設定"}</button>
+              <button className="stb-btn" disabled={!!grid || !M.length} onClick={() => setDutyBulk(true)} title="入力されたシフトのポジションを、スタッフごとにまとめて設定します"><Icon name="check" size={17} />ポジション一括設定</button>
               <button className={"stb-btn" + (extN ? " stb-ext" : "")} disabled={!!grid || !shiftWin} onClick={() => setExtOpen("set")} title="表示中の期間の、シフト希望の提出期限を延ばします"><Icon name="extend" size={17} />提出期間を延長{extN > 0 && <span className="stb-badge">{xs.closed ? "締切済" : `+${extN}日`}</span>}</button>
               {xs.inExt && <button className="stb-btn stb-close" disabled={!!grid} onClick={() => setExtOpen("close")} title="延長中の受付を、延長後の期限を待たずにいま締め切ります"><Icon name="alert" size={17} />延長を締め切る</button>}
               <button className="stb-btn stb-danger" disabled={!!grid || !M.length} onClick={() => resetFor(M, "全スタッフ")} title="表示中の期間の、全員のシフト（時間とポジション）を消します"><Icon name="reset" size={17} />表示中を一括リセット</button>
@@ -681,6 +696,9 @@ function Shift({ id, name, role }: { id: string; name: string; role: Role }) {
         </div>
       </div></div>}
 
+      {dutyBulk && <ShiftDutyBulkDialog ds={ds} members={M.map((p) => ({ key: p.key, n: p.n }))} picked={sel.filter((k) => M.some((p) => p.key === k))}
+        shifts={S.data[ym]?.shifts} duty={S.data[ym]?.duty} duties={S.duties} period={periodLabel}
+        onApply={applyDutyBulk} onClose={() => setDutyBulk(false)} />}
       {bulk && (() => {
         const has = (d: number) => bulk.days.includes(d);
         const toggle = (d: number) => setBulk({ ...bulk, days: has(d) ? bulk.days.filter((x) => x !== d) : [...bulk.days, d].sort((a, b) => a - b) });
