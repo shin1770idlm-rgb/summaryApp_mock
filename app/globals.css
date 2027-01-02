@@ -3019,3 +3019,31 @@ input.hhmm[aria-invalid="true"]{border-color:var(--ng,#c0392b);background:color-
 .ss-dlg .ss-exadd input[type=month]{min-width:150px}
 .ss-dlg .ss-exadd input[type=text]{width:130px;text-align:right}
 .ss-dlg .ss-exadd button{width:auto;min-height:36px}
+/* 店舗ページ：今月の目標の進み具合 */
+.prog{margin:14px 0;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);text-align:left}
+.prog h2{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;margin:0 0 10px;font-size:16px}
+.prog h2 small{font-size:12px;font-weight:500;color:var(--mute)}
+.prog-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
+.prog-l{font-size:13px;font-weight:700;color:var(--mute)}
+.prog-v{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.prog-v small{font-size:14px;margin-left:2px}
+.prog-t{font-size:13.5px;color:var(--mute);margin-left:auto}
+.prog-t b{color:var(--ink);font-size:15px}
+.prog-bar{position:relative;height:14px;margin:10px 0 8px;border-radius:999px;background:color-mix(in srgb,var(--line) 70%,var(--card));overflow:visible}
+.prog-fill{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:var(--acc);max-width:100%}
+.prog-fill.ok{background:var(--ok)}
+.prog-fill.ng{background:#d97706}
+.prog-mark{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--ink)}
+.prog-lines{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mute)}
+.prog-lines b{color:var(--ink);font-variant-numeric:tabular-nums}
+.prog-lines li.ok b{color:var(--ok)}
+.prog-lines li.ng b{color:var(--ng)}
+.prog-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:12px}
+.prog-k{display:flex;flex-direction:column;gap:1px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.prog-k span{font-size:12px;color:var(--mute);font-weight:600}
+.prog-k b{font-size:18px;font-variant-numeric:tabular-nums}
+.prog-k small{font-size:11.5px;color:var(--mute)}
+.prog-k.ok b{color:var(--ok)}
+.prog-k.ng b{color:var(--ng)}
+.prog-go{display:inline-block;margin-top:10px;font-size:13px;font-weight:600}
+@media (max-width:560px){.prog-t{margin-left:0;flex-basis:100%}.prog-v{font-size:26px}.prog-kpis{grid-template-columns:repeat(6,1fr)}.prog-k{grid-column:span 2;padding:7px 8px}.prog-k:nth-child(-n+2){grid-column:span 3}.prog-k b{font-size:16px}.prog-k small{font-size:10.5px}}

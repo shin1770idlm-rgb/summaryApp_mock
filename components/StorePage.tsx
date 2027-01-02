@@ -113,6 +113,7 @@ export default function StorePage({ id }: { id: string }) {
         </div>
       </header>
       <ReportButton id={id} biz={biz} />
+      <ProgressPanel id={id} manager={canManage(role)} />
       <TodoPanel id={id} onBiz={setBiz} />
       <nav className="st-menu" aria-label="店舗のページ">
         {STORE_PAGES.filter((p) => !p.mgr || canManage(role)).map((p) => (
@@ -138,6 +139,83 @@ function ReportButton({ id, biz }: { id: string; biz: string }) {
       <span className="st-report-tx"><b>営業実績入力</b><small>{label ? `${label}の` : "今日の"}売上・来客・経費・勤務時間を入力</small></span>
       <span className="st-report-go" aria-hidden="true">›</span>
     </a>
+  );
+}
+
+/** 今月の目標の進み具合（/api/stores/<id>/progress。原価率・人件費率・FL率は店長・本部だけに届く） */
+type Progress = {
+  month: string; today: number; last: number; days: number;
+  sales: number; target: number; doneTarget: number; ly: number;
+  cust: number; custT: number; unit: number | null; unitT: number;
+  foodRate?: number | null; foodT?: number; laborRate?: number | null; laborT?: number; flRate?: number | null; flT?: number;
+};
+const yen0 = (v: number) => Math.round(v).toLocaleString("ja-JP");
+const pc = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? "–" : (v * 100).toFixed(1) + "%");
+
+/**
+ * 店舗ページの「今月の目標の進み具合」：売上（税抜）の目標に対する実績・達成率と、入力済みの日までの日割り目標との差、
+ * このペースでの月末の見込み、来客・客単価。店長・本部には飲食原価率・人件費率・FL率も（目標以内なら緑、超えたら赤）
+ */
+function ProgressPanel({ id, manager }: { id: string; manager: boolean }) {
+  const [p, setP] = useState<Progress | null>(null);
+  const [err, setErr] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const ck = `${id}:progress`; // 店舗のログアウトで消える控え
+    const c = readCache<Progress>(ck);
+    if (c) setP(c);
+    const load = () => fetch(`/api/stores/${id}/progress`, { cache: "no-store", credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((j: Progress) => { if (alive) { setP(j); setErr(false); writeCache(ck, j); } })
+      .catch(() => { if (alive) setErr(true); });
+    void load();
+    const on = () => { if (!document.hidden) void load(); }; // ほかの画面で入力して戻ったときに最新にする
+    document.addEventListener("visibilitychange", on); window.addEventListener("focus", on);
+    return () => { alive = false; document.removeEventListener("visibilitychange", on); window.removeEventListener("focus", on); };
+  }, [id]);
+  if (!p) return err ? null : <section className="prog" aria-label="今月の目標の進み具合"><Loading rows={2} label="今月の進み具合を読み込んでいます…" /></section>;
+  const mo = +p.month.slice(5);
+  const rate = p.target > 0 ? p.sales / p.target : NaN;            // 月の目標に対する達成率
+  const pace = p.doneTarget > 0 ? p.sales / p.doneTarget : NaN;     // 入力済みの日までの日割り目標に対する達成率
+  const expect = p.target > 0 ? Math.min(1, p.doneTarget / p.target) : 0; // 今の時点で届いているはずの割合（バーの目印）
+  const land = p.last > 0 ? (p.sales / p.last) * p.days : NaN;      // このペースでの月末の見込み
+  const diff = p.sales - p.doneTarget;
+  const good = Number.isFinite(pace) && pace >= 1;
+  const cr = p.custT > 0 ? p.cust / p.custT : NaN;
+  const kpi = (label: string, v: number | null | undefined, t: number | undefined) => {
+    const ok = v != null && Number.isFinite(v) && t != null && t > 0 ? v * 100 <= t : null;
+    return <div className={"prog-k" + (ok === true ? " ok" : ok === false ? " ng" : "")}><span>{label}</span><b>{pc(v)}</b><small>目標 {t ? t + "%" : "–"}</small></div>;
+  };
+  return (
+    <section className="prog" aria-label="今月の目標の進み具合">
+      <h2>{mo}月の目標の進み具合<small>{p.last > 0 ? `${mo}月${p.last}日まで入力済み（${p.days}日中）` : "まだ入力がありません"}</small></h2>
+      <div className="prog-main">
+        <div className="prog-head">
+          <span className="prog-l">売上（税抜）</span>
+          <b className="prog-v">{yen0(p.sales)}<small>円</small></b>
+          <span className="prog-t">{p.target > 0 ? <>目標 {yen0(p.target)}円　達成率 <b>{pc(rate)}</b></> : "月の売上目標が未設定です"}</span>
+        </div>
+        {p.target > 0 && <div className="prog-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(1, rate || 0) * 100)} aria-label="売上目標の達成率">
+          <span className={"prog-fill" + (good ? " ok" : p.last > 0 ? " ng" : "")} style={{ width: `${Math.min(100, (rate || 0) * 100)}%` }} />
+          {p.last > 0 && <span className="prog-mark" style={{ left: `${expect * 100}%` }} title={`${p.last}日までの日割り目標`} />}
+        </div>}
+        {p.target > 0 && p.last > 0 && <ul className="prog-lines">
+          <li className={good ? "ok" : "ng"}>{p.last}日までの日割り目標（バーの縦線） {yen0(p.doneTarget)}円に対して <b>{diff >= 0 ? "+" : "−"}{yen0(Math.abs(diff))}円</b>（{pc(pace)}）</li>
+          <li>このペースだと月末の見込み <b>約{yen0(land)}円</b>（目標の{pc(land / p.target)}）</li>
+          {p.ly > 0 && <li>昨年同日までの売上 {yen0(p.ly)}円（昨年比 {pc(p.sales / p.ly)}）</li>}
+        </ul>}
+      </div>
+      <div className="prog-kpis">
+        <div className={"prog-k" + (Number.isFinite(cr) && p.last > 0 ? (p.cust >= p.custT * (p.doneTarget / (p.target || 1)) ? " ok" : " ng") : "")}>
+          <span>来客</span><b>{yen0(p.cust)}人</b><small>目標 {p.custT > 0 ? `${yen0(p.custT)}人（${pc(cr)}）` : "–"}</small>
+        </div>
+        <div className={"prog-k" + (p.unit != null && p.unitT > 0 ? (p.unit >= p.unitT ? " ok" : " ng") : "")}>
+          <span>客単価（税抜）</span><b>{p.unit != null ? yen0(p.unit) + "円" : "–"}</b><small>目標 {p.unitT > 0 ? yen0(p.unitT) + "円" : "–"}</small>
+        </div>
+        {manager && <>{kpi("飲食原価率", p.foodRate, p.foodT)}{kpi("人件費率", p.laborRate, p.laborT)}{kpi("FL率", p.flRate, p.flT)}</>}
+      </div>
+      <a className="prog-go" href={`/stores/${id}/daily`}>日計表で詳しく見る ›</a>
+    </section>
   );
 }
 
